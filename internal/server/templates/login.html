@@ -1,0 +1,36 @@
+{{define "title"}}Sign in{{end}}
+{{define "content"}}
+<h1>Sign in</h1>
+<p class="sub">Enter your email address, and we will send you a sign-in code.</p>
+{{if .LoginNotice}}<p class="sub notice">{{.LoginNotice}}</p>{{end}}
+{{if .ReauthNotice}}<p class="sub notice" role="status">{{.ReauthNotice}}</p>{{end}}
+{{if .HintDomains}}<p class="sub">This page is for <strong>{{.HintDomains}}</strong> email addresses.</p>{{end}}
+{{if .RoleHint}}<p class="sub">{{.RoleHint}}</p>{{end}}
+{{if .Error}}<div class="err">{{.Error}}</div>{{end}}
+{{if .Passkey}}<div class="err" id="passkey-error" hidden>Your passkey could not be used to sign in. Please try again, or sign in with an email code.</div>{{end}}
+<form method="post" action="/request" autocomplete="on">
+  <input type="hidden" name="rd" value="{{.Redirect}}">
+  {{if .RequireDomains}}<input type="hidden" name="rqd" value="{{.RequireDomains}}">{{end}}
+  {{if .RoleGuard}}<input type="hidden" name="rqr" value="1">{{end}}
+  {{if .RoleHintDomains}}<input type="hidden" name="rhd" value="{{.RoleHintDomains}}">{{end}}
+  <label for="email">Email address</label>
+  <input id="email" name="email" type="email" inputmode="email" autocomplete="{{if .Passkey}}email webauthn{{else}}email{{end}}"
+         autocapitalize="off" autocorrect="off" spellcheck="false" required autofocus
+         value="{{.Email}}" placeholder="{{if .EmailPlaceholder}}{{.EmailPlaceholder}}{{else}}you@example.com{{end}}">
+  <label class="check"><input type="checkbox" name="remember" value="1" {{if .Remember}}checked{{end}}> Keep me signed in</label>
+  <button type="submit">Send code</button>
+</form>
+{{with .Passkey}}
+<form id="passkey-login" method="post" action="/passkey/login" hidden data-challenge="{{.Challenge}}" data-rpid="{{.RPID}}"{{if .Unknown}} data-unknown="{{.Unknown}}"{{end}}{{if .Allow}} data-allow="{{.Allow}}"{{end}}{{if .Gone}} data-gone="{{.Gone}}"{{end}}>
+  <input type="hidden" name="rd" value="{{$.Redirect}}">
+  <input type="hidden" name="remember">
+  <input type="hidden" name="id">
+  <input type="hidden" name="clientDataJSON">
+  <input type="hidden" name="authenticatorData">
+  <input type="hidden" name="signature">
+  <input type="hidden" name="attachment">
+  <input type="hidden" name="userHandle">
+</form>
+<div class="links" id="passkey-button-wrap" hidden><button type="button" class="linkbtn pk-link" id="passkey-button">{{template "pk-key-icon" 18}} Sign in with a passkey</button></div>
+{{end}}
+{{end}}

@@ -1,0 +1,137 @@
+# End-to-end test stack: the gateway image built from this repository, the
+# real guard snippets from deploy/auth.caddy, the production Caddy and a
+# header-echo app. Run it with scripts/e2e.sh, not directly.
+#
+# The gateway uses the log mail backend so the test can read each code from
+# its log, which the gateway allows only in its insecure-cookie mode. That mode
+# drops the cookie's Secure attribute, the cookies' __Host- and __Secure-
+# prefixes and the HSTS header, and changes nothing else; each is covered by
+# unit tests (TestHSTSHeaderOnlyUnderTLS and the session package's cookie
+# tests), and the cookie names under TLS by the TLS-cookie step in
+# scripts/e2e.sh.
+services:
+  caddy:
+    # The digest the department server's scaffold pins (vps-base-template
+    # docker/caddy.base.yml), so the test runs the Caddy production runs.
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment:
+      - DOMAIN=e2e.test
+      - RESTORE_GUARD_DIR=/guard
+    ports:
+      - "127.0.0.1:${E2E_PORT:-18443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The guard snippets under test. A server repo can point this at its own
+      # apps/auth/auth.caddy to test its diverged copy.
+      - ${E2E_AUTH_CADDY:-../deploy/auth.caddy}:/etc/caddy/auth.caddy:ro
+    depends_on:
+      auth:
+        condition: service_healthy
+      whoami:
+        condition: service_started
+
+  auth:
+    build:
+      context: ..
+    # The same runtime restrictions as deploy/docker-compose.yml, so a change
+    # that needs a capability or a writable root fails here first.
+    user: "65532:65532"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:size=16m,noexec,nosuid,nodev"]
+    volumes:
+      - auth_data:/data
+      - auth_guard:/guard
+      - ./app-roles.tsv:/etc/vps-auth/app-roles.tsv:ro
+      - ./member-readers.tsv:/etc/vps-auth/member-readers.tsv:ro
+      # The published key set, written by scripts/e2e.sh for this run's key.
+      - ./.signing-keys.pub:/etc/vps-auth/signing-keys.pub:ro
+      - ./.signing-keys-ml-dsa-87.pub:/etc/vps-auth/signing-keys-ml-dsa-87.pub:ro
+    mem_limit: 128m
+    pids_limit: 128
+    environment:
+      - DOMAIN=e2e.test
+      - AUTH_PUBLIC_URL=https://auth.e2e.test
+      - ADMIN_EMAILS=boss@admins.example,deputy@admins.example
+      # The first administrator's setup code, fresh for every run.
+      - TOTP_SETUP_CODE=${E2E_TOTP_SETUP_CODE:?set by scripts/e2e.sh}
+      - SESSION_SECRET=${E2E_SESSION_SECRET:?set by scripts/e2e.sh}
+      - DATA_ENCRYPTION_KEY=${E2E_DATA_KEY:?set by scripts/e2e.sh}
+      # The signing key for Remote-Assertion, and the key set that must list it.
+      - AUTH_SIGNING_KEY=${E2E_SIGNING_KEY:?set by scripts/e2e.sh}
+      - AUTH_SIGNING_KEYS_FILE=/etc/vps-auth/signing-keys.pub
+      # The ML-DSA-87 key for Remote-Assertion-ML-DSA-87, and its key file.
+      - AUTH_SIGNING_KEY_ML_DSA_87=${E2E_SIGNING_KEY_ML_DSA_87:?set by scripts/e2e.sh}
+      - AUTH_SIGNING_KEYS_FILE_ML_DSA_87=/etc/vps-auth/signing-keys-ml-dsa-87.pub
+      # The log mail backend and insecure cookies, except in the TLS-cookie
+      # step (scripts/e2e.sh), which starts the gateway again with Secure
+      # cookies and a mail relay that is never asked: the step uses sessions
+      # the main pass signed in by emailed code.
+      - EMAIL_BACKEND=${E2E_EMAIL_BACKEND:-log}
+      - SMTP_HOST=${E2E_SMTP_HOST:-}
+      - EMAIL_FROM=Sign-in <auth@e2e.test>
+      - COOKIE_INSECURE=${E2E_COOKIE_INSECURE:-true}
+      - TOTP_ENABLED=true
+      - PASSKEYS_ENABLED=true
+      - OTP_LENGTH=8
+      # The app roles the role guards in e2e/Caddyfile name.
+      - APP_ROLES_FILE=/etc/vps-auth/app-roles.tsv
+      # Short renewal so the test can watch a session renew.
+      - SESSION_TTL=10m
+      - SESSION_RENEW_AFTER=3s
+      - SESSION_REMEMBER_TTL=1h
+      # The longest cap on a live server. An old-format cookie claims a
+      # sign-in before the gateway's legacyCutoff (30 November 2026), so the
+      # tests of its conversion need a cap that reaches from then to now.
+      - SESSION_MAX_AGE=2160h
+      # Code requests per client IP; the last test spends the rest of it.
+      - RATELIMIT_PER_IP=40/15m
+      # One app reads group members over its own network, as on the servers.
+      - MEMBER_READERS_FILE=/etc/vps-auth/member-readers.tsv
+      - MEMBER_READER_TOKEN_READER=e2e-reader-token-0123456789abcdefghij
+      # Empty in the main pass. The network pass (scripts/e2e.sh) sets it to
+      # every IPv4 address, so that each test client is inside the network.
+      - NETWORK_RANGES=${E2E_NETWORK_RANGES:-}
+      # Every /verify decision is logged, so the suite runs the decision log
+      # through the real gateway; TestChain checks one person's records.
+      - LOG_DECISIONS=all
+    networks:
+      default:
+      reader_members:
+        # The name the gateway has on each members network; the members
+        # listener binds only to the addresses it names, and the public
+        # listener refuses connections arriving on them.
+        aliases: [auth-members]
+    healthcheck:
+      test: ["CMD", "/app", "-healthcheck"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  whoami:
+    # Echoes every request header back, so the test sees what the app sees.
+    image: traefik/whoami@sha256:c4717a8d1f0134a7444e24f881160e033991f23027c6c5a9a3f8fd22e70d1d44
+
+  oldgw:
+    # A stand-in for a gateway too old to know X-Auth-Require: it answers
+    # every check 200, with no Remote-Reader. The person gate must not open on
+    # it, and the role gate must send no X-Reader.
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    command: ["caddy", "respond", "--listen", ":8080"]
+
+  reader:
+    # An app that reads group members, on its members network only. It is
+    # the Caddy image only because that image is pinned already and has wget.
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    command: ["sleep", "3600"]
+    networks: [reader_members]
+
+networks:
+  default:
+  reader_members:
+    internal: true
+
+volumes:
+  auth_data:
+  auth_guard:

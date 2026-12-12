@@ -1,0 +1,15 @@
+# A Subject outside ASCII is sent as RFC 2047 encoded words (internal/email/smtp.go)
+
+- id: SM591
+  control: "A Subject that holds text outside ASCII is sent encoded, and an ordinary ASCII Subject unchanged."
+  row: G100
+  asvs: V1.3.11
+  file: internal/email/smtp.go
+  package: ./internal/email
+  tests:
+    - TestBuildMIMEEncodesOnlyNonASCIISubjects
+    - TestSubjectFoldsAndSurvives
+  find: |
+    		if c := v[i]; c < ' ' || c > '~' {
+  replace: |
+    		if c := v[i]; c < ' ' {

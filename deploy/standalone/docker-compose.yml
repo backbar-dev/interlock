@@ -1,0 +1,104 @@
+# Self-contained example deployment of vps-scaffold-auth.
+#
+# It runs three services:
+#   - caddy:   reverse proxy that terminates TLS and calls the gateway's
+#              /verify on every request to a protected app (forward_auth).
+#   - auth:    this service, pulled prebuilt from GHCR.
+#   - whoami:  a demo protected app that echoes the identity headers the
+#              gateway injects (delete it once you've seen it work).
+#
+# Usage:
+#   cp .env.example .env        # then edit DOMAIN, SESSION_SECRET, email, ...
+#   # or write .env from an example in examples/, with new secrets; see README.md
+#   docker compose up -d
+#   # visit https://app.<DOMAIN>  -> bounced to login -> enter email -> code -> in
+#
+# Caddy obtains real certificates automatically when DOMAIN is a public domain
+# whose auth.<DOMAIN> and app.<DOMAIN> records point at this host. For local
+# testing without a domain, see the note at the bottom of .env.example.
+
+services:
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - DOMAIN=${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [web]
+    depends_on: [auth]
+    # Caddy keeps only the capability it needs to bind :80 and :443.
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+
+  auth:
+    # Latest build, for kicking the tyres. Pin to a :vX.Y.Z tag (ideally by
+    # digest) in production. The image is distroless and runs as nonroot (65532).
+    image: ghcr.io/uppertoe/vps-scaffold-auth:sha-34e60f7@sha256:43a1c960dfba5c71df5a9d97520754810ea29afcf2ab4796c43f975e7411a7dc
+    restart: unless-stopped
+    env_file:
+      - path: ./.env
+        required: false # keep `docker compose config` valid before you create .env
+    environment:
+      # The demo app's roles; give its User role on the admin pages.
+      - APP_ROLES_FILE=/etc/vps-auth/app-roles.tsv
+      # The restore guard: a volume of its own, never backed up.
+      - RESTORE_GUARD_DIR=/guard
+    volumes:
+      - auth_data:/data # SQLite: OTP codes, TOTP secrets, groups, break-glass codes
+      - auth_guard:/guard # the restore guard; leave it out of every backup
+      - ./app-roles.tsv:/etc/vps-auth/app-roles.tsv:ro
+      # The published public keys, which AUTH_SIGNING_KEYS_FILE names in the
+      # examples. -init adds the new key's line to this file.
+      - ./signing-keys.pub:/etc/vps-auth/signing-keys.pub:ro
+    networks: [web]
+    # CIS Docker §5 runtime hardening. The only writable surface the binary needs
+    # is /data, /guard and /tmp; it binds an internal :8080 and needs no extra capabilities.
+    user: "65532:65532"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    # A small /tmp that holds no programs, as on the scaffold's servers.
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    mem_limit: 128m
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "/app", "-healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # NOTE: no published ports — only Caddy may reach the gateway. Never expose
+    # a protected app (or this service's /verify) directly to the internet.
+
+  # Demo protected app. Remove this once you've confirmed the flow.
+  whoami:
+    image: traefik/whoami@sha256:c4717a8d1f0134a7444e24f881160e033991f23027c6c5a9a3f8fd22e70d1d44
+    restart: unless-stopped
+    networks: [web]
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  caddy_data:
+  caddy_config:
+  auth_data:
+  auth_guard:
+
+networks:
+  web:

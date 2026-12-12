@@ -1,0 +1,31 @@
+{{define "title"}}{{.Title}}{{end}}
+{{define "content"}}
+<h1>Admin audit</h1>
+<p class="sub">The audit lists every change made on the admin pages, with who made it and when, and keeps each for as long as the access log keeps its records.</p>
+
+{{if .FilterEmail}}<div class="notice ok" role="status">{{.AuditFor}} <a href="/admin/audit">{{.AuditAll}}</a></div>
+<p class="scope">{{.AuditScope}}</p>{{end}}
+<div class="panel">
+  {{if .AdminEvents}}
+  <div class="tablewrap">
+  <table class="stack">
+    <thead><tr><th>When</th><th>Admin</th><th>Action</th><th>Target</th><th>Detail</th><th>Client IP</th></tr></thead>
+    <tbody>
+    {{range .AdminEvents}}
+      <tr>
+        <td class="when">{{.Time}}</td>
+        <td data-label="Admin">{{template "who" .Actor}}</td>
+        <td data-label="Action" title="{{.Action}}">{{.ActionLabel}}</td>
+        <td data-label="Target">{{if .TargetHref}}<a href="{{.TargetHref}}">{{.Target}}</a>{{else}}{{template "who" .Target}}{{end}}</td>
+        <td data-label="Detail" class="muted">{{template "who" .Detail}}</td>
+        <td data-label="Client IP"><code class="mono">{{.ClientIP}}</code></td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <p class="muted">No change has been made on the admin pages yet.</p>
+  {{end}}
+</div>
+{{end}}

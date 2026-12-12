@@ -1,0 +1,61 @@
+{{define "title"}}{{.Title}}{{end}}
+{{define "head"}}{{template "roles_css"}}{{template "cards_css"}}{{end}}
+{{define "content"}}
+{{template "role_icons"}}
+{{$csrf := .CSRF}}
+{{with .CardPage}}
+<a class="back" href="/admin/break">&larr; All cards</a>
+<div class="ptitle"><div><h1>{{.Label}}</h1><p>{{if .AppLabel}}Opens {{.AppLabel}} for whoever holds it{{else}}This card opens nothing.{{end}}</p></div>{{if .Active}}<span class="pill ok">Active</span>{{else}}<span class="pill off">Withdrawn</span>{{end}}</div>
+{{if .Active}}
+<ol class="steps">{{range .Steps}}<li{{if .Done}} class="done"{{end}}><i>{{if .Done}}&#10003;{{end}}</i><b>{{.Title}}</b><span title="{{.Detail}}">{{.Detail}}</span></li>{{end}}</ol>
+{{else}}
+<ol class="steps one"><li class="gone"><i>&times;</i><b>Withdrawn</b><span>{{.Withdrawn}}</span></li></ol>
+{{end}}
+<div class="cardlayout">
+  <div class="previewcol">
+    <img class="cardimg{{if not .Active}} off{{end}}" src="{{.PreviewURL}}" alt="The printed card for {{.Label}}">
+    <div class="caption" title="{{.DesignName}} design">{{.Caption}}</div>
+    {{if .Active}}
+    <a class="btnlink wide" href="/admin/break/{{.ID}}/pdf">Download the PDF</a>
+    <form method="post" action="/admin/break/{{.ID}}/design">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <label for="cardDesign">Design</label>
+      <select id="cardDesign" name="design">{{range .Designs}}<option value="{{.ID}}"{{if .Checked}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+      <button type="submit" class="ghost">Use this design</button>
+    </form>
+    <a class="small" href="/admin/break/designs/{{.DesignID}}">Edit the {{.DesignName}} design</a>
+    {{end}}
+  </div>
+  <div>
+    <dl class="cfacts">
+      <div><dt>Opens</dt><dd>{{if .AppLabel}}{{template "token" .AppToken}}{{if .AsUser}}<span class="muted">as a user</span>{{end}}{{else}}<span>Nothing</span>{{end}}</dd></div>
+      {{if .AppLabel}}<div><dt>{{.RoleHead}}</dt><dd><span>{{.RoleLabel}}</span>{{with .RoleNote}}<span class="muted"> · {{.}}</span>{{end}}</dd></div>{{end}}
+      <div><dt>A scan opens</dt><dd><span>{{.PageLabel}}</span>{{if ne .PageLabel .PageURL}}<span class="muted mono">{{.PageURL}}</span>{{end}}</dd></div>
+      <div><dt>Note for administrators</dt><dd>{{if .Note}}<span>{{.Note}}</span><span class="muted"> · not printed</span>{{else}}<span class="muted">No note</span>{{end}}</dd></div>
+    </dl>
+    <div class="acthead"><h2>Activity</h2><span class="muted">{{.UsesLine}}</span></div>
+    <div class="rlist tbl events">
+      <div class="rrow colhead"><div>When</div><div>Outcome</div><div>Device</div><div>Network address</div></div>
+      {{range .Events}}
+      <div class="rrow"><div>{{.When}}</div><div data-label="Outcome"><span class="pill {{.Tone}}">{{.Outcome}}</span></div><div data-label="Device">{{.Device}}</div><div class="mono muted" data-label="Network address">{{.Address}}</div></div>
+      {{else}}
+      <div class="rrow empty"><div class="muted">Nobody has scanned this card yet.</div></div>
+      {{end}}
+    </div>
+  </div>
+</div>
+{{if .Active}}
+<div class="dangerpanel" id="danger">
+  <h2>{{if .OpensNothing}}Withdraw the card{{else}}Replace or withdraw the card{{end}}</h2>
+  <div class="twocol">
+    {{if not .OpensNothing}}<div>{{if eq .Confirm "replace"}}
+      <div class="confirmbox"><p><b>Replace the card for {{.Label}}?</b> {{.ReplaceText}}</p><div class="acts"><form method="post" action="/admin/break/{{.ID}}/remint"><input type="hidden" name="csrf" value="{{$csrf}}"><button type="submit" class="danger">Replace the card</button></form><a class="btnlink quiet" href="/admin/break/{{.ID}}">Keep the card</a></div></div>
+    {{else}}<p>{{.ReplaceText}}</p><a class="dtrig" href="/admin/break/{{.ID}}?confirm=replace#danger">Replace the card</a>{{end}}</div>{{end}}
+    <div>{{if eq .Confirm "withdraw"}}
+      <div class="confirmbox"><p><b>Withdraw the card for {{.Label}}?</b> {{.WithdrawTxt}}</p><div class="acts"><form method="post" action="/admin/break/{{.ID}}/revoke"><input type="hidden" name="csrf" value="{{$csrf}}"><button type="submit" class="danger">Withdraw the card</button></form><a class="btnlink quiet" href="/admin/break/{{.ID}}">Keep the card</a></div></div>
+    {{else}}<p>{{.WithdrawTxt}}</p><a class="dtrig" href="/admin/break/{{.ID}}?confirm=withdraw#danger">Withdraw the card</a>{{end}}</div>
+  </div>
+</div>
+{{end}}
+{{end}}
+{{end}}

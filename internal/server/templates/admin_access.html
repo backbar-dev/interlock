@@ -1,0 +1,179 @@
+{{define "title"}}{{.Title}}{{end}}
+{{define "content"}}
+{{with .Access}}
+<h1>Access log</h1>
+<p class="sub">The sites each person has used, and every sign-in. Narrow the page to one person, one site or a shorter period.</p>
+
+<form method="get" action="/admin/access" class="panel filters">
+  <div class="row">
+    <div>
+      <label for="email">Person</label>
+      <input id="email" name="email" type="text" value="{{.Person}}" placeholder="Name or address" autocomplete="off">
+    </div>
+    <div>
+      <label for="site">Site</label>
+      <select id="site" name="site">
+        <option value="">All sites</option>
+        {{$site := .Site}}{{range .Sites}}<option value="{{.}}"{{if eq . $site}} selected{{end}}>{{.}}</option>{{end}}
+      </select>
+    </div>
+    <div>
+      <label for="period">Period</label>
+      <select id="period" name="period">
+        {{range .Periods}}<option value="{{.Key}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </div>
+  </div>
+  {{if .ProblemsOnly}}<input type="hidden" name="show" value="problems">{{end}}
+  <div class="actionsrow">
+    <button type="submit">Show</button>
+    {{if .Filtered}}<a href="/admin/access">Clear the filters</a>{{end}}
+  </div>
+</form>
+{{end}}
+
+{{if .EndSessionsFor}}
+<div class="panel">
+  <h2>Sessions</h2>
+  {{if .SessionsEnded}}<p class="muted">This person has been signed out on every device.</p>{{end}}
+  {{with $.SessionsLink}}<p class="muted">{{.Before}}<a href="{{.Link}}">{{.Name}}</a>{{.After}}</p>{{end}}
+  <details class="confirm">
+    <summary>Sign out on every device</summary>
+    <div class="confirmbody">
+      <p>Signing out on every device ends every session this person has, including one someone else may be using. The person can sign in again with an email code.</p>
+      <form method="post" action="/admin/sessions/end">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="email" value="{{.EndSessionsFor}}">
+        <button type="submit" class="danger">Sign out on every device</button>
+      </form>
+    </div>
+  </details>
+</div>
+{{end}}
+
+{{if .PasskeysOn}}
+<div class="panel">
+  <h2>Passkeys</h2>
+  {{if .PasskeysRemoved}}<p class="muted">The passkeys have been removed.</p>{{end}}
+  {{if .Passkeys}}
+  <p>This person has {{len .Passkeys}} {{if eq (len .Passkeys) 1}}passkey{{else}}passkeys{{end}}.</p>
+  <div class="tablewrap"><table class="stack">
+    <thead><tr><th>Passkey</th><th>{{$.PasskeyDeviceHeading}}</th><th>Added</th><th>Last used</th></tr></thead>
+    <tbody>
+    {{range .Passkeys}}<tr><td>{{.Name}}</td><td data-label="{{$.PasskeyDeviceHeading}}">{{.Device}}</td><td class="when" data-label="Added">{{.Added}}</td><td class="when" data-label="Last used">{{.Used}}</td></tr>{{end}}
+    </tbody>
+  </table></div>
+  <details class="confirm" style="margin-top:12px">
+    <summary>Remove all passkeys</summary>
+    <div class="confirmbody">
+      <p>Anyone signed in with a removed passkey is signed out within {{.PasskeyRenew}}. The person can still sign in with an email code.</p>
+      <form method="post" action="/admin/passkeys/remove">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="email" value="{{.FilterEmail}}">
+        <button type="submit" class="danger">Remove all passkeys</button>
+      </form>
+    </div>
+  </details>
+  {{else}}
+  <p class="muted" style="margin:0">This person has no passkeys.</p>
+  {{end}}
+</div>
+{{end}}
+
+{{with .Access}}
+<div class="panel">
+  <h2>Sites</h2>
+  {{if .SiteSummary}}
+  <div class="tablewrap"><table class="stack">
+    <thead><tr><th>Site</th><th class="num">People</th><th>Last visit</th></tr></thead>
+    <tbody>
+    {{range .SiteSummary}}
+      <tr>
+        <td><a href="{{.Link}}"><code class="mono">{{.Host}}</code></a></td>
+        <td class="num" data-label="People">{{.People}}</td>
+        <td class="when" data-label="Last visit">{{.Last}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{else}}
+  <p class="muted" style="margin:0">Nobody has used a site in this period{{if or .Person .Site}} that matches the filters{{end}}.</p>
+  {{end}}
+</div>
+
+{{if .People}}
+<div class="panel">
+  <h2>People</h2>
+  <p class="muted">Filter narrows the log to one person: each site they used, their sign-ins and their passkeys.</p>
+  <div class="tablewrap"><table class="stack">
+    <thead><tr><th>Person</th><th>Sites</th><th>Last visit</th><th class="num">Days</th><th class="num">Hours</th></tr></thead>
+    <tbody>
+    {{range .People}}
+      <tr>
+        <td>{{template "who" .Email}}{{if .Filter}} <a class="filt" href="{{.Filter}}">Filter<span class="vh"> the log by {{.Email}}</span></a>{{end}}{{if .Guest}} <span class="pill tag">guest</span>{{end}}{{if .Break}} <span class="pill off">break-glass</span>{{end}}</td>
+        <td data-label="Sites">{{range $i, $h := .Sites}}{{if $i}}<br>{{end}}<code class="mono">{{$h}}</code>{{end}}</td>
+        <td class="when" data-label="Last visit">{{.Last}}</td>
+        <td class="num" data-label="Days">{{.Days}}</td>
+        <td class="num" data-label="Hours">{{.Hours}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+</div>
+{{end}}
+
+{{if .Uses}}
+<div class="panel">
+  <h2>Who used which site</h2>
+  <p class="muted">A day or an hour counts once however many times the person opened the site in it.</p>
+  <div class="tablewrap"><table class="stack">
+    <thead><tr><th>Person</th><th>Site</th><th>Last visit</th><th class="num">Days</th><th class="num">Hours</th><th>First visit</th></tr></thead>
+    <tbody>
+    {{range .Uses}}
+      <tr>
+        <td>{{template "who" .Email}}{{if .Filter}} <a class="filt" href="{{.Filter}}">Filter<span class="vh"> the log by {{.Email}}</span></a>{{end}}{{if .Guest}} <span class="pill tag">guest</span>{{end}}{{if .Break}} <span class="pill off">break-glass</span>{{end}}</td>
+        <td data-label="Site"><code class="mono">{{.Host}}</code></td>
+        <td class="when" data-label="Last visit">{{.Last}}</td>
+        <td class="num" data-label="Days">{{.Days}}</td>
+        <td class="num" data-label="Hours">{{.Hours}}</td>
+        <td class="when" data-label="First visit">{{.First}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+</div>
+{{end}}
+
+{{with .ReadersLink}}<p class="muted">{{.Before}}<a href="{{.Link}}">{{.Name}}</a>{{.After}}</p>{{end}}
+
+<div class="panel">
+  <div class="head">
+    <h2>Sign-ins</h2>
+    <div class="seg" role="group" aria-label="Which sign-ins to show">
+      <a href="{{.AllLink}}"{{if not .ProblemsOnly}} aria-current="true"{{end}}>All</a>
+      <a href="{{.ProblemsLink}}"{{if .ProblemsOnly}} aria-current="true"{{end}}>Refused only</a>
+    </div>
+  </div>
+  {{if .SignIns}}
+  <div class="tablewrap"><table class="stack">
+    <thead><tr><th>When</th><th>Person</th><th>Result</th><th>How</th><th>Device</th><th>Client IP</th></tr></thead>
+    <tbody>
+    {{range .SignIns}}
+      <tr>
+        <td class="when">{{.Time}}</td>
+        <td data-label="Person">{{template "who" .Email}}</td>
+        <td data-label="Result">{{if .OK}}<span class="pill ok">{{.Result}}</span>{{else}}<span class="pill off">{{.Result}}</span>{{end}}</td>
+        <td data-label="How">{{.How}}</td>
+        <td data-label="Device">{{if .Device}}{{.Device}}{{else}}<span class="muted">Unknown</span>{{end}}</td>
+        <td data-label="Client IP"><code class="mono">{{.IP}}</code></td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{if .SignInsCapped}}<p class="muted" style="margin:14px 0 0">Only the {{.SignInsShown}} most recent are shown. Choose a person or a shorter period to see others.</p>{{end}}
+  {{else}}
+  <p class="muted" style="margin:0">{{if .ProblemsOnly}}No sign-in has been refused in this period{{else}}Nobody has signed in in this period{{end}}{{if .Person}} with an address matching the filter{{end}}.</p>
+  {{end}}
+</div>
+{{end}}
+{{end}}

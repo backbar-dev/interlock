@@ -1,0 +1,14 @@
+# Mint signs any team (internal/assertion/assertion.go)
+
+- id: SM182
+  control: "Mint refuses a team outside ^[a-z][a-z0-9_-]{0,63}$ and signs nothing."
+  row: G94
+  asvs: V8.2.1
+  file: internal/assertion/assertion.go
+  package: ./internal/assertion
+  tests:
+    - TestMintRefusesABadTeam
+  find: |
+    	if t != "" && !ValidTeam(t) {
+  replace: |
+    	if false && t != "" && !ValidTeam(t) {

@@ -1,0 +1,14 @@
+# The note cache shares a note across teams (internal/assertion/note_cache.go)
+
+- id: SM181
+  control: "Two sessions alike in every claim but the team never share a cached note."
+  row: G94
+  asvs: V8.2.1
+  file: internal/assertion/note_cache.go
+  package: ./internal/assertion
+  tests:
+    - TestNoteCacheKeysOnTheTeam
+  find: |
+    	k := noteKey{aud, sub, roles, reader, team}
+  replace: |
+    	k := noteKey{aud, sub, roles, reader, ""}

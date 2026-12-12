@@ -1,0 +1,31 @@
+# VCS, CI, and docs — not needed to build the binary.
+.git
+.github
+.gitignore
+*.md
+
+# Reference deploy wiring and this image's own build files.
+deploy
+# Except the starting configurations, which -init embeds.
+!deploy/standalone/examples/*.env
+Dockerfile
+.dockerignore
+
+# Tests aren't compiled into the image.
+*_test.go
+e2e
+scripts
+# Except the build-tag mapping the Dockerfile runs.
+!scripts/build-tags.sh
+docs
+design-docs
+
+# Local build output, data, and secrets — must never enter the build context.
+/auth
+/out
+*.exe
+*.db
+*.db-*
+.env
+*.local
+.DS_Store

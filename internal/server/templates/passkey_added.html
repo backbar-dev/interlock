@@ -1,0 +1,8 @@
+{{define "title"}}Passkey added{{end}}
+{{define "content"}}
+{{if .Passkey.Computer}}<div class="ok">{{.Passkey.Text.Added}}</div>{{else}}<div class="ok">A passkey has been added to this phone.</div>{{end}}
+<h1>You're signed in</h1>
+<p class="sub">Signed in as <strong>{{.Identity}}</strong>. {{if .Passkey.Computer}}{{.Passkey.Text.NextTime}}{{else}}Next time, choose your passkey when the phone offers it on the sign-in page.{{end}}</p>
+<a class="btn" href="{{.Redirect}}">Continue &rarr;</a>
+<div class="links"><a href="{{.Passkey.Next}}">Your passkeys</a><form method="post" action="/logout" class="inline"><button type="submit" class="linkbtn">Sign out</button></form></div>
+{{end}}
