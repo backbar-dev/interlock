@@ -1,0 +1,44 @@
+name: Development build
+on:
+  push:
+    branches: [development/ordinary-build]
+
+# Development evidence only. The full CI workflow owns release checks.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compile and run selected unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GOTOOLCHAIN: local
+      GOFLAGS: -mod=readonly
+      SOURCE: 7da39066c73eb5c6e55608a55b20f8e988b62f31
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - name: Verify source and Go version
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(go env GOVERSION)" = go1.27.5
+          echo "Development checks on $SOURCE" >> "$GITHUB_STEP_SUMMARY"
+      - name: Compile standard and demo variants
+        run: |
+          CGO_ENABLED=0 go build ./...
+          CGO_ENABLED=0 go build -tags demo ./...
+          go mod verify
+      - name: Check standard and demo packages
+        run: |
+          go vet ./...
+          go vet -tags demo ./...
+          go test -count=1 ./internal/roles ./internal/proclog ./internal/safego ./internal/config
+          go test -count=1 -tags demo ./internal/roles ./internal/proclog ./internal/safego ./internal/config
+          git diff --exit-code -- go.mod go.sum
