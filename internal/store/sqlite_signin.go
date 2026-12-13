@@ -324,16 +324,17 @@ func (s *SQLite) DeleteTOTPSecret(ctx context.Context, email string) error {
 // that started it, and renewal ends the session once that ID is gone. A
 // reused ID would let a new passkey keep an old, removed one's sessions alive.
 
-const passkeyCols = `id, email, credential_id, alg, public_key, user_handle, sign_count, label, admin_grade, device, attachment, transports, created_at, last_used_at`
+const passkeyCols = `id, email, credential_id, alg, public_key, user_handle, sign_count, label, admin_grade, device, attachment, transports, created_at, last_used_at, verified`
 
 func scanPasskey(sc interface{ Scan(...any) error }) (Passkey, error) {
 	var p Passkey
-	var grade int
+	var grade, verified int
 	var created, used int64
-	if err := sc.Scan(&p.ID, &p.Email, &p.CredentialID, &p.Alg, &p.PublicKey, &p.UserHandle, &p.SignCount, &p.Label, &grade, &p.Device, &p.Attachment, &p.Transports, &created, &used); err != nil {
+	if err := sc.Scan(&p.ID, &p.Email, &p.CredentialID, &p.Alg, &p.PublicKey, &p.UserHandle, &p.SignCount, &p.Label, &grade, &p.Device, &p.Attachment, &p.Transports, &created, &used, &verified); err != nil {
 		return Passkey{}, err
 	}
 	p.AdminGrade = grade != 0
+	p.Verified = verified != 0
 	p.CreatedAt = time.Unix(created, 0)
 	if used != 0 {
 		p.LastUsedAt = time.Unix(used, 0)
@@ -341,9 +342,18 @@ func scanPasskey(sc interface{ Scan(...any) error }) (Passkey, error) {
 	return p, nil
 }
 
-// CreatePasskey stores a verified passkey. A passkey must name its COSE
-// algorithm: the store never assumes one.
+// CreatePasskey stores a passkey whose registration has been checked. A
+// passkey must name its COSE algorithm: the store never assumes one. It
+// never stores a passkey as verified by a setup code: only
+// CreateVerifiedPasskey does, in the transaction that spends the code.
 func (s *SQLite) CreatePasskey(ctx context.Context, p Passkey) (int64, error) {
+	if p.Verified {
+		return 0, errors.New("store: a verified passkey is stored only with its setup code (CreateVerifiedPasskey)")
+	}
+	return insertPasskey(ctx, s.db, p)
+}
+
+func insertPasskey(ctx context.Context, db ctxExecer, p Passkey) (int64, error) {
 	if p.Alg == 0 {
 		return 0, errors.New("store: a passkey must name its COSE algorithm")
 	}
@@ -355,9 +365,9 @@ func (s *SQLite) CreatePasskey(ctx context.Context, p Passkey) (int64, error) {
 	if device == "" {
 		device = DevicePhone
 	}
-	res, err := s.db.ExecContext(ctx, `
-INSERT INTO passkeys (email, credential_id, alg, public_key, user_handle, sign_count, label, admin_grade, device, attachment, transports, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, p.Email, p.CredentialID, p.Alg, p.PublicKey, p.UserHandle, p.SignCount, p.Label, grade, device, p.Attachment, p.Transports, p.CreatedAt.Unix())
+	res, err := db.ExecContext(ctx, `
+INSERT INTO passkeys (email, credential_id, alg, public_key, user_handle, sign_count, label, admin_grade, device, attachment, transports, created_at, verified)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, p.Email, p.CredentialID, p.Alg, p.PublicKey, p.UserHandle, p.SignCount, p.Label, grade, device, p.Attachment, p.Transports, p.CreatedAt.Unix(), boolInt(p.Verified))
 	if err != nil {
 		return 0, err
 	}

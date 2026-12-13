@@ -1,0 +1,17 @@
+- id: SM616
+  control: "A setup code makes one verified passkey, and only while it is the address's current code."
+  row: G101
+  asvs: V6.4.1
+  file: internal/store/passkey_setup.go
+  package: ./internal/store
+  tests:
+    - TestPkReviewOneCodeOnePasskey
+    - TestPkReviewVerifiedNeedsTheOwnCurrentCode
+  find: |
+    	} else if n != 1 {
+    		return 0, ErrPasskeySetupCodeGone
+    	}
+  replace: |
+    	} else if n > 1 {
+    		return 0, ErrPasskeySetupCodeGone
+    	}

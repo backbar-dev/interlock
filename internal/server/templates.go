@@ -45,7 +45,10 @@ type pageData struct {
 	// PersonOnly marks the denial of a break-glass card by a person guard
 	// (role_gate_person), which has a line of its own.
 	PersonOnly bool
-	Guest      bool
+	// PasskeyNeeded is the wording for a person refused by an app that
+	// admits only a sign-in made with a verified passkey; nil otherwise.
+	PasskeyNeeded *passkeyNeeded
+	Guest         bool
 	// EmergencyOffer drives the one-tap "Use emergency access" button on the
 	// denial page: it appears only when the visitor arrived carrying a valid
 	// break-glass offer cookie (they scanned a card while already signed in and

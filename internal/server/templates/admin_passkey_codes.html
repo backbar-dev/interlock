@@ -1,0 +1,27 @@
+{{define "title"}}{{with .PasskeyCodes}}{{.Title}}{{end}}{{end}}
+{{define "head"}}<style>
+  .pk-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 26px; letter-spacing: .08em; font-weight: 600; margin: 4px 0 12px; word-break: break-word; }
+  .pk-code-form { max-width: 420px; }
+</style>{{end}}
+{{define "content"}}
+{{with .PasskeyCodes}}
+<h1>{{.Title}}</h1>
+<p class="sub">{{.Sub}}</p>
+{{with .NewCode}}
+<div class="panel" role="status">
+  <h2>{{.Heading}}</h2>
+  <p class="pk-code">{{.Code}}</p>
+  <p>{{.Note}}</p>
+  <p class="muted" style="margin-bottom:0">{{.Once}}</p>
+</div>
+{{end}}
+<div class="panel">
+  <form class="pk-code-form" method="post" action="/admin/passkey-codes" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <label for="pk-code-email">{{.Label}}</label>
+    <input id="pk-code-email" name="email" type="email" required>
+    <button type="submit">{{.Button}}</button>
+  </form>
+</div>
+{{end}}
+{{end}}

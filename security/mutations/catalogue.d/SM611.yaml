@@ -1,0 +1,14 @@
+# An app that requires a passkey (internal/policy/policy.go)
+
+- id: SM611
+  control: "An app that requires a passkey refuses a session whose passkey is not verified."
+  row: G101
+  asvs: V8.2.1
+  file: internal/policy/policy.go
+  package: ./internal/policy
+  tests:
+    - TestPasskeyAppAdmitsOnlyAVerifiedPasskey
+  find: |
+    	if in.Manifest.Passkey(d.App) && !(personKind(rd.Kind) && rd.VerifiedPasskey) {
+  replace: |
+    	if in.Manifest.Passkey(d.App) && !personKind(rd.Kind) {

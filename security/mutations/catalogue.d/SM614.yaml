@@ -1,0 +1,12 @@
+- id: SM614
+  control: "At an app that requires a passkey, a role given to a network does not admit a person who holds none."
+  row: G101
+  asvs: V8.2.1
+  file: internal/policy/policy.go
+  package: ./internal/policy
+  tests:
+    - TestPkReviewNetworkRoleDoesNotAdmitAVerifiedPersonWithoutARole
+  find: |
+    	if in.Guard.Person || in.Manifest.Passkey(in.Guard.App) {
+  replace: |
+    	if in.Guard.Person {

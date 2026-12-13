@@ -6,6 +6,7 @@ package roles
 
 import (
 	"bufio"
+	"fmt"
 	"io"
 	"sort"
 	"strconv"
@@ -44,6 +45,8 @@ import (
 //	                                      administrator gives the role
 //	@team<TAB>app                   the app's people belong to isolated
 //	                                  teams (see Team)
+//	@require<TAB>app<TAB>condition  a condition every admission to the app
+//	                                  must meet (see Conditions)
 //
 // One more keyword line names no app. It declares which guard contract the
 // Caddy catalogue the manifest was rendered beside keeps: the exact guard,
@@ -89,6 +92,24 @@ import (
 // hold a role outside any team, is logged and skipped wherever it
 // stands in the file. A second @team line for an app is logged and
 // skipped.
+//
+// Conditions. A @require line puts a condition on the app's door: every
+// admission to the app must meet it, whatever role the reader holds. One
+// line may name several conditions. The gateway knows one condition:
+//
+//	passkey   the app admits only a person's own sign-in made with a
+//	          verified passkey: one added with a setup code that an
+//	          administrator issued for that person. No network and no
+//	          break-glass card is admitted, and a sign-in with an emailed
+//	          code is refused.
+//
+// A condition can only close a door, so a @require line is never skipped.
+// It is recognised however it is spaced or cased, and a line the gateway
+// cannot apply in full (it names no declared app, no condition, or a
+// condition this gateway does not know) is recorded in Manifest.Problems,
+// with which the gateway refuses to start. The lines are read with the
+// @team lines, before every other keyword line, so that a @card-role or
+// @card-page line for an app that requires a passkey is logged and skipped.
 const (
 	lineLabel    = "@label"
 	lineSource   = "@source"
@@ -99,6 +120,7 @@ const (
 	lineRoleNote = "@role-note"
 	lineContract = "@contract"
 	lineTeam     = "@team"
+	lineRequire  = "@require"
 	// lineTenant is the old name of lineTeam, accepted for this release so
 	// that a manifest rendered before the rename still loads. Remove it, and
 	// its uses below, with the other items of the migration-cleanup in
@@ -136,6 +158,10 @@ type App struct {
 	// team. No domain group, list, network, guests, card, invitation or
 	// app-wide person grant gives a role in such an app.
 	Team bool
+	// Passkey is set by the passkey condition of a @require line: the app
+	// admits only a person's own sign-in made with a verified passkey. No network and no card is
+	// admitted, and no card role or card page is read for it.
+	Passkey bool
 }
 
 // Path is one @path or @open line: a set of patterns and what they need.
@@ -164,6 +190,11 @@ type Manifest struct {
 	// Contract is the guard contract the @contract line declares; 0 when
 	// the manifest has none.
 	Contract int
+	// Problems are the @require lines the gateway could not apply in full,
+	// one sentence each. A condition can only close a door, so a manifest
+	// with any problem must not be served from: the gateway refuses to
+	// start (loadAppRoles).
+	Problems []string
 }
 
 // ServesHost reports whether host (lower-case, without a port) is one of
@@ -226,6 +257,23 @@ func (m Manifest) AppWide(app, role string) bool {
 func (m Manifest) Team(app string) bool {
 	a, ok := m.Apps[app]
 	return ok && a.Team
+}
+
+// Passkey reports whether app is declared and admits only a sign-in made
+// with a verified passkey.
+func (m Manifest) Passkey(app string) bool {
+	a, ok := m.Apps[app]
+	return ok && a.Passkey
+}
+
+// AnyPasskey reports whether any declared app needs a verified passkey.
+func (m Manifest) AnyPasskey() bool {
+	for _, a := range m.Apps {
+		if a.Passkey {
+			return true
+		}
+	}
+	return false
 }
 
 // Sorted returns the apps ordered by label, then name.
@@ -342,6 +390,10 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimSpace(line), "#") {
 			continue
 		}
+		if f, ok := requireLine(line); ok {
+			keywords = append(keywords, keywordLine{n: n, f: f})
+			continue
+		}
 		f := strings.Split(line, "\t")
 		if strings.HasPrefix(f[0], "@") {
 			keywords = append(keywords, keywordLine{n: n, f: f})
@@ -403,14 +455,18 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	// are read last.
 	var cards []keywordLine
 	contract, sawContract := 0, false
+	var problems []string
 	// @team lines first, so that every card line is checked against them.
 	for _, k := range keywords {
 		if isTeamLine(k) {
 			parseTeam(apps, k, logf)
 		}
+		if k.f[0] == lineRequire {
+			problems = append(problems, parseRequire(apps, k, logf)...)
+		}
 	}
 	for _, k := range keywords {
-		if isTeamLine(k) {
+		if isTeamLine(k) || k.f[0] == lineRequire {
 			continue
 		}
 		if k.f[0] == lineContract {
@@ -431,7 +487,7 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	for _, k := range cards {
 		parseKeyword(apps, k, logf)
 	}
-	return Manifest{Apps: apps, Contract: contract}
+	return Manifest{Apps: apps, Contract: contract, Problems: problems}
 }
 
 // parseContract reads a @contract line and returns the contract it declares,
@@ -474,6 +530,63 @@ func parseTeam(apps map[string]*App, k keywordLine, logf func(string, ...any)) {
 	default:
 		a.Team = true
 	}
+}
+
+// CondPasskey is the condition that an app admits only a sign-in made with
+// a verified passkey.
+const CondPasskey = "passkey"
+
+// requireLine reports whether line is a @require line, and returns its
+// fields: the keyword, then the app and the conditions, lower-cased. The
+// line is recognised whatever separates its fields and however the keyword
+// is cased or indented, because a line that is not recognised would leave
+// the app without its condition.
+func requireLine(line string) ([]string, bool) {
+	toks := strings.Fields(line)
+	if len(toks) == 0 || !strings.EqualFold(toks[0], lineRequire) {
+		return nil, false
+	}
+	f := []string{lineRequire}
+	for _, t := range toks[1:] {
+		f = append(f, strings.ToLower(t))
+	}
+	return f, true
+}
+
+// parseRequire applies a @require line and returns what it could not apply,
+// each as one sentence for Manifest.Problems. Every condition it knows is
+// applied even when another on the line is not known.
+func parseRequire(apps map[string]*App, k keywordLine, logf func(string, ...any)) []string {
+	var problems []string
+	problem := func(format string, args ...any) {
+		msg := fmt.Sprintf("line %d: ", k.n) + fmt.Sprintf(format, args...)
+		logf("app roles: %s", msg)
+		problems = append(problems, msg)
+	}
+	if len(k.f) < 2 {
+		problem("%s names no app", lineRequire)
+		return problems
+	}
+	a := apps[k.f[1]]
+	if a == nil {
+		problem("%s names app %q, which declares no roles here", lineRequire, k.f[1])
+		return problems
+	}
+	if len(k.f) < 3 {
+		problem("%s for %s names no condition", lineRequire, a.Name)
+	}
+	for _, c := range k.f[2:] {
+		switch c {
+		case CondPasskey:
+			if a.Passkey {
+				logf("app roles: line %d: %s %s for %s declared twice", k.n, lineRequire, c, a.Name)
+			}
+			a.Passkey = true
+		default:
+			problem("%s for %s names condition %q, which this gateway does not know", lineRequire, a.Name, c)
+		}
+	}
+	return problems
 }
 
 // keywordFields is how many fields each keyword line has.
@@ -550,6 +663,10 @@ func parseKeyword(apps map[string]*App, k keywordLine, logf func(string, ...any)
 			logf("app roles: line %d: %s is a team app (@team), where no card holds a role, so its card page is skipped", k.n, a.Name)
 			return
 		}
+		if a.Passkey {
+			logf("app roles: line %d: %s requires a passkey (@require), where no card is admitted, so its card page is skipped", k.n, a.Name)
+			return
+		}
 		path, label := f[2], f[3]
 		if !validPattern(path) || strings.Contains(path, "*") || label == "" {
 			logf("app roles: line %d: a card page needs an exact path and a label", k.n)
@@ -569,6 +686,10 @@ func parseKeyword(apps map[string]*App, k keywordLine, logf func(string, ...any)
 	case lineCardRole:
 		if a.Team {
 			logf("app roles: line %d: %s is a team app (@team), where no card holds a role, so its card role is skipped", k.n, a.Name)
+			return
+		}
+		if a.Passkey {
+			logf("app roles: line %d: %s requires a passkey (@require), where no card is admitted, so its card role is skipped", k.n, a.Name)
 			return
 		}
 		role := f[2]

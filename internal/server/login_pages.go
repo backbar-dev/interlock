@@ -59,6 +59,7 @@ func (s *Server) handleDenied(w http.ResponseWriter, r *http.Request) {
 		default:
 			data.Identity = id.Email
 			normalSession = true
+
 			// Group lists, and the feeds behind them, hold firstname.lastname
 			// addresses, so someone signed in with a username address at the
 			// same domain (smithteam@, 646332@) holds none of the groups.
@@ -73,6 +74,15 @@ func (s *Server) handleDenied(w http.ResponseWriter, r *http.Request) {
 	// binds to. A session-less visitor (e.g. their session expired since the scan)
 	// is not offered it: they should re-scan the physical code, which grants
 	// directly. This keeps activation off the empty-subject CSRF path.
+	// A person or a guest refused by an app that requires a passkey is told
+	// so, and where to add one. The mark changes only the wording, and only
+	// while some app has the condition. No emergency card is offered: such
+	// an app admits no card, so the offer would end the person's own
+	// session for nothing.
+	if (normalSession || data.Guest) && r.URL.Query().Get("pk") == "1" && s.verifiedPasskeysOn() {
+		data.PasskeyNeeded = &passkeyNeeded{Lead: msgPkNeededLead, How: msgPkNeededHow, Link: msgPkNeededLink, URL: s.passkeysURL()}
+		data.Guest, normalSession = false, false
+	}
 	if normalSession {
 		if offer, ok := s.sessions.ReadOffer(r, now); ok {
 			data.EmergencyOffer = true

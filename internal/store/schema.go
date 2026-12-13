@@ -68,7 +68,7 @@ func (s *SQLite) openSchema() error {
 		return err
 	}
 	// Tables added after the baseline, made at every open (totpSetupSchema).
-	if _, err := tx.Exec(totpSetupSchema + endedSessionSchema + wrongCodeDaySchema + resealSchema + keyCheckSchema + newBrowserSchema + accessReviewSchema + scanLogoSchema + restoreGuardSchema + teamSchema); err != nil {
+	if _, err := tx.Exec(totpSetupSchema + endedSessionSchema + wrongCodeDaySchema + resealSchema + keyCheckSchema + newBrowserSchema + accessReviewSchema + scanLogoSchema + restoreGuardSchema + teamSchema + passkeySetupSchema); err != nil {
 		return err
 	}
 	// Columns added after the baseline, added at every open when missing.
@@ -170,6 +170,12 @@ var laterColumns = []struct{ table, column, def string }{
 	// and the standard build refuses a session that has one
 	// (loadSessions in the server).
 	{"sessions", "team", "TEXT NOT NULL DEFAULT ''"},
+	// A passkey added with an administrator's setup code
+	// (passkey_setup.go), and a session started with one. Every passkey and
+	// session from before the columns reads as not verified, so a @require passkey
+	// app refuses it.
+	{"passkeys", "verified", "INTEGER NOT NULL DEFAULT 0"},
+	{"sessions", "passkey_verified", "INTEGER NOT NULL DEFAULT 0"},
 }
 
 // addLaterColumns adds each of laterColumns that the database lacks.

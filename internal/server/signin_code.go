@@ -593,7 +593,7 @@ func (s *Server) handleVerifyCode(w http.ResponseWriter, r *http.Request) {
 		// The step is recorded so the access log can show the sign-in was by
 		// email code; a passkey sign-in records its own step.
 		s.recordAuth(r, st.Email, store.AuthEventVerify, store.AuthOutcomeOK)
-		s.completeLogin(w, r, st.Email, role, rd, st.Remember, false, 0, now)
+		s.completeLogin(w, r, st.Email, role, rd, st.Remember, false, 0, false, now)
 	case store.ConsumeMismatch:
 		s.recordAuth(r, st.Email, store.AuthEventVerify, store.AuthOutcomeWrongCode)
 		if st.Invite != 0 && s.renderInviteCodeError(w, r, http.StatusUnauthorized, st, rd, msgInviteWrongCode, false) {
@@ -666,11 +666,13 @@ func (s *Server) handleVerifyCode(w http.ResponseWriter, r *http.Request) {
 // later /verify can tell a fully-authenticated admin session from a
 // first-factor-only one (see needsAdminStepUp). pk is the passkey the person
 // signed in with, zero for an email code; the session names it so that
-// removing the passkey ends the session at its next renewal.
-func (s *Server) completeLogin(w http.ResponseWriter, r *http.Request, emailAddr, role, rd string, remember, totpVerified bool, pk int64, now time.Time) {
+// removing the passkey ends the session at its next renewal. pkVerified is
+// that passkey's own verified grade, read from its row by the caller; it is
+// false for every other sign-in.
+func (s *Server) completeLogin(w http.ResponseWriter, r *http.Request, emailAddr, role, rd string, remember, totpVerified bool, pk int64, pkVerified bool, now time.Time) {
 	// The admin tier needs the second step; without it an administrator's
 	// session is built as an ordinary user's (see tierRole).
-	next := session.Identity{Email: emailAddr, PK: pk}
+	next := session.Identity{Email: emailAddr, PK: pk, PKV: pk != 0 && pkVerified}
 	if totpVerified {
 		next.TOTP, next.Step = true, now.Unix()
 	}

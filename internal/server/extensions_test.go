@@ -82,7 +82,7 @@ func loginWithoutCode(t *testing.T, c *client, sender *captureSender, email stri
 	}
 	rec := httptest.NewRecorder()
 	srv.recordAuth(req, email, store.AuthEventVerify, store.AuthOutcomeOK)
-	srv.completeLogin(rec, req, email, role, rd, form.Get("remember") != "", false, 0, now)
+	srv.completeLogin(rec, req, email, role, rd, form.Get("remember") != "", false, 0, false, now)
 	if rec.Code != http.StatusFound {
 		t.Fatalf("sign-in status = %d", rec.Code)
 	}

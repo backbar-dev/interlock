@@ -335,7 +335,7 @@ func confirmMessage(c codeCheck) (string, int) {
 // SID names the session being replaced: if it has been ended meanwhile, no
 // new session starts and errGrantGone is returned.
 func (s *Server) grantAdminStep(w http.ResponseWriter, r *http.Request, id *session.Identity, now time.Time) error {
-	next := session.Identity{Email: id.Email, TOTP: true, Step: now.Unix(), PK: id.PK, Auth: id.Auth, SID: id.SID}
+	next := session.Identity{Email: id.Email, TOTP: true, Step: now.Unix(), PK: id.PK, PKV: id.PKV, Auth: id.Auth, SID: id.SID}
 	next.Groups = s.computeGroups(r.Context(), id.Email, authz.RoleAdmin)
 	return s.startSession(w, r, next, s.sessions.SessionTTL(id), now)
 }

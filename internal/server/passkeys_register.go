@@ -162,7 +162,15 @@ func (s *Server) handlePasskeyRegister(w http.ResponseWriter, r *http.Request) {
 		s.passkeyNotAdded(w, r, id.Email, rd)
 		return
 	}
-	if err := s.storePasskeyIfLive(r.Context(), id, store.Passkey{
+	// A challenge minted after a setup code makes a verified passkey, and
+	// only while some app needs one. The store spends the code in the
+	// transaction that stores the passkey, so a code that was spent,
+	// replaced or withdrawn meanwhile stores nothing.
+	setup := ""
+	if s.verifiedPasskeysOn() {
+		setup = ch.Setup
+	}
+	if err := s.storePasskeyIfLive(r.Context(), id, setup, store.Passkey{
 		Email:        id.Email,
 		CredentialID: cred.ID,
 		Alg:          cred.Alg,
@@ -175,10 +183,21 @@ func (s *Server) handlePasskeyRegister(w http.ResponseWriter, r *http.Request) {
 		Attachment:   reg.Attachment,
 		Transports:   strings.Join(reg.Transports, ","),
 		CreatedAt:    now,
-	}); err != nil {
+	}); errors.Is(err, store.ErrPasskeySetupCodeGone) {
+		s.recordAuth(r, id.Email, store.AuthEventPasskeyAdd, store.AuthOutcomeDenied)
+		s.render(w, http.StatusConflict, "message", pageData{
+			Title:    "Your passkey has not been added",
+			Message:  msgPkSetupGone,
+			Redirect: s.passkeysURL(),
+		})
+		return
+	} else if err != nil {
 		slog.Error("store passkey", "email", logValue(id.Email), "err", logErr(err))
 		s.passkeyNotAdded(w, r, id.Email, rd)
 		return
+	}
+	if setup != "" {
+		s.recordAdminEvent(r, id.Email, store.AdminActionPasskeySetupUsed, id.Email, "")
 	}
 	s.rememberPasskeyHere(w, r, cred.ID)
 	s.recordAuth(r, id.Email, store.AuthEventPasskeyAdd, store.AuthOutcomeOK)
@@ -288,7 +307,10 @@ func (s *Server) passkeyBlockedNetwork(r *http.Request) (string, bool) {
 // out on every device or a deleted account that lands during the ceremony
 // therefore either ends the session before this check, and no passkey is
 // saved, or comes after the save, and removes the passkey with the rest.
-func (s *Server) storePasskeyIfLive(ctx context.Context, id *session.Identity, p store.Passkey) error {
+//
+// setup is the hash of the setup code that makes the passkey a verified
+// one, empty for an ordinary passkey.
+func (s *Server) storePasskeyIfLive(ctx context.Context, id *session.Identity, setup string, p store.Passkey) error {
 	l := s.live
 	l.write.Lock()
 	defer l.write.Unlock()
@@ -298,6 +320,10 @@ func (s *Server) storePasskeyIfLive(ctx context.Context, id *session.Identity, p
 	l.mu.RUnlock()
 	if !live {
 		return errGrantGone
+	}
+	if setup != "" {
+		_, err := s.store.CreateVerifiedPasskey(ctx, p, setup, s.now())
+		return err
 	}
 	_, err := s.store.CreatePasskey(ctx, p)
 	return err

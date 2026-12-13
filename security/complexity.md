@@ -18,25 +18,25 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/netsplit` | 1 | 130 | 91 |
 | `internal/otp` | 1 | 56 | 36 |
 | `internal/passkey` | 1 | 553 | 355 |
-| `internal/policy` | 1 | 540 | 325 |
+| `internal/policy` | 1 | 571 | 337 |
 | `internal/ratelimit` | 1 | 398 | 254 |
-| `internal/roles` | 2 | 967 | 683 |
+| `internal/roles` | 2 | 1088 | 759 |
 | `internal/secretbox` | 1 | 184 | 113 |
-| `internal/session` | 5 | 892 | 513 |
+| `internal/session` | 5 | 902 | 515 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (39 of its 109 files, below) | 39 | 11609 | 7925 |
-| **Total** | **74** | **20178** | **13730** |
+| `internal/server` (39 of its 110 files, below) | 39 | 11677 | 7966 |
+| **Total** | **74** | **20408** | **13861** |
 
 The files of `internal/server` counted:
 
 | File | Lines | Code lines |
 |---|---:|---:|
 | `account_delete.go` | 231 | 167 |
-| `admin.go` | 368 | 279 |
+| `admin.go` | 372 | 281 |
 | `admin_step.go` | 286 | 187 |
 | `admin_totp.go` | 406 | 334 |
-| `admission.go` | 179 | 133 |
-| `app_roles.go` | 437 | 294 |
+| `admission.go` | 186 | 138 |
+| `app_roles.go` | 442 | 297 |
 | `app_roles_signin.go` | 395 | 254 |
 | `breakglass.go` | 280 | 174 |
 | `card_scan.go` | 581 | 447 |
@@ -51,8 +51,8 @@ The files of `internal/server` counted:
 | `members_api.go` | 333 | 246 |
 | `new_browser.go` | 85 | 50 |
 | `own_sessions.go` | 387 | 311 |
-| `passkeys.go` | 473 | 254 |
-| `passkeys_register.go` | 304 | 241 |
+| `passkeys.go` | 479 | 256 |
+| `passkeys_register.go` | 330 | 260 |
 | `passkeys_signin.go` | 342 | 262 |
 | `pow.go` | 245 | 164 |
 | `refusal_log.go` | 193 | 129 |
@@ -60,16 +60,16 @@ The files of `internal/server` counted:
 | `route_access.go` | 147 | 114 |
 | `sealed_reseal.go` | 68 | 47 |
 | `seen_browser.go` | 117 | 70 |
-| `server.go` | 421 | 292 |
+| `server.go` | 424 | 293 |
 | `session_legacy.go` | 239 | 131 |
-| `sessions.go` | 479 | 333 |
+| `sessions.go` | 484 | 336 |
 | `sessions_end.go` | 331 | 246 |
 | `signed_identity.go` | 181 | 123 |
 | `signed_out_mark.go` | 90 | 56 |
-| `signin_code.go` | 750 | 440 |
+| `signin_code.go` | 752 | 440 |
 | `totp_replay.go` | 75 | 46 |
 | `totp_setup.go` | 581 | 441 |
-| `verify.go` | 419 | 218 |
+| `verify.go` | 429 | 224 |
 
 ## Module dependencies
 
@@ -119,10 +119,10 @@ without a method answers every method.
 
 | Listener | Routes |
 |---|---:|
-| public | 44 |
-| admin (behind requireAdmin) | 81 |
+| public | 45 |
+| admin (behind requireAdmin) | 83 |
 | members listener | 2 |
-| **Total** | **137** |
+| **Total** | **140** |
 
 | Listener | Pattern | Handler |
 |---|---|---|
@@ -169,6 +169,7 @@ without a method answers every method.
 | public | `GET /passkeys/confirm` | `s.handlePasskeyConfirm` |
 | public | `POST /passkeys/confirm` | `s.handlePasskeyConfirmCode` |
 | public | `POST /passkeys/register` | `s.handlePasskeyRegister` |
+| public | `POST /passkeys/setup-code` | `s.handlePasskeySetupCode` |
 | public | `POST /passkeys/{id}/remove` | `s.handlePasskeyRemove` |
 | public | `GET /sessions` | `s.handleOwnSessions` |
 | public | `POST /sessions/end-one` | `s.handleOwnEndSession` |
@@ -251,6 +252,8 @@ without a method answers every method.
 | admin (behind requireAdmin) | `GET /admin/settings` | `s.handleAdminSettings` |
 | admin (behind requireAdmin) | `POST /admin/settings` | `s.handleAdminSaveSettings` |
 | admin (behind requireAdmin) | `GET /admin/totp` | `s.handleAdminTOTP` |
+| admin (behind requireAdmin) | `GET /admin/passkey-codes` | `s.handleAdminPasskeyCodes` |
+| admin (behind requireAdmin) | `POST /admin/passkey-codes` | `s.handleAdminPasskeyCode` |
 | admin (behind requireAdmin) | `POST /admin/totp/code` | `s.handleAdminTOTPCode` |
 | admin (behind requireAdmin) | `POST /admin/totp/own` | `s.handleAdminTOTPOwn` |
 | admin (behind requireAdmin) | `POST /admin/totp/own/confirm` | `s.handleAdminTOTPOwnConfirm` |

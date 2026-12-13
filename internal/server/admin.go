@@ -94,6 +94,10 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	// Admin 2FA (admin_totp.go): setup codes, your own authenticator, and
 	// removing one.
 	mux.HandleFunc("GET /admin/totp", s.handleAdminTOTP)
+	// Passkey setup codes (passkey_required.go); 404 unless some app needs
+	// a verified passkey.
+	mux.HandleFunc("GET /admin/passkey-codes", s.handleAdminPasskeyCodes)
+	mux.HandleFunc("POST /admin/passkey-codes", s.handleAdminPasskeyCode)
 	mux.HandleFunc("POST /admin/totp/code", s.handleAdminTOTPCode)
 	mux.HandleFunc("POST /admin/totp/own", s.handleAdminTOTPOwn)
 	mux.HandleFunc("POST /admin/totp/own/confirm", s.handleAdminTOTPOwnConfirm)

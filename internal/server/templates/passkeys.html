@@ -26,6 +26,19 @@
 {{else}}
 <p class="sub">You have no passkeys yet.</p>
 {{end}}
+{{with .Setup}}
+{{if .Has}}<p class="sub">{{.Has}}</p>{{end}}
+{{if .Ready}}<div class="ok">{{.Ready}}</div>{{end}}
+{{if .Form}}
+{{if .Error}}<div class="err" role="alert">{{.Error}}</div>{{end}}
+<form method="post" action="/passkeys/setup-code" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <label for="setup-code">{{.Label}}</label>
+  <input id="setup-code" name="code" type="text" autocapitalize="characters" spellcheck="false" required>
+  <button type="submit" class="quiet">{{.Button}}</button>
+</form>
+{{end}}
+{{end}}
 {{if .Phone}}
 {{if .CanAdd}}
 <div class="err" id="passkey-error" hidden>Your passkey has not been added. Please try again.</div>

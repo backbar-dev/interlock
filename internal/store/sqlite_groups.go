@@ -564,6 +564,9 @@ func (s *SQLite) DeleteGuestAccount(ctx context.Context, email string, keep func
 	if _, err := tx.ExecContext(ctx, `DELETE FROM passkeys WHERE email = ?`, email); err != nil {
 		return out, err
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM passkey_setup_codes WHERE email = ?`, email); err != nil {
+		return out, err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM codes WHERE email = ?`, email); err != nil {
 		return out, err
 	}

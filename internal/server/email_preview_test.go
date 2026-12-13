@@ -98,6 +98,7 @@ func emailSamples(t *testing.T) []emailSample {
 	change("session-all", msgSessSubjectAll, fmt.Sprintf(msgSessLineAll, 12))
 	change("teams", fmt.Sprintf(msgTeamChangeSubject, "Fellowship enquiries"), fmt.Sprintf(msgTeamLineAddedTill, "jo.citizen@example.com", "north", "31 January 2027"))
 	change("totp-code", fmt.Sprintf(msgTOTPCodeSubject, "boss@example.com"), fmt.Sprintf(msgTOTPCodeLine, "boss@example.com", "8 December 2026 at 3:04 pm"))
+	change("passkey-setup-code", fmt.Sprintf(msgPkCodesSubject, "sam.taylor@example.com"), fmt.Sprintf(msgPkCodesLine, "sam.taylor@example.com", "8 December 2026 at 3:04 pm"))
 	change("totp-enrol", fmt.Sprintf(msgTOTPEnrolSubject, "boss@example.com"), fmt.Sprintf(msgTOTPEnrolLineOwn, "boss@example.com"))
 	change("totp-replace", fmt.Sprintf(msgTOTPReplaceSubject, "boss@example.com"), fmt.Sprintf(msgTOTPReplaceLine, "boss@example.com"))
 	change("totp-remove", fmt.Sprintf(msgTOTPRemoveSubject, "boss@example.com"), fmt.Sprintf(msgTOTPRemoveLine, "boss@example.com"))
@@ -279,7 +280,7 @@ var sampledBuilders = map[string]string{
 var sampledChangeSubjects = map[string]bool{
 	"msgChangeSubject": true, "msgTeamChangeSubject": true, "msgCardCreatedSubj": true, "msgCardWithdrawSub": true, "msgCardReplaceSubj": true,
 	"msgDomainSubject": true, "msgDesignSubject": true, "msgAddressFormSubject": true, "msgSessSubjectOne": true,
-	"msgSessSubjectPerson": true, "msgSessSubjectAll": true, "msgTOTPCodeSubject": true, "msgTOTPEnrolSubject": true,
+	"msgSessSubjectPerson": true, "msgSessSubjectAll": true, "msgTOTPCodeSubject": true, "msgTOTPEnrolSubject": true, "msgPkCodesSubject": true,
 	"msgTOTPReplaceSubject": true, "msgTOTPRemoveSubject": true, "msgReaderSubject": true, "msgReaderClearSubject": true,
 }
 

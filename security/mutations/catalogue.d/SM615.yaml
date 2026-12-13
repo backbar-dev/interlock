@@ -1,0 +1,18 @@
+# The verified grade and its setup code (internal/store)
+
+- id: SM615
+  control: "A passkey is stored as verified only with its setup code."
+  row: G101
+  asvs: V6.4.1
+  file: internal/store/sqlite_signin.go
+  package: ./internal/store
+  tests:
+    - TestPkReviewCreatePasskeyRefusesVerified
+  find: |
+    	if p.Verified {
+    		return 0, errors.New("store: a verified passkey is stored only with its setup code (CreateVerifiedPasskey)")
+    	}
+  replace: |
+    	if false {
+    		return 0, errors.New("store: a verified passkey is stored only with its setup code (CreateVerifiedPasskey)")
+    	}

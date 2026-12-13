@@ -87,8 +87,11 @@ const (
 	AuthEventLogin     = "login" // a session was issued (login succeeded)
 	// Passkeys: a sign-in attempt, a passkey added, a passkey removed by its
 	// owner. An administrator's removal is an admin event instead.
-	AuthEventPasskey       = "passkey"
-	AuthEventPasskeyAdd    = "passkey_add"
+	AuthEventPasskey    = "passkey"
+	AuthEventPasskeyAdd = "passkey_add"
+	// AuthEventPasskeySetup is a passkey setup code entered on Your
+	// passkeys.
+	AuthEventPasskeySetup  = "passkey_setup"
 	AuthEventPasskeyRemove = "passkey_remove"
 	AuthEventSessionsEnd   = "sessions_end" // signed out on every device
 	// On Your sessions: one other session signed out, and every session but
@@ -193,8 +196,13 @@ const (
 	// recorded. AdminActionTOTPGenerate names the rows of the retired flow,
 	// in which an administrator was shown another's secret.
 	AdminActionTOTPSetupCode = "totp_setup_code"
-	AdminActionTOTPEnrol     = "totp_enrol"
-	AdminActionTOTPReplace   = "totp_replace"
+	// AdminActionPasskeySetupCode is a passkey setup code created for a
+	// person, and AdminActionPasskeySetupUsed a verified passkey added
+	// with one, which the person themselves is the actor of.
+	AdminActionPasskeySetupCode = "passkey_setup_code"
+	AdminActionPasskeySetupUsed = "passkey_setup_used"
+	AdminActionTOTPEnrol        = "totp_enrol"
+	AdminActionTOTPReplace      = "totp_replace"
 	// Teams of a @team app (teams.go): a team created or
 	// retired (target "app:team", detail its name), a member added,
 	// their end changed or removed (target "app:team", detail the
@@ -264,6 +272,11 @@ type Passkey struct {
 	SignCount  uint32
 	Label      string
 	AdminGrade bool
+	// Verified records that the passkey was added with a setup code an
+	// administrator issued for its owner (passkey_setup.go). It is set
+	// when the passkey is stored and never afterwards: a passkey added any
+	// other way is replaced, not upgraded.
+	Verified bool
 	// Device is the kind of device the passkey was added on: DevicePhone or
 	// DeviceComputer. Passkeys from before computers could hold one read as
 	// phones, which every one of them was.

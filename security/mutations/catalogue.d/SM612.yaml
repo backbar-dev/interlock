@@ -1,0 +1,12 @@
+- id: SM612
+  control: "An app that requires a passkey admits no card, even one whose session carries the mark."
+  row: G101
+  asvs: V8.2.1
+  file: internal/policy/policy.go
+  package: ./internal/policy
+  tests:
+    - TestPkReviewCardNeverAdmittedEvenWithTheMark
+  find: |
+    	if in.Manifest.Passkey(d.App) && !(personKind(rd.Kind) && rd.VerifiedPasskey) {
+  replace: |
+    	if in.Manifest.Passkey(d.App) && !rd.VerifiedPasskey {

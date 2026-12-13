@@ -117,6 +117,11 @@ func loadAppRoles(path, domain string, skipped func(string, ...any)) (roles.Mani
 	if len(m.Apps) == 0 {
 		return m, fmt.Errorf("APP_ROLES_FILE: %s declares no app (is it a directory, or empty?)", path)
 	}
+	// A condition the gateway cannot apply would leave an app more open
+	// than its declaration says.
+	if len(m.Problems) > 0 {
+		return m, fmt.Errorf("APP_ROLES_FILE: %s: %s", path, strings.Join(m.Problems, "; "))
+	}
 	// A demonstration build signs its persona's team, and does not mix
 	// it with teams, so it refuses a @team app (build_demo.go).
 	if err := refuseTeamApps(m); err != nil {

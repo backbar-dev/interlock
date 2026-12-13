@@ -49,28 +49,29 @@ const (
 
 // pageSections places each admin page in its section.
 var pageSections = map[string]string{
-	"admin_home":        secHome,
-	"admin_people":      secPeople,
-	"admin_invites":     secPeople,
-	"admin_invite_new":  secPeople,
-	"admin_sessions":    secPeople,
-	"admin_apps":        secApps,
-	"admin_app":         secApps,
-	"admin_groups":      secGroups,
-	"admin_group":       secGroups,
-	"admin_group_new":   secGroups,
-	"admin_bulk_add":    secGroups,
-	"admin_codes":       secCards,
-	"admin_code_detail": secCards,
-	"admin_card_new":    secCards,
-	"admin_designs":     secCards,
-	"admin_design":      secCards,
-	"admin_access":      secActivity,
-	"admin_audit":       secActivity,
-	"admin_settings":    secSettings,
-	"admin_totp":        secSettings,
-	"admin_app_feeds":   secSettings,
-	"admin_give":        secHome,
+	"admin_home":          secHome,
+	"admin_people":        secPeople,
+	"admin_invites":       secPeople,
+	"admin_invite_new":    secPeople,
+	"admin_sessions":      secPeople,
+	"admin_apps":          secApps,
+	"admin_app":           secApps,
+	"admin_groups":        secGroups,
+	"admin_group":         secGroups,
+	"admin_group_new":     secGroups,
+	"admin_bulk_add":      secGroups,
+	"admin_codes":         secCards,
+	"admin_code_detail":   secCards,
+	"admin_card_new":      secCards,
+	"admin_designs":       secCards,
+	"admin_design":        secCards,
+	"admin_access":        secActivity,
+	"admin_audit":         secActivity,
+	"admin_settings":      secSettings,
+	"admin_totp":          secSettings,
+	"admin_passkey_codes": secSettings,
+	"admin_app_feeds":     secSettings,
+	"admin_give":          secHome,
 }
 
 // pathSections places a page that belongs to no one section (the message
@@ -87,6 +88,7 @@ var pathSections = []struct{ prefix, section string }{
 	{"/admin/settings", secSettings},
 	{"/admin/branding", secSettings},
 	{"/admin/totp", secSettings},
+	{"/admin/passkey-codes", secSettings},
 	{"/admin/app-feeds", secSettings},
 	{"/admin/member-readers", secSettings},
 }
@@ -184,6 +186,9 @@ func (d *adminData) adminTabs(page string) ([]navTab, string) {
 		ts := []navTab{tab(tabGeneral, "/admin/settings", page, "admin_settings")}
 		if d.TOTPEnabled {
 			ts = append(ts, tab(tabAdmin2FA, "/admin/totp", page, "admin_totp"))
+		}
+		if d.PasskeyCodesOn {
+			ts = append(ts, tab(tabPasskeyCodes, "/admin/passkey-codes", page, "admin_passkey_codes"))
 		}
 		if d.ReadersOn {
 			f := tab(d.ReadersMenu, "/admin/app-feeds", page, "admin_app_feeds")

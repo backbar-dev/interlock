@@ -296,6 +296,9 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /passkeys/confirm", s.handlePasskeyConfirm)
 	mux.HandleFunc("POST /passkeys/confirm", s.handlePasskeyConfirmCode)
 	mux.HandleFunc("POST /passkeys/register", s.handlePasskeyRegister)
+	// The setup code for a verified passkey (passkey_required.go); 404
+	// unless some app needs one.
+	mux.HandleFunc("POST /passkeys/setup-code", s.handlePasskeySetupCode)
 	mux.HandleFunc("POST /passkeys/{id}/remove", s.handlePasskeyRemove)
 	// Your sessions (own_sessions.go), on whether passkeys are on or not.
 	mux.HandleFunc("GET /sessions", s.handleOwnSessions)

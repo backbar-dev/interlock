@@ -363,6 +363,9 @@ func refusedLabel(step, outcome string) string {
 		if step == store.AuthEventTOTPSetup {
 			return msgSetupAccessWrong
 		}
+		if step == store.AuthEventPasskeySetup {
+			return "Wrong passkey setup code"
+		}
 		if step == store.AuthEventTOTP {
 			return "Wrong authenticator code"
 		}
@@ -370,6 +373,9 @@ func refusedLabel(step, outcome string) string {
 	case store.AuthOutcomeLockedOut:
 		if step == store.AuthEventTOTPSetup {
 			return msgSetupAccessLocked
+		}
+		if step == store.AuthEventPasskeySetup {
+			return "Too many wrong passkey setup codes"
 		}
 		if step == store.AuthEventTOTP {
 			return "Too many wrong authenticator codes"
@@ -388,6 +394,8 @@ func stepLabel(step string) string {
 		return msgSetupAccessHow
 	case store.AuthEventPasskey, store.AuthEventPasskeyAdd, store.AuthEventPasskeyRemove:
 		return "Passkey"
+	case store.AuthEventPasskeySetup:
+		return "Passkey setup code"
 	}
 	return "Email code"
 }

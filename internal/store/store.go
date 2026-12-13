@@ -422,6 +422,8 @@ type Store interface {
 
 	// The teams of the @team apps (teams.go).
 	TeamStore
+	// PasskeySetupStore holds the passkey setup codes (passkey_setup.go).
+	PasskeySetupStore
 
 	// Close releases underlying resources.
 	Close() error
