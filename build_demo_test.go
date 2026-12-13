@@ -69,11 +69,9 @@ func TestCheckConfigRefusesProductionInTheDemoBuild(t *testing.T) {
 	}
 }
 
-// The demonstration gateway serves only because the end-to-end check that
-// Caddy's container cannot reach the personas listener (P14) exists and CI
-// enforces it: the required e2e job runs scripts/e2e-demo.sh as a plain step,
-// and nothing lets that job, or publish, pass while the step fails. This is
-// a backstop against weakening ci.yml, not a parser of every workflow form.
+// The extended workflow must run the demonstration check unconditionally
+// and cannot publish. The ordinary publisher may only ship the standard
+// binary. Any future demonstration publisher must require the e2e job.
 func TestServingWaitsForTheCaddyCheck(t *testing.T) {
 	if buildIncomplete() != nil {
 		return // not serving: nothing to guard
@@ -129,19 +127,62 @@ func TestServingWaitsForTheCaddyCheck(t *testing.T) {
 	if _, ok := jobs["e2e-demo"]; ok {
 		t.Error("a separate e2e-demo job is back: a skipped job counts as passing, so the check must be a step of e2e")
 	}
-	pub, ok := jobs["publish"]
-	if !ok {
-		t.Fatal("CI has no publish job")
+	if _, exists := jobs["publish"]; exists || strings.Contains(string(raw), "packages: write") {
+		t.Fatal("the optional demonstration checks must not publish")
 	}
-	if !slices.Contains(pub.needs, "e2e") {
-		t.Errorf("publish does not need e2e (needs %v)", pub.needs)
+	ordinary, err := os.ReadFile(".github/workflows/ordinary.yml")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for name, j := range map[string]*ciJob{"e2e": e2e, "publish": pub} {
-		for _, f := range []string{"always()", "failure()", "!cancelled()"} {
-			if strings.Contains(j.cond, f) {
-				t.Errorf("the %s job's if: %q runs it past a failure", name, j.cond)
-			}
+	checkStandardPublisher(t, string(ordinary))
+}
+
+// This checks the repository's workflow conventions, just like parseJobs.
+// Require both the independent build check and verification of the actual
+// executable from each standard child before the index can be promoted.
+func checkStandardPublisher(t *testing.T, src string) {
+	t.Helper()
+	jobs := parseJobs(t, src)
+	pub, build := jobs["publish"], jobs["build"]
+	if pub == nil || build == nil || !slices.Contains(pub.needs, "build") ||
+		!slices.Contains(pub.needs, "containers") || !slices.Contains(pub.needs, "estate-terms") ||
+		!slices.Contains(pub.needs, "retired-terms") || build.cond != "" ||
+		build.continueOnError || pub.continueOnError {
+		t.Fatal("standard publication requires successful builds and container checks")
+	}
+	if pub.cond != "github.event_name == 'push' && github.repository == 'backbar-dev/interlock' && github.ref == 'refs/heads/main' && github.ref_protected" {
+		t.Fatal("standard publication must only run on a successful protected main push")
+	}
+	before, publisher, ok := strings.Cut(src, "\n  publish:\n")
+	if !ok || strings.Contains(before, "packages: write") || strings.Count(publisher, "packages: write") != 1 {
+		t.Fatal("only the standard publisher may write packages")
+	}
+	if !strings.Contains(before, "\n          scripts/check-no-demo.sh\n") {
+		t.Fatal("missing standard binary boundary check")
+	}
+	for _, step := range pub.steps {
+		if step.continueOnError || step.cond != "" {
+			t.Fatal("a publisher step can be skipped or allowed to fail")
 		}
+	}
+	if strings.Count(publisher, "docker/build-push-action@") != 2 ||
+		strings.Count(publisher, "build-args:") != 2 ||
+		strings.Count(publisher, "build-args: GATEWAY_BUILD=standard\n") != 2 {
+		t.Fatal("both smoke and release builds must explicitly select standard")
+	}
+	for _, required := range []string{
+		"for arch in amd64 arm64; do",
+		`test "$(docker inspect -f '{{index .Config.Labels "org.backbar.gateway.build"}}' "$image")" = standard`,
+		`test "$(sha256sum "$RUNNER_TEMP/$arch" | cut -d' ' -f1)" = "$expected"`,
+		"actions/attest-build-provenance@",
+		"gh attestation verify",
+		"docker buildx imagetools create",
+	} {
+		_, rest, ok := strings.Cut(publisher, required)
+		if !ok {
+			t.Fatalf("missing or misplaced publisher check %q", required)
+		}
+		publisher = rest
 	}
 }
 
