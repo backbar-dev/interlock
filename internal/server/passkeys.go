@@ -468,6 +468,14 @@ func (s *Server) mayAddPasskeyNow(id *session.Identity, role string) bool {
 	return role != authz.RoleAdmin || !s.cfg.TOTPEnabled || s.adminStepFresh(id)
 }
 
+// mayUseSetupCode reports whether this session can add a verified passkey
+// with a setup code. The setup code stands in for the recent emailed code,
+// so a session of any age, and one started with a passkey, may use it. The
+// setup code does not stand in for an administrator's second factor.
+func (s *Server) mayUseSetupCode(id *session.Identity, role string) bool {
+	return role != authz.RoleAdmin || !s.cfg.TOTPEnabled || s.adminStepFresh(id)
+}
+
 func (s *Server) passkeysURL() string { return s.cfg.PublicURL + "/passkeys" }
 
 func (s *Server) passkeysOff(w http.ResponseWriter, r *http.Request) bool {

@@ -479,7 +479,24 @@ func heldBySession(in Input, groups string) []string {
 	if rd.Kind == Card && rd.Card != nil && rd.Card.Active {
 		sub.CardApp, sub.CardRole = rd.Card.App, rd.Card.Role
 	}
-	return DeclaredOnly(in.Manifest, in.Guard.App, roles.Held(in.Manifest.Apps[in.Guard.App], sub, in.Grants.Assignments, env(in)))
+	as := in.Grants.Assignments
+	if in.Manifest.Passkey(in.Guard.App) {
+		as = withoutGuests(as)
+	}
+	return DeclaredOnly(in.Manifest, in.Guard.App, roles.Held(in.Manifest.Apps[in.Guard.App], sub, as, env(in)))
+}
+
+// withoutGuests is as without the roles given to guests. An app that
+// requires a passkey admits a person by what they hold themselves, and a
+// guests grant is held by every signed-in person.
+func withoutGuests(as []store.RoleAssignment) []store.RoleAssignment {
+	out := make([]store.RoleAssignment, 0, len(as))
+	for _, a := range as {
+		if a.Kind != store.AssignGuests {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 func env(in Input) roles.Env {

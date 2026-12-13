@@ -74,7 +74,7 @@ func (s *Server) renderPasskeysSetup(w http.ResponseWriter, r *http.Request, id 
 	}
 	if phone || addComputer {
 		switch {
-		case confirmed || s.mayAddPasskeyNow(id, role):
+		case confirmed || s.mayAddPasskeyNow(id, role) || (setup != "" && s.mayUseSetupCode(id, role)):
 			reg, err := s.passkeyRegisterOptionsFor(w, r, id.Email, confirmed, setup)
 			if err != nil {
 				s.render(w, http.StatusInternalServerError, "message", pageData{Title: "Something went wrong"})
@@ -187,6 +187,11 @@ func (s *Server) handleAdminRemovePasskeys(w http.ResponseWriter, r *http.Reques
 	}); err != nil {
 		s.adminError(w, r)
 		return
+	}
+	// A pending setup code goes with the passkeys: an administrator who
+	// clears a person's passkeys expects nothing of theirs to be left.
+	if err := s.store.DeletePasskeySetupCode(r.Context(), emailAddr); err != nil {
+		slog.Error("withdraw passkey setup code", "email", logValue(emailAddr), "err", logErr(err))
 	}
 	s.auditAdmin(r, store.AdminActionPasskeysRemove, emailAddr, strconv.Itoa(n))
 	if n > 0 {

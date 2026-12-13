@@ -1,7 +1,8 @@
 # An app that needs a verified passkey
 
-Status: a held draft. Nothing here is switched on by default, the wording has
-not been approved, and the scaffold does not yet render the manifest line.
+Status: a held draft. Nothing here is switched on by default, and the scaffold
+does not yet render the manifest line. The owner approved the wording and
+settled the four open questions on 14 December 2026.
 
 ## The problem
 
@@ -53,9 +54,13 @@ page changes, no handler answers, and no passkey is stored as verified.
    only one that works.
 3. **Only the hash is stored.** The code is shown to the administrator once.
    It lasts 24 hours.
-4. **The rule for an ordinary passkey still holds.** The setup code is asked
-   for on top of G18: the session must have been started by an emailed code
-   within 15 minutes, and a session started with a passkey cannot add one.
+4. **The setup code stands in for the recent emailed code.** An ordinary
+   passkey still needs a session that an emailed code started within 15
+   minutes (G18). A person who enters their setup code needs no such
+   sign-in: a session of any age, and one started with a passkey, may add
+   a verified passkey. The passkey is stored only while the code is still
+   good, so the session gains nothing without the code. The setup code
+   does not stand in for an administrator's second factor.
 5. **The session's mark comes from the passkey's row.** At sign-in the
    session row records `passkey_verified` from the passkey that started it.
    The mark is never in a cookie and no renewal changes it. Removing the
@@ -70,13 +75,15 @@ page changes, no handler answers, and no passkey is stored as verified.
 8. **Wrong codes are limited** per client address and per person, with the
    limits of the authenticator setup code.
 9. **A restore voids pending codes**, with the other setup codes.
-10. **Deleting an account deletes its pending code.**
+10. **Deleting an account deletes its pending code**, and so does an
+    administrator removing a person's passkeys.
 11. **Every code created is in the admin audit**, the other administrators
     are emailed, and a verified passkey added is recorded with the person as
     the actor.
 
-12. **A network's role does not count.** At such an app a person is
-    admitted by what they hold themselves. The independent review found
+12. **A network's role and a guests grant do not count.** At such an app a
+    person is admitted by what they hold themselves, and the admin pages
+    offer neither holder for the app's role. The independent review found
     that a role given to a listed network admitted a verified person who
     held no role of their own; the fix and its test are in this change.
 
@@ -91,26 +98,30 @@ page changes, no handler answers, and no passkey is stored as verified.
   no new claim. The gateway refuses before the app is reached.
 - It does not check the authenticator's make or model (attestation).
 
-## Questions for review
+## Settled by the owner, 14 December 2026
 
-- **A role given to guests.** Where an administrator has given an app's
-  `user` role to guests, every signed-in person holds it, so any person with
-  a verified passkey is admitted. That follows the administrator's grant.
-  The deploy could instead refuse a guests grant on such an app.
+- **A role given to guests** does not count at such an app. The grant is
+  made on the admin pages and not in the manifest, so the deploy cannot
+  see it. The gateway therefore leaves the grant out at admission and
+  does not offer it for the app.
 - **A wrong setup code locks the step for 15 minutes.** Someone who holds a
-  person's mailbox can keep that person from entering their real code.
-- **Rollback.** A release from before this change does not void pending
-  setup codes when it restores a backup.
-
+  person's mailbox can keep that person from entering their real code. The
+  owner accepted this.
 - **Enrolment before switch-on.** The setup-code pages appear only once an
   app is marked, so the people of an app that is already in use are refused
   from the moment the line is deployed until each has added a verified
-  passkey. A separate setting could open enrolment first, at the cost of one
-  more setting.
-- **Should the setup code stand in for the recent emailed code?** It is
-  stronger evidence than the emailed code, and a person signed in with an
-  ordinary passkey must at present sign in again by email before entering
-  it. Allowing it would change G18.
+  passkey. No separate setting opens enrolment first.
+- **The setup code stands in for the recent emailed code** (point 4).
+
+## Still open
+
+- **The admin pages still list a grant that does not count.** A network or
+  guests grant made before an app was marked stays in the app's role rows,
+  and a person's reach can show the app through it. Admission and the
+  headers are right; only the display is behind.
+
+- **Rollback.** A release from before this change does not void pending
+  setup codes when it restores a backup.
 - **Team apps.** The rule composes with `@team`: the passkey check comes
   first, then the team check.
 - **The scaffold** must render the line from an app's snippet before any

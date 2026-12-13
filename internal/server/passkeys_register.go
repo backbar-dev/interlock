@@ -100,11 +100,22 @@ func (s *Server) handlePasskeyRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	s.sessions.ClearPasskeyChallenge(w, true)
 
+	// A challenge minted after a setup code makes a verified passkey, and
+	// only while some app needs one. The store spends the code in the
+	// transaction that stores the passkey, so a code that was spent,
+	// replaced or withdrawn meanwhile stores nothing.
+	setup := ""
+	if s.verifiedPasskeysOn() {
+		setup = ch.Setup
+	}
 	// A recent sign-in, or for an administrator a challenge minted just after
 	// an authenticator code. Confirmed is honoured only for a current
 	// administrator: it is inside the signed cookie, so only this server sets
-	// it, and only after checkAdminCode.
-	if !s.mayAddPasskeyNow(id, role) && !(ch.Confirmed && role == authz.RoleAdmin) {
+	// it, and only after checkAdminCode. A challenge minted after a setup
+	// code needs no recent sign-in: the passkey is stored only if the code
+	// is still good.
+	bySetup := setup != "" && s.mayUseSetupCode(id, role)
+	if !s.mayAddPasskeyNow(id, role) && !(ch.Confirmed && role == authz.RoleAdmin) && !bySetup {
 		http.Redirect(w, r, s.loginURL(s.passkeysURL()), http.StatusFound)
 		return
 	}
@@ -161,14 +172,6 @@ func (s *Server) handlePasskeyRegister(w http.ResponseWriter, r *http.Request) {
 	if len(handle) == 0 {
 		s.passkeyNotAdded(w, r, id.Email, rd)
 		return
-	}
-	// A challenge minted after a setup code makes a verified passkey, and
-	// only while some app needs one. The store spends the code in the
-	// transaction that stores the passkey, so a code that was spent,
-	// replaced or withdrawn meanwhile stores nothing.
-	setup := ""
-	if s.verifiedPasskeysOn() {
-		setup = ch.Setup
 	}
 	if err := s.storePasskeyIfLive(r.Context(), id, setup, store.Passkey{
 		Email:        id.Email,

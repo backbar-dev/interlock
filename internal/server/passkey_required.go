@@ -27,8 +27,8 @@ import (
 // passkeySetupCodeTTL is how long a passkey setup code lasts.
 const passkeySetupCodeTTL = totpSetupCodeTTL
 
-// The wording of the rule. None of it has the owner's approval yet: it is
-// gathered here so that it can be read, changed and approved in one place.
+// The wording of the rule, which the owner approved on 14 December 2026. It
+// is gathered here so that it can be read and changed in one place.
 const (
 	msgPkNeededLead = "This page can only be opened after you sign in with an approved passkey."
 	msgPkNeededHow  = "If an administrator has given you a setup code, you can add an approved passkey on"
@@ -114,11 +114,12 @@ func (s *Server) passkeySetupView(pp *passkeyPage, setup, setupErr string) *pass
 // (CreateVerifiedPasskey), so a person who loses the page can enter the
 // code again within its day.
 //
-// The code is taken only from a session that may add a passkey now
-// (mayAddPasskeyNow): the rule for an ordinary passkey still holds, and the
-// setup code is asked for on top of it. A wrong code is counted against the
-// client's address and against the person, with the limits of the
-// authenticator setup code.
+// The setup code stands in for the recent emailed code that an ordinary
+// passkey needs (mayUseSetupCode), so a person who is already signed in
+// does not sign in again to enter it. An administrator must still have
+// passed the second factor. A wrong code is counted against the client's
+// address and against the person, with the limits of the authenticator
+// setup code.
 func (s *Server) handlePasskeySetupCode(w http.ResponseWriter, r *http.Request) {
 	// The origin is checked before anything else, as for every post, so
 	// that another origin learns nothing about whether the rule is on.
@@ -131,8 +132,14 @@ func (s *Server) handlePasskeySetupCode(w http.ResponseWriter, r *http.Request) 
 	}
 	now := s.now()
 	id, role, ok := s.passkeySession(r)
-	if !ok || !s.mayAddPasskeyNow(id, role) {
+	if !ok {
 		http.Redirect(w, r, s.loginURL(s.passkeysURL()), http.StatusFound)
+		return
+	}
+	if !s.mayUseSetupCode(id, role) {
+		// An administrator passes the second factor first, and is sent
+		// to it, so that no sign-in by email is asked for in its place.
+		http.Redirect(w, r, s.stepUpURL(s.passkeysURL()), http.StatusFound)
 		return
 	}
 	if s.computerOnNetwork(r) {

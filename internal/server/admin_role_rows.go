@@ -383,9 +383,10 @@ func (s *Server) picker(w *rolesWorld, a *roles.App, role string, inRow map[stri
 		pv.CardHref = "/admin/break/new?app=" + a.Name
 	}
 	// A network or guests identify nobody, so they are offered for the user
-	// role only.
+	// role only, and not at all for an app that requires a passkey, where
+	// neither grant counts.
 	settings := pickerSection{Heading: "Settings"}
-	if role == roles.UserRole {
+	if role == roles.UserRole && !a.Passkey {
 		for _, n := range s.networkNames() {
 			settings.Options = append(settings.Options, s.pickerOption(w, role, store.AssignNetwork, n, inRow))
 		}

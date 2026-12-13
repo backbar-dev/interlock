@@ -18,14 +18,14 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/netsplit` | 1 | 130 | 91 |
 | `internal/otp` | 1 | 56 | 36 |
 | `internal/passkey` | 1 | 553 | 355 |
-| `internal/policy` | 1 | 571 | 337 |
+| `internal/policy` | 1 | 588 | 350 |
 | `internal/ratelimit` | 1 | 398 | 254 |
 | `internal/roles` | 2 | 1088 | 759 |
 | `internal/secretbox` | 1 | 184 | 113 |
 | `internal/session` | 5 | 902 | 515 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (39 of its 110 files, below) | 39 | 11677 | 7966 |
-| **Total** | **74** | **20408** | **13861** |
+| `internal/server` (39 of its 110 files, below) | 39 | 11693 | 7973 |
+| **Total** | **74** | **20441** | **13881** |
 
 The files of `internal/server` counted:
 
@@ -37,7 +37,7 @@ The files of `internal/server` counted:
 | `admin_totp.go` | 406 | 334 |
 | `admission.go` | 186 | 138 |
 | `app_roles.go` | 442 | 297 |
-| `app_roles_signin.go` | 395 | 254 |
+| `app_roles_signin.go` | 400 | 257 |
 | `breakglass.go` | 280 | 174 |
 | `card_scan.go` | 581 | 447 |
 | `code_entry.go` | 99 | 67 |
@@ -51,8 +51,8 @@ The files of `internal/server` counted:
 | `members_api.go` | 333 | 246 |
 | `new_browser.go` | 85 | 50 |
 | `own_sessions.go` | 387 | 311 |
-| `passkeys.go` | 479 | 256 |
-| `passkeys_register.go` | 330 | 260 |
+| `passkeys.go` | 487 | 259 |
+| `passkeys_register.go` | 333 | 261 |
 | `passkeys_signin.go` | 342 | 262 |
 | `pow.go` | 245 | 164 |
 | `refusal_log.go` | 193 | 129 |

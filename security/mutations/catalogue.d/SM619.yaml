@@ -1,0 +1,14 @@
+# The decisions of 14 December 2026 (guests grants, the setup code as the recent sign-in)
+
+- id: SM619
+  control: "A role given to guests does not count at an app that requires a passkey."
+  row: G101
+  asvs: V8.2.1
+  file: internal/policy/policy.go
+  package: ./internal/policy
+  tests:
+    - TestPkReviewGuestsGrantDoesNotAdmitAtAPasskeyApp
+  find: |
+    		as = withoutGuests(as)
+  replace: |
+    		_ = withoutGuests

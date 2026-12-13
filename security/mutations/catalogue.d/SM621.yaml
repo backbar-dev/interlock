@@ -1,0 +1,13 @@
+- id: SM621
+  control: "Only a challenge minted after a setup code is stored without a recent sign-in."
+  row: G18
+  asvs: V6.4.1
+  file: internal/server/passkeys_register.go
+  package: ./internal/server
+  tests:
+    - TestAddingAPasskeyNeedsARecentSignIn
+    - TestAPasskeySessionCannotAddAnotherPasskey
+  find: |
+    	bySetup := setup != "" && s.mayUseSetupCode(id, role)
+  replace: |
+    	bySetup := s.mayUseSetupCode(id, role)

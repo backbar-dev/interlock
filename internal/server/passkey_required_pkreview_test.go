@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/backbar-dev/interlock/internal/authz"
 	"github.com/backbar-dev/interlock/internal/config"
 	"github.com/backbar-dev/interlock/internal/otp"
 	"github.com/backbar-dev/interlock/internal/passkey/passkeytest"
@@ -277,9 +278,11 @@ func TestPkReviewRuleSwitchedOffMidway(t *testing.T) {
 	}
 }
 
-// G18 still holds for the setup code: neither a passkey-started session nor
-// a stale emailed-code session can use it.
-func TestPkReviewSetupCodeNeedsARecentEmailedCode(t *testing.T) {
+// The setup code stands in for the recent emailed code (the owner's decision
+// of 14 December 2026): a session started with an ordinary passkey, and an
+// emailed-code session that is no longer recent, can each add a verified
+// passkey with it. Without the setup code G18 holds as before.
+func TestPkReviewSetupCodeStandsInForARecentEmailedCode(t *testing.T) {
 	srv, sender := pkrServer(t)
 	start := time.Now()
 	srv.now = func() time.Time { return start }
@@ -287,27 +290,81 @@ func TestPkReviewSetupCodeNeedsARecentEmailedCode(t *testing.T) {
 	offer := phoneSignIn(t, c, sender, pkrAmy)
 	a := passkeytest.New()
 	register(t, c, a, offer.Body.String(), nil)
-	pkrSaveCode(t, srv, pkrAmy, pkrCode)
 
 	viaPasskey := newClient(t, srv.Handler())
 	if signInWith(t, viaPasskey, a).Code != http.StatusFound {
 		t.Fatal("passkey sign-in failed")
 	}
+	// Without a setup code a passkey-started session is offered no
+	// ceremony.
+	if page := viaPasskey.get("/passkeys", phone).Body.String(); strings.Contains(page, "data-challenge") {
+		t.Fatal("a passkey-started session was offered a ceremony with no setup code")
+	}
+	// A wrong code gives no ceremony either.
+	pkrSaveCode(t, srv, pkrAmy, pkrCode)
+	if rec := pkrEnterCode(t, viaPasskey, "AAAAAAAAAAAAAAAAAAAAAAAAAA"); rec.Code != http.StatusUnauthorized || strings.Contains(rec.Body.String(), "data-challenge") {
+		t.Fatalf("a wrong setup code: %d", rec.Code)
+	}
 	rec := pkrEnterCode(t, viaPasskey, pkrCode)
-	if rec.Code != http.StatusFound || strings.Contains(rec.Body.String(), "data-challenge") {
-		t.Fatalf("a passkey-started session used the setup code: %d", rec.Code)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), msgPkSetupReady) {
+		t.Fatalf("a passkey-started session with the right setup code: %d", rec.Code)
 	}
-	// A stale emailed-code session.
+	if rec := register(t, viaPasskey, passkeytest.New(), rec.Body.String(), nil); rec.Code != http.StatusOK {
+		t.Fatalf("register from a passkey-started session: %d %s", rec.Code, rec.Body.String())
+	}
+	if all, v := pkrVerified(t, srv, pkrAmy); all != 2 || v != 1 {
+		t.Fatalf("passkeys %d, verified %d, want 2 and 1", all, v)
+	}
+
+	// A stale emailed-code session, with a new code.
 	srv.now = func() time.Time { return start.Add(passkeyFreshness + time.Minute) }
+	pkrSaveCode(t, srv, pkrAmy, pkrCode)
 	rec = pkrEnterCode(t, c, pkrCode)
-	if rec.Code != http.StatusFound {
-		t.Fatalf("a stale session used the setup code: %d", rec.Code)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), msgPkSetupReady) {
+		t.Fatalf("a stale session with the right setup code: %d", rec.Code)
 	}
-	if _, v := pkrVerified(t, srv, pkrAmy); v != 0 {
-		t.Fatal("a verified passkey was added")
+	if rec := register(t, c, passkeytest.New(), rec.Body.String(), nil); rec.Code != http.StatusOK {
+		t.Fatalf("register from a stale session: %d", rec.Code)
 	}
-	if _, ok, _ := srv.store.GetPasskeySetupCode(context.Background(), pkrAmy); !ok {
-		t.Error("the refused attempts spent the code")
+	if _, v := pkrVerified(t, srv, pkrAmy); v != 2 {
+		t.Fatalf("verified %d, want 2", v)
+	}
+}
+
+// The stand-in is the code, not the page: a setup challenge whose code has
+// been replaced stores nothing from a session that is not recent, and the
+// session gains no ordinary passkey by it.
+func TestPkReviewAStaleSessionGainsNothingFromAReplacedCode(t *testing.T) {
+	srv, sender := pkrServer(t)
+	start := time.Now()
+	srv.now = func() time.Time { return start }
+	c := newClient(t, srv.Handler())
+	phoneSignIn(t, c, sender, pkrAmy)
+	srv.now = func() time.Time { return start.Add(passkeyFreshness + time.Minute) }
+	pkrSaveCode(t, srv, pkrAmy, pkrCode)
+	rec := pkrEnterCode(t, c, pkrCode)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("setup code: %d", rec.Code)
+	}
+	pkrSaveCode(t, srv, pkrAmy, "BBBBBBBBBBBBBBBBBBBBBBBBBB")
+	if rec := register(t, c, passkeytest.New(), rec.Body.String(), nil); rec.Code == http.StatusOK {
+		t.Fatal("a replaced setup code added a passkey")
+	}
+	if all, _ := pkrVerified(t, srv, pkrAmy); all != 0 {
+		t.Fatalf("%d passkeys stored, want none", all)
+	}
+}
+
+// The setup code does not stand in for an administrator's second factor.
+func TestPkReviewSetupCodeDoesNotStandInForTheAdminStep(t *testing.T) {
+	srv, _ := pkrServer(t)
+	srv.cfg.TOTPEnabled = true
+	now := srv.now().Unix()
+	if srv.mayUseSetupCode(&session.Identity{Email: "admin@example.com", Auth: now}, authz.RoleAdmin) {
+		t.Error("an administrator who has not passed the second factor may use a setup code")
+	}
+	if !srv.mayUseSetupCode(&session.Identity{Email: pkrAmy, Auth: 1, PK: 7}, authz.RoleUser) {
+		t.Error("a person's passkey-started session may not use a setup code")
 	}
 }
 

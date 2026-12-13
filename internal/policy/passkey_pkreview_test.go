@@ -136,16 +136,17 @@ func TestPkReviewPasskeyComposesWithTeam(t *testing.T) {
 	}
 }
 
-// The deprecated @tenant spelling with @require passkey keeps both marks and drops
-// card lines whichever comes first in the file.
-func TestPkReviewTenantAndCardLinesInAnyOrder(t *testing.T) {
+// The deprecated spelling of the team line (retired-term-ok: @tenant) with
+// @require passkey keeps both marks and drops card lines whichever comes
+// first in the file.
+func TestPkReviewOldTeamLineAndCardLinesInAnyOrder(t *testing.T) {
 	m := roles.ParseManifest(strings.NewReader(
 		"@card-role\tvault\tporter\n"+
 			"@card-page\tvault\t/desk\tDesk\n"+
 			"vault\tuser\tUser\tvault.example.com\n"+
 			"vault\tporter\tPorter\tvault.example.com\n"+
 			"@path\tvault\t/desk\tuser\n"+
-			"@tenant\tvault\n"+
+			"@tenant\tvault\n"+ // retired-term-ok
 			"@require\tvault\tpasskey\n"), "example.com", nil)
 	a := m.Apps["vault"]
 	if a == nil || !a.Passkey || !a.Team {
@@ -153,5 +154,29 @@ func TestPkReviewTenantAndCardLinesInAnyOrder(t *testing.T) {
 	}
 	if len(a.CardRoles) != 0 || len(a.CardPages) != 0 {
 		t.Errorf("card lines before the @require passkey line were kept: roles %v pages %v", a.CardRoles, a.CardPages)
+	}
+}
+
+// The owner's decision of 14 December 2026: at an app that requires a
+// passkey, a role given to guests does not count. Every signed-in person
+// holds a guests grant, so counting it would admit anyone with a verified
+// passkey issued for any reason.
+func TestPkReviewGuestsGrantDoesNotAdmitAtAPasskeyApp(t *testing.T) {
+	m := pkrManifest(t, "")
+	guests := store.RoleAssignment{App: "vault", Role: "user", Kind: store.AssignGuests}
+	for _, k := range []Kind{Staff, Member, Guest} {
+		if d := Decide(pkrInput(t, m, k, true, guests)); d.Outcome == Allow {
+			t.Errorf("kind %d was admitted at a @require passkey app by the guests grant (roles %v)", k, d.Roles)
+		}
+	}
+	// The control: the person's own assignment admits them.
+	own := store.RoleAssignment{App: "vault", Role: "user", Kind: store.AssignPerson, Ref: "amy@example.com"}
+	if d := Decide(pkrInput(t, m, Staff, true, guests, own)); d.Outcome != Allow {
+		t.Errorf("a verified person with a role of their own was refused: %v", d.Outcome)
+	}
+	// And at an app with no condition the guests grant still admits.
+	plain := roles.ParseManifest(strings.NewReader("vault\tuser\tUser\tvault.example.com\n"), "example.com", nil)
+	if d := Decide(pkrInput(t, plain, Staff, false, guests)); d.Outcome != Allow {
+		t.Errorf("the guests grant no longer admits at an app with no condition: %v", d.Outcome)
 	}
 }
