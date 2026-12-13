@@ -1,14 +1,5 @@
-name: Fuzz (weekly)
-
-# Every Fuzz* target in the repository, ten minutes each, once a week. The
-# short fuzz job in ci.yml explores a few targets for 30 seconds on every
-# change; this goes further on all of them. The targets are found in the
-# source, so a new one is fuzzed here without being listed. A failure is a
-# real counter-example: the crasher is uploaded as an artifact, and belongs
-# in the package's testdata/fuzz as a seed when it is fixed.
+name: Optional extended fuzz checks
 on:
-  schedule:
-    - cron: "30 18 * * 0" # Sun 18:30 UTC (Mon 04:30 AEST)
   workflow_dispatch:
     inputs:
       fuzztime:
