@@ -1,0 +1,345 @@
+name: Ordinary CI
+on:
+  pull_request:
+    branches: [main, development/review-go-1.27.5]
+  push:
+    branches: [main, development/ci-split]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compile and run selected unit tests
+    outputs:
+      amd64: ${{ steps.reference.outputs.amd64 }}
+      arm64: ${{ steps.reference.outputs.arm64 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GOTOOLCHAIN: local
+      GOFLAGS: -mod=readonly
+      SOURCE: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - name: Verify source and Go version
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(go env GOVERSION)" = go1.27.5
+          echo "Ordinary checks on $SOURCE" >> "$GITHUB_STEP_SUMMARY"
+      - name: Compile standard and demo variants
+        run: |
+          CGO_ENABLED=0 go build ./...
+          CGO_ENABLED=0 go build -tags demo ./...
+          go mod verify
+      - name: Check standard and demo packages
+        run: |
+          go vet ./...
+          go vet -tags demo ./...
+          go test -count=1 ./internal/roles ./internal/proclog ./internal/safego ./internal/config
+          go test -count=1 -tags demo ./internal/roles ./internal/proclog ./internal/safego ./internal/config
+          git diff --exit-code -- go.mod go.sum
+      - name: Verify generated documentation and build boundaries
+        run: |
+          go run ./cmd/seccomplexity -check
+          go run ./cmd/assumptions -check
+          go test -tags demo -count=1 -run '^TestServingWaitsForTheCaddyCheck$' .
+          scripts/check-no-demo.sh
+
+      - name: Build independent standard references
+        id: reference
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -buildvcs=false -trimpath -tags '' -ldflags='-s -w' -o "$RUNNER_TEMP/$arch" .
+            echo "$arch=$(sha256sum "$RUNNER_TEMP/$arch" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          done
+
+  containers:
+    name: Build ${{ matrix.variant }} container
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      matrix:
+        variant: [standard, demo]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check packaged build identity
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euo pipefail
+          image="interlock:$VARIANT"
+          docker build --build-arg GATEWAY_BUILD="$VARIANT" -t "$image" .
+          test "$(docker inspect -f '{{index .Config.Labels "org.backbar.gateway.build"}}' "$image")" = "$VARIANT"
+          test "$(docker inspect -f '{{.Config.User}}' "$image")" = nonroot:nonroot
+          id=$(docker create "$image")
+          trap 'docker rm "$id" >/dev/null' EXIT
+          docker cp "$id:/app" "$RUNNER_TEMP/interlock"
+          test -x "$RUNNER_TEMP/interlock"
+          echo "$GITHUB_SHA $VARIANT $(sha256sum "$RUNNER_TEMP/interlock" | cut -d' ' -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+  retired-terms:
+    # A change may not add a retired name (scripts/retired-terms.json),
+    # such as workspace or tenant for team (retired-term-ok). Only added lines are read,
+    # so history and the compatibility aliases stay; a line that quotes an
+    # old name to map it carries the marker retired-term-ok. The script is
+    # Machine's, copied unchanged.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: The term list refuses each retired term
+        run: |
+          set -euo pipefail
+          for word in workspace tenant bay; do # retired-term-ok
+            if printf -- '--- a/x.md\n+++ b/x.md\n@@ -0,0 +1 @@\n+the %s\n' "$word" |
+              python3 scripts/check-retired-terms.py --data scripts/retired-terms.json --diff - 2>/dev/null; then
+              echo "scripts/retired-terms.json does not refuse \"$word\"" >&2
+              exit 1
+            fi
+          done
+      - name: No retired terms in added lines
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "$BASE_SHA" =~ ^0{40}$ ]]; then
+            empty=$(git hash-object -t tree /dev/null)
+            git diff --unified=0 --no-color --no-ext-diff "$empty" HEAD -- |
+              python3 scripts/check-retired-terms.py --data scripts/retired-terms.json --diff -
+          else
+            python3 scripts/check-retired-terms.py --data scripts/retired-terms.json --base "$BASE_SHA"
+          fi
+
+  estate-terms:
+    # A change may not name the private estate: its servers, organisations,
+    # domains or apps. The list is private, so it lives in the ESTATE_TERMS
+    # secret and in no repository. A fork's pull request cannot read the
+    # secret, so there the check says it did not run; everywhere else it is
+    # required, so a deleted or renamed secret fails. A push is compared with
+    # the commit before it. The first push to main compares its full tree
+    # with an empty tree. A scheduled or manual run, or a new tag, only
+    # proves the secret is there. No term is ever printed, and a line that
+    # must name one carries estate-ok. The script is Machine's, copied
+    # unchanged.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: No private estate names in added lines
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          ESTATE_TERMS: ${{ secrets.ESTATE_TERMS }}
+          REQUIRE: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          set -euo pipefail
+          python3 scripts/tests/test_check_estate_terms.py
+          req=""
+          if [ "$REQUIRE" = true ]; then req=--require; fi
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != 0000000000000000000000000000000000000000 ]; then
+            python3 scripts/check-estate-terms.py $req --base "$BASE_SHA"
+          elif [ "$BASE_SHA" = 0000000000000000000000000000000000000000 ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            empty_tree=$(git hash-object -t tree /dev/null)
+            git diff --unified=0 --no-color --no-ext-diff "$empty_tree" HEAD -- |
+              python3 scripts/check-estate-terms.py $req --diff -
+          else
+            python3 scripts/check-estate-terms.py $req --diff /dev/null
+          fi
+
+  publish:
+    name: Publish verified standard image
+    needs: [build, containers, retired-terms, estate-terms]
+    if: github.event_name == 'push' && github.repository == 'backbar-dev/interlock' && github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: interlock-standard
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Require the public Interlock source
+        env:
+          VISIBILITY: ${{ github.event.repository.visibility }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = backbar-dev/interlock
+          test "$VISIBILITY" = public
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Require current main and an inactive legacy publisher
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          curl -fsS --max-time 20 https://api.github.com/repos/uppertoe/vps-scaffold-auth/actions/workflows/286302686 |
+            jq -e '.id == 286302686 and .state == "disabled_manually"' >/dev/null
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Publish under this repository's owner. The legacy mirror is off
+      # unless the platform owner enables it during the move.
+      # Build once and LOAD into the runner's docker: the image must boot and
+      # serve /healthz before anything is pushed (unit tests can pass while
+      # the packaged image is broken).
+      - name: Build image (load for smoke test)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          load: true
+          build-args: GATEWAY_BUILD=standard
+          tags: vps-scaffold-auth:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test — image boots and serves /healthz
+        run: |
+          set -e
+          docker run -d --name vps-scaffold-auth-smoke -p 127.0.0.1:8899:8080 -e SESSION_SECRET="$(openssl rand -hex 32)" -e DATA_ENCRYPTION_KEY="$(openssl rand -hex 32)" -e DOMAIN=example.com -e AUTH_PUBLIC_URL=https://auth.example.com -e ADMIN_EMAILS=admin@example.com -v "$PWD/deploy/app-roles.sample.tsv:/etc/vps-auth/app-roles.tsv:ro" -e APP_ROLES_FILE=/etc/vps-auth/app-roles.tsv -e EMAIL_BACKEND=log -e COOKIE_INSECURE=true -e TOTP_ENABLED=true vps-scaffold-auth:ci
+          code=000
+          for i in $(seq 1 40); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8899/healthz || true)
+            [ "$code" = "200" ] && break
+            sleep 1
+          done
+          echo "GET /healthz -> $code (after ${i}s)"
+          docker rm -f vps-scaffold-auth-smoke >/dev/null 2>&1 || true
+          if [ "$code" != "200" ]; then
+            echo "::error::boot smoke failed — image does not serve /healthz"
+            exit 1
+          fi
+
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          build-args: GATEWAY_BUILD=standard
+          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=ghcr.io/backbar-dev/interlock,push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true
+          labels: |
+            org.opencontainers.image.source=https://github.com/backbar-dev/interlock
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Check the standard index before attesting
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          PRIMARY: backbar-dev/interlock
+        run: |
+          set -euo pipefail
+          test "$PRIMARY" = backbar-dev/interlock
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          index="$RUNNER_TEMP/interlock-index.json"
+          docker buildx imagetools inspect --raw "ghcr.io/$PRIMARY@$DIGEST" > "$index"
+          test "sha256:$(sha256sum "$index" | cut -d' ' -f1)" = "$DIGEST"
+          jq -e '
+            .schemaVersion == 2 and .mediaType == "application/vnd.oci.image.index.v1+json" and
+            (all(.manifests[];
+              .mediaType == "application/vnd.oci.image.manifest.v1+json" and
+              (.digest | test("^sha256:[0-9a-f]{64}$")) and
+              ((.platform.os == "linux" and (.platform.architecture == "amd64" or .platform.architecture == "arm64")) or
+               (.platform.os == "unknown" and .platform.architecture == "unknown" and
+                .annotations["vnd.docker.reference.type"] == "attestation-manifest")))) and
+            ([.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort == ["amd64","arm64"]) and
+            ([.manifests[].digest] | unique | length) == (.manifests | length)
+          ' "$index" >/dev/null
+
+      - name: Compare both packaged executables with the independent builds
+        env:
+          AMD64: ${{ needs.build.outputs.amd64 }}
+          ARM64: ${{ needs.build.outputs.arm64 }}
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            digest=$(jq -er --arg arch "$arch" '.manifests[] | select(.platform.architecture == $arch) | .digest' "$RUNNER_TEMP/interlock-index.json")
+            image="ghcr.io/backbar-dev/interlock@$digest"
+            docker pull --platform "linux/$arch" "$image"
+            test "$(docker inspect -f '{{.Os}}/{{.Architecture}}' "$image")" = "linux/$arch"
+            test "$(docker inspect -f '{{index .Config.Labels "org.backbar.gateway.build"}}' "$image")" = standard
+            test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$GITHUB_SHA"
+            test "$(docker inspect -f '{{.Config.User}}' "$image")" = nonroot:nonroot
+            id=$(docker create --platform "linux/$arch" "$image")
+            docker cp "$id:/app" "$RUNNER_TEMP/$arch"
+            docker rm "$id" >/dev/null
+            test -x "$RUNNER_TEMP/$arch"
+            expected=$AMD64
+            if [[ "$arch" == arm64 ]]; then expected=$ARM64; fi
+            [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+            test "$(sha256sum "$RUNNER_TEMP/$arch" | cut -d' ' -f1)" = "$expected"
+            echo "$arch $digest /app $expected" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Attest the exact standard index
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/backbar-dev/interlock
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Verify signed provenance and promote this digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          image=ghcr.io/backbar-dev/interlock
+          gh attestation verify "oci://$image@$DIGEST" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ordinary.yml" \
+            --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          curl -fsS --max-time 20 https://api.github.com/repos/uppertoe/vps-scaffold-auth/actions/workflows/286302686 |
+            jq -e '.id == 286302686 and .state == "disabled_manually"' >/dev/null
+          docker buildx imagetools create -t "$image:sha-$GITHUB_SHA" -t "$image:latest" "$image@$DIGEST"
+          for tag in "sha-$GITHUB_SHA" latest; do
+            docker buildx imagetools inspect --raw "$image:$tag" | cmp - "$RUNNER_TEMP/interlock-index.json"
+          done
+          echo "$GITHUB_SHA $image@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+
+      # A consumer must verify the run, source and attestation independently.
+      - name: Write the deployment candidate
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          AMD64: ${{ needs.build.outputs.amd64 }}
+          ARM64: ${{ needs.build.outputs.arm64 }}
+        run: |
+          set -euo pipefail
+          jq -e --arg digest "$DIGEST" --arg sha "$GITHUB_SHA" \
+            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg amd64 "$AMD64" --arg arm64 "$ARM64" '
+            {schema:"backbar.interlock.image/1", repository:"backbar-dev/interlock",
+             revision:$sha, run_id:$run, run_attempt:$attempt, variant:"standard",
+             image:"ghcr.io/backbar-dev/interlock", digest:$digest,
+             platforms:[.manifests[] | select(.platform.os=="linux") |
+               {os:.platform.os, architecture:.platform.architecture, digest:.digest,
+                app_sha256:(if .platform.architecture=="amd64" then $amd64 else $arm64 end)}]}
+          ' "$RUNNER_TEMP/interlock-index.json" > "$RUNNER_TEMP/interlock-image.json"
+
+      - name: Retain the exact candidate for downstream verification
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: interlock-standard-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/interlock-image.json
+          if-no-files-found: error

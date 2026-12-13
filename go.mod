@@ -1,6 +1,6 @@
 module github.com/backbar-dev/interlock
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/boombuler/barcode v1.1.0
@@ -10,7 +10,7 @@ require (
 	github.com/srwiley/oksvg v0.0.0-20221011165216-be6e8873101c
 	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef
 	golang.org/x/image v0.48.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	modernc.org/sqlite v1.64.0
 )
 
