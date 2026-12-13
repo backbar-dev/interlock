@@ -126,7 +126,7 @@ func (s *SQLite) Created() bool { return s.created }
 // Voided counts what VoidOutstanding made unusable.
 type Voided struct {
 	Codes       int // emailed sign-in codes
-	SetupCodes  int // authenticator setup codes and setups under way
+	SetupCodes  int // authenticator and passkey setup codes, and setups under way
 	Invitations int // open invitations withdrawn
 }
 
@@ -164,7 +164,13 @@ func (s *SQLite) VoidOutstanding(ctx context.Context, now time.Time) (Voided, er
 	if err != nil {
 		return v, err
 	}
-	v.SetupCodes = a + b
+	// A restored passkey setup code may be one that was spent or withdrawn
+	// after the backup was taken.
+	c, err := count(`DELETE FROM passkey_setup_codes`)
+	if err != nil {
+		return v, err
+	}
+	v.SetupCodes = a + b + c
 	if v.Invitations, err = count(`UPDATE invitations SET withdrawn_at = ? WHERE accepted_at = 0 AND withdrawn_at = 0`, now.Unix()); err != nil {
 		return v, err
 	}

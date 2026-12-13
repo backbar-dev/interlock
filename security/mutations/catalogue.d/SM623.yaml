@@ -1,0 +1,17 @@
+- id: SM623
+  control: "A setup challenge counts for nothing once no app requires a passkey."
+  row: G101
+  asvs: V6.4.1
+  file: internal/server/passkeys_register.go
+  package: ./internal/server
+  tests:
+    - TestPkReview2StaleSessionGetsNothingWhenTheRuleGoesOffMidway
+    - TestPkReviewRuleSwitchedOffMidway
+  find: |
+    	if s.verifiedPasskeysOn() {
+    		setup = ch.Setup
+    	}
+  replace: |
+    	if true {
+    		setup = ch.Setup
+    	}

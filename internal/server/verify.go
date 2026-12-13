@@ -259,6 +259,16 @@ func (s *Server) redirectToDeniedPerson(w http.ResponseWriter, r *http.Request) 
 	http.Redirect(w, r, s.cfg.PublicURL+"/denied?rd="+url.QueryEscape(rd)+"&rp=1", http.StatusFound)
 }
 
+// redirectToDeniedPasskey sends a session refused by a @require passkey app to the
+// denial page, marked so that the page says the app needs a verified
+// passkey. The mark changes only the wording.
+func (s *Server) redirectToDeniedPasskey(w http.ResponseWriter, r *http.Request) {
+	noteReason(w, reasonNoAccess)
+	orig := s.reconstructOriginalURL(r)
+	rd := authz.SafeRedirect(orig, s.cfg.Domain, s.cfg.DefaultRedirect)
+	http.Redirect(w, r, s.cfg.PublicURL+"/denied?rd="+url.QueryEscape(rd)+"&pk=1", http.StatusFound)
+}
+
 // redirectToDenied sends an authenticated-but-unauthorized request to the
 // gateway-hosted denial page (on the auth host, so its logo, styles, and the
 // sign-in link all resolve correctly), carrying the app they were trying to

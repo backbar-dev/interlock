@@ -1,0 +1,18 @@
+- id: SM624
+  control: "A guests grant opens no guest sign-in on the host of an app that requires a passkey."
+  row: G101
+  asvs: V8.2.1
+  file: internal/server/app_roles_signin.go
+  package: ./internal/server
+  tests:
+    - TestPkReview2GuestsGrantDoesNotOpenGuestSignInAtAPasskeyApp
+  find: |
+    	if s.appRoles.Passkey(app) {
+    		return false
+    	}
+    	held := roles.Held(
+  replace: |
+    	if false {
+    		return false
+    	}
+    	held := roles.Held(

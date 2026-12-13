@@ -123,7 +123,7 @@ func (s *Server) handlePasskeyLogin(w http.ResponseWriter, r *http.Request) {
 	// A passkey that stands in for the second step gives the admin tier at
 	// once. Any other gives an ordinary session, and the admin door asks for
 	// the authenticator code when it is needed.
-	s.completeLogin(w, r, pk.Email, role, rd, remember, role == authz.RoleAdmin && s.cfg.TOTPEnabled && pk.AdminGrade, pk.ID, now)
+	s.completeLogin(w, r, pk.Email, role, rd, remember, role == authz.RoleAdmin && s.cfg.TOTPEnabled && pk.AdminGrade, pk.ID, pk.Verified, now)
 }
 
 // passkeyHereName is the name of passkeyHereCookie (session.HostCookie), so

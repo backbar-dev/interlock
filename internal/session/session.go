@@ -167,6 +167,11 @@ type Identity struct {
 	Step int64 `json:"step,omitempty"`
 	// SID is the gateway's ID for the session. It is never in a cookie.
 	SID int64 `json:"-"`
+	// PKV records that PK is a verified passkey: one added with an
+	// administrator's setup code. It comes from the session's row, which
+	// is written from the passkey's own row at sign-in. It is never in a
+	// cookie, so no request can set it.
+	PKV bool `json:"-"`
 	// Team is the session's team, from its row, empty for none. It
 	// is never in a cookie, so no request can set or change it.
 	Team string `json:"-"`
@@ -188,6 +193,11 @@ type PasskeyChallenge struct {
 	// before this challenge was minted, so the passkey may be added although
 	// the sign-in is not recent.
 	Confirmed bool `json:"ok,omitempty"`
+	// Setup is the hash of the administrator's setup code the person
+	// entered before this challenge was minted, empty for none. The
+	// passkey is stored as verified only if that code is still the
+	// person's current code when it is stored, and storing spends it.
+	Setup string `json:"sc,omitempty"`
 	// Computer records that the challenge was minted for a computer, whose
 	// passkey must be held by the computer itself.
 	Computer bool `json:"pc,omitempty"`

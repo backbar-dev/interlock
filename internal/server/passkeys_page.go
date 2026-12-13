@@ -45,6 +45,13 @@ func (s *Server) handlePasskeys(w http.ResponseWriter, r *http.Request) {
 // administrator's authenticator code, which lets the page add a passkey
 // although the sign-in is not recent.
 func (s *Server) renderPasskeys(w http.ResponseWriter, r *http.Request, id *session.Identity, role string, confirmed bool) {
+	s.renderPasskeysSetup(w, r, id, role, confirmed, "", http.StatusOK, "")
+}
+
+// renderPasskeysSetup is renderPasskeys with the setup-code step: setup is
+// the hash of a setup code just accepted, with which the page's challenge is
+// minted, and setupErr the sentence for a code that was not accepted.
+func (s *Server) renderPasskeysSetup(w http.ResponseWriter, r *http.Request, id *session.Identity, role string, confirmed bool, setup string, status int, setupErr string) {
 	list, err := s.store.ListPasskeys(r.Context(), id.Email)
 	if err != nil {
 		s.render(w, http.StatusInternalServerError, "message", pageData{Title: "Something went wrong"})
@@ -58,7 +65,7 @@ func (s *Server) renderPasskeys(w http.ResponseWriter, r *http.Request, id *sess
 	phone := isPhone(r)
 	// On a computer, a passkey is added only once the person has chosen to;
 	// confirmed follows that choice, through the code confirmation.
-	addComputer := !phone && (confirmed || r.URL.Query().Get("add") == "computer")
+	addComputer := !phone && (confirmed || setup != "" || r.URL.Query().Get("add") == "computer")
 	pp := &passkeyPage{Phone: phone, Computer: !phone, Text: pkText}
 	if !phone {
 		if msg, blocked := s.passkeyBlockedNetwork(r); blocked {
@@ -67,8 +74,8 @@ func (s *Server) renderPasskeys(w http.ResponseWriter, r *http.Request, id *sess
 	}
 	if phone || addComputer {
 		switch {
-		case confirmed || s.mayAddPasskeyNow(id, role):
-			reg, err := s.passkeyRegisterOptionsFor(w, r, id.Email, confirmed)
+		case confirmed || s.mayAddPasskeyNow(id, role) || (setup != "" && s.mayUseSetupCode(id, role)):
+			reg, err := s.passkeyRegisterOptionsFor(w, r, id.Email, confirmed, setup)
 			if err != nil {
 				s.render(w, http.StatusInternalServerError, "message", pageData{Title: "Something went wrong"})
 				return
@@ -92,6 +99,7 @@ func (s *Server) renderPasskeys(w http.ResponseWriter, r *http.Request, id *sess
 		pp.HeldHere = pp.HeldHere || row.Kind == msgPkThisComputer
 	}
 	pp.Removed = r.URL.Query().Get("removed") == "1"
+	pp.Setup = s.passkeySetupView(pp, setup, setupErr)
 	pp.Next = s.passkeysURL()
 	pp.RPID = s.relyingParty().ID
 	s.prunePasskeysHere(w, r, "")
@@ -99,7 +107,7 @@ func (s *Server) renderPasskeys(w http.ResponseWriter, r *http.Request, id *sess
 	// An address that has the address-form notice is offered no passkey after
 	// an emailed code, and the notice is shown here, above any it adds.
 	notice := s.signedInAddressNotice(r.Context(), id.Email, id.Kind, s.passkeysURL())
-	s.render(w, http.StatusOK, "passkeys", pageData{Passkey: pp, CSRF: csrf, Identity: id.Email, AddressNotice: notice})
+	s.render(w, status, "passkeys", pageData{Passkey: pp, CSRF: csrf, Identity: id.Email, AddressNotice: notice})
 }
 
 // handlePasskeyRemove removes one of the signed-in person's passkeys.
@@ -180,6 +188,11 @@ func (s *Server) handleAdminRemovePasskeys(w http.ResponseWriter, r *http.Reques
 		s.adminError(w, r)
 		return
 	}
+	// A pending setup code goes with the passkeys: an administrator who
+	// clears a person's passkeys expects nothing of theirs to be left.
+	if err := s.store.DeletePasskeySetupCode(r.Context(), emailAddr); err != nil {
+		slog.Error("withdraw passkey setup code", "email", logValue(emailAddr), "err", logErr(err))
+	}
 	s.auditAdmin(r, store.AdminActionPasskeysRemove, emailAddr, strconv.Itoa(n))
 	if n > 0 {
 		s.notifyPasskeysRemovedByAdmin(emailAddr, s.now())
@@ -193,7 +206,7 @@ func (s *Server) passkeyRows(list []store.Passkey) []passkeyRow {
 	today := s.now().In(s.loc).Format("2006-01-02")
 	out := make([]passkeyRow, 0, len(list))
 	for _, p := range list {
-		row := passkeyRow{ID: p.ID, Name: p.Label, Added: p.CreatedAt.In(s.loc).Format("2 January 2006")}
+		row := passkeyRow{ID: p.ID, Name: p.Label, Added: p.CreatedAt.In(s.loc).Format("2 January 2006"), Verified: p.Verified}
 		row.Computer = p.Device == store.DeviceComputer
 		if row.Computer {
 			row.Device, row.Kind = msgPkDeviceComputer, msgPkAComputer

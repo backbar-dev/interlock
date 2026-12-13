@@ -1,0 +1,17 @@
+- id: SM613
+  control: "No network is admitted to an app that requires a passkey."
+  row: G101
+  asvs: V8.2.1
+  file: internal/policy/policy.go
+  package: ./internal/policy
+  tests:
+    - TestPasskeyAppAdmitsOnlyAVerifiedPasskey
+    - TestPkReviewNoSessionNeverAdmittedByNetwork
+  find: |
+    	if ap.Passkey {
+    		return false
+    	}
+  replace: |
+    	if false {
+    		return false
+    	}

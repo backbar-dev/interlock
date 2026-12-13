@@ -43,6 +43,9 @@ func (s *Server) decisionInput(r *http.Request, id *session.Identity, renewed bo
 	st := s.roleData(r.Context())
 	if id != nil {
 		rd.Email, rd.Groups, rd.Renewed = id.Email, id.Groups, renewed
+		// Only a session started with a verified passkey carries the
+		// mark; the policy reads it for a person's own sign-in alone.
+		rd.VerifiedPasskey = id.PK != 0 && id.PKV
 		switch id.Kind {
 		case "":
 			rd.Kind = policy.Staff
@@ -150,6 +153,8 @@ func (s *Server) carryOut(w http.ResponseWriter, r *http.Request, id *session.Id
 		s.renderUnavailable(w, s.reconstructOriginalURL(r))
 	case policy.DeniedPersonOnly:
 		s.redirectToDeniedPerson(w, r)
+	case policy.DeniedPasskey:
+		s.redirectToDeniedPasskey(w, r)
 	default:
 		s.redirectToDenied(w, r)
 	}
@@ -172,6 +177,8 @@ func (s *Server) logRefusals(r *http.Request, id *session.Identity, d policy.Dec
 				kind = refusedDots
 			}
 			s.logRefusal(kind, r, "a guard the app roles manifest does not allow", "app", d.App, "role", d.Role, "host", host, "problem", f.Problem)
+		case policy.RefusedPasskey:
+			s.logRefusal(refusedRole, r, "the app admits only a sign-in made with a verified passkey", "reader", readerKind(id), "email", id.Email, "app", d.App, "host", host)
 		case policy.RefusedRole:
 			s.logRefusal(refusedRole, r, "the reader holds no role in the app that admits them", "reader", readerKind(id), "email", id.Email, "app", d.App, "role", d.Role, "host", host)
 		}

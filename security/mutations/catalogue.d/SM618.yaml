@@ -1,0 +1,14 @@
+# The conditions line (internal/roles/manifest.go)
+
+- id: SM618
+  control: "A condition the gateway does not know is a problem, never a silent skip."
+  row: G101
+  asvs: V13.1.1
+  file: internal/roles/manifest.go
+  package: ./internal/roles
+  tests:
+    - TestRequireLineProblems
+  find: |
+    			problem("%s for %s names condition %q, which this gateway does not know", lineRequire, a.Name, c)
+  replace: |
+    			logf("%s for %s names condition %q, which this gateway does not know", lineRequire, a.Name, c)

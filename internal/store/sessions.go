@@ -24,6 +24,10 @@ type Session struct {
 	// break-glass card whose scan granted the session; zero otherwise.
 	Passkey int64
 	Card    int64
+	// PasskeyVerified records that Passkey was added with an
+	// administrator's setup code. It is set when the session is created,
+	// from the passkey's own row, and no renewal changes it.
+	PasskeyVerified bool
 	// SignedIn is when the person signed in; Renewed is when the session's
 	// groups were last worked out. TTL is the lifetime each renewal grants.
 	SignedIn time.Time
@@ -107,10 +111,11 @@ type ctxExecer interface {
 
 func insertSession(ctx context.Context, db ctxExecer, x Session) (int64, error) {
 	res, err := db.ExecContext(ctx, `INSERT INTO sessions
-		(hash, email, kind, groups, totp, step, passkey_id, card_id, signed_in_at, renewed_at, ttl, expires_at, last_seen_at, device, team)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(hash, email, kind, groups, totp, step, passkey_id, card_id, signed_in_at, renewed_at, ttl, expires_at, last_seen_at, device, team, passkey_verified)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		x.Hash, x.Email, x.Kind, x.Groups, boolInt(x.TOTP), x.Step, x.Passkey, x.Card,
-		x.SignedIn.Unix(), x.Renewed.Unix(), int64(x.TTL.Seconds()), x.Expires.Unix(), x.LastSeen.Unix(), x.Device, x.Team)
+		x.SignedIn.Unix(), x.Renewed.Unix(), int64(x.TTL.Seconds()), x.Expires.Unix(), x.LastSeen.Unix(), x.Device, x.Team,
+		boolInt(x.PasskeyVerified && x.Passkey != 0))
 	if err != nil {
 		return 0, err
 	}
@@ -179,7 +184,7 @@ func (s *SQLite) DeleteTeamSessions(ctx context.Context) error {
 // ListSessions returns every session that has not expired at now.
 func (s *SQLite) ListSessions(ctx context.Context, now time.Time) ([]Session, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, hash, email, kind, groups, totp, step, passkey_id, card_id,
-		signed_in_at, renewed_at, ttl, expires_at, last_seen_at, device, team
+		signed_in_at, renewed_at, ttl, expires_at, last_seen_at, device, team, passkey_verified
 		FROM sessions WHERE expires_at > ? ORDER BY id`, now.Unix())
 	if err != nil {
 		return nil, err
@@ -188,13 +193,16 @@ func (s *SQLite) ListSessions(ctx context.Context, now time.Time) ([]Session, er
 	var out []Session
 	for rows.Next() {
 		var x Session
-		var totp int
+		var totp, verified int
 		var signedIn, renewed, ttl, expires, seen int64
 		if err := rows.Scan(&x.ID, &x.Hash, &x.Email, &x.Kind, &x.Groups, &totp, &x.Step, &x.Passkey, &x.Card,
-			&signedIn, &renewed, &ttl, &expires, &seen, &x.Device, &x.Team); err != nil {
+			&signedIn, &renewed, &ttl, &expires, &seen, &x.Device, &x.Team, &verified); err != nil {
 			return nil, err
 		}
 		x.TOTP = totp != 0
+		// Verified only with a passkey: a row that claims it without one
+		// reads as not verified.
+		x.PasskeyVerified = verified != 0 && x.Passkey != 0
 		x.SignedIn, x.Renewed, x.Expires, x.LastSeen = time.Unix(signedIn, 0), time.Unix(renewed, 0), time.Unix(expires, 0), time.Unix(seen, 0)
 		x.TTL = time.Duration(ttl) * time.Second
 		out = append(out, x)

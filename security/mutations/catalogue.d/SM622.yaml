@@ -1,0 +1,14 @@
+# The second review's call-site entries
+
+- id: SM622
+  control: "A setup challenge is stored for an administrator only while the second factor is fresh."
+  row: G101
+  asvs: V6.4.1
+  file: internal/server/passkeys_register.go
+  package: ./internal/server
+  tests:
+    - TestPkReview2AdminStepLapsingMidwayStoresNothing
+  find: |
+    	bySetup := setup != "" && s.mayUseSetupCode(id, role)
+  replace: |
+    	bySetup := setup != ""

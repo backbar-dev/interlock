@@ -157,6 +157,9 @@ type passkeyPage struct {
 	NeedEmail bool // the sign-in is not recent: sign in again first
 	ReauthURL string
 	Removed   bool
+	// Setup is the wording and state of the setup-code step
+	// (passkey_required.go); nil unless some app needs a verified passkey.
+	Setup *passkeySetupView
 	// AdminDoor marks the offer made at the admin door, straight after an
 	// authenticator code, which adds a passkey that can open the admin pages.
 	AdminDoor bool
@@ -178,6 +181,8 @@ type passkeyRow struct {
 	Kind     string
 	Device   string
 	Computer bool
+	// Verified marks a passkey added with an administrator's setup code.
+	Verified bool
 }
 
 func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
@@ -289,12 +294,13 @@ func (s *Server) passkeyLoginOptions(w http.ResponseWriter) *passkeyPage {
 // passkeyRegisterOptions mints the challenge for adding a passkey for email,
 // bound to that address.
 func (s *Server) passkeyRegisterOptions(w http.ResponseWriter, r *http.Request, email string) (*passkeyPage, error) {
-	return s.passkeyRegisterOptionsFor(w, r, email, false)
+	return s.passkeyRegisterOptionsFor(w, r, email, false, "")
 }
 
 // passkeyRegisterOptionsFor mints the challenge; confirmed marks one minted
-// just after an administrator's authenticator code.
-func (s *Server) passkeyRegisterOptionsFor(w http.ResponseWriter, r *http.Request, email string, confirmed bool) (*passkeyPage, error) {
+// just after an administrator's authenticator code, and setup is the hash of
+// the setup code the person has just entered, empty for none.
+func (s *Server) passkeyRegisterOptionsFor(w http.ResponseWriter, r *http.Request, email string, confirmed bool, setup string) (*passkeyPage, error) {
 	if !isPhone(r) {
 		if _, blocked := s.passkeyBlockedNetwork(r); blocked {
 			return nil, errPasskeyOnNetwork
@@ -331,7 +337,7 @@ func (s *Server) passkeyRegisterOptionsFor(w http.ResponseWriter, r *http.Reques
 	// The account ID rides in the challenge cookie, so the one stored is the
 	// one the server chose, not whatever the browser posts back.
 	computer := !isPhone(r)
-	if err := s.sessions.SetPasskeyChallenge(w, true, session.PasskeyChallenge{Challenge: ch, Email: email, Handle: handle, Confirmed: confirmed, Computer: computer}, passkeyChallengeTTL, s.now()); err != nil {
+	if err := s.sessions.SetPasskeyChallenge(w, true, session.PasskeyChallenge{Challenge: ch, Email: email, Handle: handle, Confirmed: confirmed, Setup: setup, Computer: computer}, passkeyChallengeTTL, s.now()); err != nil {
 		return nil, err
 	}
 	return &passkeyPage{
@@ -406,7 +412,7 @@ func (s *Server) offerPasskey(w http.ResponseWriter, r *http.Request, email, rd 
 // the registration is refused on a listed network or when the passkey is not
 // held by the computer.
 func (s *Server) offerAdminPasskey(w http.ResponseWriter, r *http.Request, email, next string) bool {
-	pp, err := s.passkeyRegisterOptionsFor(w, r, email, true)
+	pp, err := s.passkeyRegisterOptionsFor(w, r, email, true, "")
 	if err != nil {
 		slog.Error("admin passkey offer", "email", logValue(email), "err", logErr(err))
 		return false
@@ -459,6 +465,14 @@ func (s *Server) mayAddPasskeyNow(id *session.Identity, role string) bool {
 	if !s.freshSignIn(id) {
 		return false
 	}
+	return role != authz.RoleAdmin || !s.cfg.TOTPEnabled || s.adminStepFresh(id)
+}
+
+// mayUseSetupCode reports whether this session can add a verified passkey
+// with a setup code. The setup code stands in for the recent emailed code,
+// so a session of any age, and one started with a passkey, may use it. The
+// setup code does not stand in for an administrator's second factor.
+func (s *Server) mayUseSetupCode(id *session.Identity, role string) bool {
 	return role != authz.RoleAdmin || !s.cfg.TOTPEnabled || s.adminStepFresh(id)
 }
 

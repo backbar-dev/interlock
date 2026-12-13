@@ -56,8 +56,12 @@ type adminData struct {
 	DesignEd *designEditView
 	// Admin two-factor page.
 	TOTPEnabled bool
-	TOTPAdmins  []totpAdminView
-	TOTPPage    *totpPageView
+	// PasskeyCodesOn shows the Passkey setup codes tab: some app needs a
+	// verified passkey. PasskeyCodes is that page.
+	PasskeyCodesOn bool
+	PasskeyCodes   *passkeyCodesView
+	TOTPAdmins     []totpAdminView
+	TOTPPage       *totpPageView
 	// Access-log page.
 	FilterEmail string
 	Access      *accessView
@@ -317,6 +321,8 @@ var adminActionLabels = map[string]string{
 	store.AdminActionTOTPGenerate:         "Two-factor secret issued",
 	store.AdminActionTOTPRemove:           "Two-factor removed",
 	store.AdminActionTOTPSetupCode:        "Authenticator setup code created",
+	store.AdminActionPasskeySetupCode:     "Passkey setup code created",
+	store.AdminActionPasskeySetupUsed:     "Approved passkey added",
 	store.AdminActionTOTPEnrol:            "Authenticator set up",
 	store.AdminActionTOTPReplace:          "Authenticator replaced",
 	store.AdminActionSessionsEnd:          "Signed out on every device",
@@ -380,7 +386,7 @@ func loadAdminTemplates() (pages, error) {
 		return nil, err
 	}
 	out := make(pages)
-	for _, name := range []string{"admin_home", "admin_message", "admin_groups", "admin_group", "admin_bulk_add", "admin_codes", "admin_code_detail", "admin_card_new", "admin_designs", "admin_design", "admin_settings", "admin_totp", "admin_access", "admin_audit", "admin_apps", "admin_app", "admin_group_new", "admin_app_feeds", "admin_sessions", "admin_people", "admin_search", "admin_give"} {
+	for _, name := range []string{"admin_home", "admin_message", "admin_groups", "admin_group", "admin_bulk_add", "admin_codes", "admin_code_detail", "admin_card_new", "admin_designs", "admin_design", "admin_settings", "admin_totp", "admin_passkey_codes", "admin_access", "admin_audit", "admin_apps", "admin_app", "admin_group_new", "admin_app_feeds", "admin_sessions", "admin_people", "admin_search", "admin_give"} {
 		t, err := base.Clone()
 		if err != nil {
 			return nil, err
@@ -424,6 +430,7 @@ func (s *Server) renderAdmin(w http.ResponseWriter, r *http.Request, status int,
 		}
 	}
 	data.TOTPEnabled = s.cfg.TOTPEnabled
+	data.PasskeyCodesOn = s.verifiedPasskeysOn()
 	data.Section = adminSection(page, r.URL.Path)
 	data.Nav = data.adminNav()
 	data.Tabs, data.TabsLabel = data.adminTabs(page)

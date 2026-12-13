@@ -1,0 +1,12 @@
+- id: SM617
+  control: "A session row without a passkey never reads as started with a verified one."
+  row: G101
+  asvs: V7.2.1
+  file: internal/store/sessions.go
+  package: ./internal/store
+  tests:
+    - TestSessionRowWithoutAPasskeyNeverReadsVerified
+  find: |
+    		x.PasskeyVerified = verified != 0 && x.Passkey != 0
+  replace: |
+    		x.PasskeyVerified = verified != 0

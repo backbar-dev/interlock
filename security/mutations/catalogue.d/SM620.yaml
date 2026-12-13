@@ -1,0 +1,18 @@
+- id: SM620
+  control: "A setup code does not stand in for an administrator's second factor."
+  row: G101
+  asvs: V6.4.1
+  file: internal/server/passkeys.go
+  package: ./internal/server
+  tests:
+    - TestPkReviewSetupCodeDoesNotStandInForTheAdminStep
+  find: |
+    	return role != authz.RoleAdmin || !s.cfg.TOTPEnabled || s.adminStepFresh(id)
+    }
+
+    func (s *Server) passkeysURL() string { return s.cfg.PublicURL + "/passkeys" }
+  replace: |
+    	return true
+    }
+
+    func (s *Server) passkeysURL() string { return s.cfg.PublicURL + "/passkeys" }

@@ -87,6 +87,10 @@ type Reader struct {
 	// Renewed is set when the session was renewed earlier in this request,
 	// so its groups are already current.
 	Renewed bool
+	// VerifiedPasskey is set when the session was started with a passkey
+	// that was added with an administrator's setup code. Only a @require passkey
+	// app reads it.
+	VerifiedPasskey bool
 }
 
 // Grants are the role data the decision reads. Every list and group name in
@@ -140,10 +144,13 @@ const (
 	// @team app's teams, and has chosen none of them, to the choice
 	// page.
 	ChooseTeam
+	// DeniedPasskey sends a reader refused by a @require passkey app to the
+	// no-access page, worded for an app that needs a verified passkey.
+	DeniedPasskey
 )
 
 func (o Outcome) String() string {
-	return [...]string{"allow", "sign in", "denied", "denied (person only)", "unavailable", "choose team"}[o]
+	return [...]string{"allow", "sign in", "denied", "denied (person only)", "unavailable", "choose team", "denied (passkey needed)"}[o]
 }
 
 // The reasons a decision gives, as the decision log names them.
@@ -164,6 +171,9 @@ const (
 	// has chosen none.
 	ReasonNoTeam     = "no_team"
 	ReasonChooseTeam = "choose_team"
+	// ReasonPasskey is a session at a @require passkey app that was not started
+	// with a verified passkey.
+	ReasonPasskey = "passkey_needed"
 )
 
 // The readers an admission names in Remote-Reader.
@@ -185,6 +195,9 @@ const (
 	RefusedGuard
 	// RefusedRole is a signed-in reader whose roles do not admit them.
 	RefusedRole
+	// RefusedPasskey is a session at a @require passkey app that was not started
+	// with a verified passkey.
+	RefusedPasskey
 )
 
 // Refusal is one line of the refusal log, in the order it is written.
@@ -270,6 +283,9 @@ func GuardProblem(m roles.Manifest, g Guard) (app, role, problem string) {
 //  7. At a @team app, a person is admitted only within one team
 //     (inTeam), and a card is refused; nothing app-wide gives a role
 //     there.
+//     Before that step, a @require passkey app refuses every session that is not a
+//     person's own sign-in made with a verified passkey, and no network or
+//     card is admitted there at any step.
 //  8. A session is admitted by the declared roles it holds (roles.Held and
 //     roles.Admits); a guest's or member's staff-only lists are left out,
 //     and at a person guard the client's network gives nothing.
@@ -335,6 +351,10 @@ func Decide(in Input) Decision {
 	if rd.Kind == Guest || rd.Kind == Member {
 		d.Groups = withoutStaffOnly(rd.Groups, in.Grants.StaffOnly)
 	}
+	if in.Manifest.Passkey(d.App) && !(personKind(rd.Kind) && rd.VerifiedPasskey) {
+		d.Refusals = append(d.Refusals, Refusal{Kind: RefusedPasskey})
+		return d.refuse(DeniedPasskey, ReasonPasskey)
+	}
 	if ap := in.Manifest.Apps[d.App]; ap.Team {
 		return d.inTeam(in, ap)
 	}
@@ -350,6 +370,11 @@ func Decide(in Input) Decision {
 	d.Refusals = append(d.Refusals, Refusal{Kind: RefusedRole})
 	return d.refuse(Denied, ReasonNoRole)
 }
+
+// personKind reports whether k is a person's own sign-in: staff, a member or
+// a guest. A card, the deploy check and a kind the handler does not map are
+// not.
+func personKind(k Kind) bool { return k == Staff || k == Member || k == Guest }
 
 // inTeam decides a session at a @team app. Only a person's own
 // sign-in (staff, a member or a guest) can be admitted, and only within one
@@ -419,6 +444,11 @@ func (d *Decision) byNetwork(in Input, quiet bool) bool {
 		return false
 	}
 	ap := in.Manifest.Apps[d.App]
+	// No network is admitted to a @require passkey app, whoever asks: a request
+	// with no session, or a card away from its own app.
+	if ap.Passkey {
+		return false
+	}
 	held := DeclaredOnly(in.Manifest, d.App, roles.Held(ap, roles.Subject{Addr: in.Reader.Addr}, in.Grants.Assignments, env(in)))
 	if !roles.Admits(ap, held, d.Role) {
 		return false
@@ -440,15 +470,33 @@ func heldBySession(in Input, groups string) []string {
 		Lists:      Lists(groups),
 		Addr:       rd.Addr,
 	}
-	if in.Guard.Person {
-		// A person guard admits a person by what they hold themselves: a
-		// role given to the network they are inside is left out.
+	if in.Guard.Person || in.Manifest.Passkey(in.Guard.App) {
+		// A person guard, and an app that requires a passkey, admit a
+		// person by what they hold themselves: a role given to the
+		// network they are inside is left out.
 		sub.Addr = netip.Addr{}
 	}
 	if rd.Kind == Card && rd.Card != nil && rd.Card.Active {
 		sub.CardApp, sub.CardRole = rd.Card.App, rd.Card.Role
 	}
-	return DeclaredOnly(in.Manifest, in.Guard.App, roles.Held(in.Manifest.Apps[in.Guard.App], sub, in.Grants.Assignments, env(in)))
+	as := in.Grants.Assignments
+	if in.Manifest.Passkey(in.Guard.App) {
+		as = withoutGuests(as)
+	}
+	return DeclaredOnly(in.Manifest, in.Guard.App, roles.Held(in.Manifest.Apps[in.Guard.App], sub, as, env(in)))
+}
+
+// withoutGuests is as without the roles given to guests. An app that
+// requires a passkey admits a person by what they hold themselves, and a
+// guests grant is held by every signed-in person.
+func withoutGuests(as []store.RoleAssignment) []store.RoleAssignment {
+	out := make([]store.RoleAssignment, 0, len(as))
+	for _, a := range as {
+		if a.Kind != store.AssignGuests {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 func env(in Input) roles.Env {

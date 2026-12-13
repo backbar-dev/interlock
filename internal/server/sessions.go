@@ -137,6 +137,7 @@ func identityOf(x *store.Session) *session.Identity {
 		Iat: x.Renewed.Unix(), TTL: int64(x.TTL.Seconds()),
 		TOTP: x.TOTP, Step: x.Step, PK: x.Passkey, Card: x.Card,
 		Auth: x.SignedIn.Unix(), SID: x.ID, Team: x.Team,
+		PKV: x.PasskeyVerified && x.Passkey != 0,
 	}
 }
 
@@ -343,14 +344,18 @@ func (s *Server) newSessionRow(r *http.Request, id session.Identity, ttl time.Du
 	if id.SID != 0 && id.Iat > 0 && id.Iat < now.Unix() {
 		renewed = time.Unix(id.Iat, 0)
 	}
-	return token, store.Session{
+	x := store.Session{
 		Hash: session.TokenHash(token), Email: id.Email, Kind: id.Kind, Groups: id.Groups,
 		TOTP: id.TOTP, Step: id.Step, Passkey: id.PK, Card: id.Card,
 		SignedIn: signedIn, Renewed: renewed, TTL: ttl, Expires: s.expiry(signedIn, now, ttl),
 		LastSeen: now, Device: deviceSummary(r.UserAgent()),
 		// A new token for an existing session keeps its team.
 		Team: id.Team,
-	}, nil
+	}
+	// A new token for an existing session keeps its passkey's grade, and
+	// only a session that names a passkey has one.
+	x.PasskeyVerified = id.PKV && id.PK != 0
+	return token, x, nil
 }
 
 // endOthersAndRotate ends every session match picks other than the request's

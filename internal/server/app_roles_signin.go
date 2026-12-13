@@ -240,6 +240,11 @@ func (s *Server) guestsHold(st roleState, app string) bool {
 	if !s.appRoles.Has(app, roles.UserRole) {
 		return false
 	}
+	// An app that requires a passkey leaves a guests grant out at
+	// admission, so the grant opens no guest sign-in on its host either.
+	if s.appRoles.Passkey(app) {
+		return false
+	}
 	held := roles.Held(s.appRoles.Apps[app], roles.Subject{Session: true, Guest: true}, st.assignments, s.roleEnv(st))
 	return roles.Admits(s.appRoles.Apps[app], held, roles.UserRole)
 }
