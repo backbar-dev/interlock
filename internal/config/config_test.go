@@ -513,11 +513,11 @@ func TestTOTPIssuerRefusesLinkCharacters(t *testing.T) {
 	if err != nil || c.TOTPIssuer != "example.com" {
 		t.Fatalf("default issuer = %q, %v", c.TOTPIssuer, err)
 	}
-	t.Setenv("TOTP_ISSUER", "Example Hospital Anaesthesia")
+	t.Setenv("TOTP_ISSUER", "Example Club Sailing")
 	if _, err := Load(); err != nil {
 		t.Errorf("an ordinary issuer: %v", err)
 	}
-	for _, bad := range []string{"a&secret=EVIL", "a=b", "a?b", "a#b", "Hospital:admin", "100%"} {
+	for _, bad := range []string{"a&secret=EVIL", "a=b", "a?b", "a#b", "Club:admin", "100%"} {
 		t.Setenv("TOTP_ISSUER", bad)
 		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "TOTP_ISSUER must not contain") {
 			t.Errorf("TOTP_ISSUER=%q: %v, want a refusal", bad, err)

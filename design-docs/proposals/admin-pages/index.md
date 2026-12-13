@@ -12,7 +12,7 @@ This page records the owner's decisions of 8 December 2026 on how the administra
 
 ## How the pages describe access
 
-The pages explain access the way a hospital explains clinical privileges. A person is first credentialed: the Theatre admits them to sign in as staff, as a visitor or as a guest. A person then holds roles in each app, and every role names the source it comes through and the date it ends. Being credentialed gives no role by itself, and joining a team does not credential anyone.
+A person is first credentialed: the Theatre admits them to sign in as staff, as a visitor or as a guest. A person then holds roles in each app, and every role names the source it comes through and the date it ends. Being credentialed gives no role by itself, and joining a team does not credential anyone.
 
 ## Names
 
@@ -48,7 +48,7 @@ The owner approved these strings on 8 December 2026, with "team" in place of "ba
 
 - "Credentialed as", and "Staff, through the trusted organisation example.org"
 - "sam.taylor holds roles in 4 of 6 apps"
-- "Held through", with "A grant to sam.taylor", "Everyone at example.org", "The fellows group", "The night handover team" and "The hospital network"
+- "Held through", with "A grant to sam.taylor", "Everyone at example.org", "The fellows group", "The night handover team" and "The club network"
 - "Theatre audit and Pathology results are not open to sam.taylor."
 - "Fellows, filled from the roster", and "Night handover, as a member"
 - "Grant a role", "Suspend" and "End"

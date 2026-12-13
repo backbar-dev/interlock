@@ -31,7 +31,7 @@ Three responsibilities follow for the admin pages.
   withdraws break-glass cards.
 - **Understand.** An administrator sees who can reach what, why, and under
   which conditions, from a person's side and from an app's side. Every entry
-  names its source, such as "hospital email domain, declared in the server
+  names its source, such as "club email domain, declared in the server
   repository", "equipment committee, 15 members" or "given directly by Jane
   until 1 March 2027".
 - **Oversee.** An administrator sees access that is about to end, feeds that
@@ -232,7 +232,7 @@ the same person and guard.
 The confirmation reads like these examples.
 
 > Jane's direct access to Planka has been removed. Jane can still open
-> Planka as a User, because her address is at hospital.example.org, the hospital
+> Planka as a User, because her address is at club.example.org, the club
 > email domain, which the server repository declares. If Jane should not open
 > Planka at all, you can suspend her.
 
@@ -240,7 +240,7 @@ The confirmation reads like these examples.
 > Records as an Administrator, because Sam was given that role directly by
 > Alex until 1 March 2027.
 
-> Canteen admits anyone on the hospital network, so Jane can also open
+> Canteen admits anyone on the club network, so Jane can also open
 > Canteen while she is on that network.
 
 The same lines appear before the change, so the administrator can stop and
@@ -271,15 +271,15 @@ version: 1
 organisation: Example Anaesthesia
 
 domains:
-  hospital.example.org:
-    label: hospital email domain
+  club.example.org:
+    label: club email domain
     address-form: first.last
   institute.example.org:
     label: a research institute
 
 networks:
-  hospital:
-    label: hospital network, including guest Wi-Fi
+  club:
+    label: club network, including guest Wi-Fi
     ranges: [203.0.113.0/24]
 
 groups:
@@ -303,19 +303,19 @@ feeds:
 
 apps:
   canteen:
-    user: [hospital.example.org, institute.example.org, network hospital]
+    user: [club.example.org, institute.example.org, network club]
   formulary:
-    user: [hospital.example.org, institute.example.org, network hospital]
+    user: [club.example.org, institute.example.org, network club]
   handbook:
-    user: [hospital.example.org, institute.example.org]
+    user: [club.example.org, institute.example.org]
   letters:
-    user: [hospital.example.org]
+    user: [club.example.org]
   records:
-    user: [hospital.example.org]
+    user: [club.example.org]
   insights:
-    user: [hospital.example.org]
+    user: [club.example.org]
   planka:
-    user: [hospital.example.org]
+    user: [club.example.org]
     reads: [consultants, fellows, registrars]
   # Each remaining app is listed in the same way. An app that admits only
   # named people is listed with "user: []", so that a closed app is a

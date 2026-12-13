@@ -39,6 +39,8 @@ secrets; [Starting standalone](#starting-standalone) gives the command. In a
 server repo, the gateway runs as the app `apps/auth/`, from the prebuilt image
 on GHCR.
 
+Read the [Backbar engineering handbook](https://github.com/backbar-dev/engineering) for the shared workflow. With [Induction](https://github.com/backbar-dev/cli) installed, run `backbar guide interlock` and `backbar guide engineering`.
+
 ## Why this exists
 
 The apps are browser apps behind a single Caddy reverse proxy on a small VPS.

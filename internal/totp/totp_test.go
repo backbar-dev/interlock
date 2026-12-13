@@ -74,18 +74,18 @@ func TestValidateStep(t *testing.T) {
 // An enrolled secret is 20 random bytes in unpadded base32, and its URL
 // carries the parameters in key order, escaped as a path is.
 func TestEnrollAndURL(t *testing.T) {
-	en, err := Enroll("Example Hospital", "a.person@example.com")
+	en, err := Enroll("Example Club", "a.person@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if raw, err := b32NoPadding.DecodeString(en.Secret); err != nil || len(raw) != secretSize || strings.Contains(en.Secret, "=") {
 		t.Errorf("secret %q: %d bytes, %v", en.Secret, len(raw), err)
 	}
-	want := "otpauth://totp/Example%20Hospital:a.person@example.com?algorithm=SHA1&digits=6&issuer=Example%20Hospital&period=30&secret=" + en.Secret
+	want := "otpauth://totp/Example%20Club:a.person@example.com?algorithm=SHA1&digits=6&issuer=Example%20Club&period=30&secret=" + en.Secret
 	if en.URL != want {
 		t.Errorf("URL = %q, want %q", en.URL, want)
 	}
-	if u, err := KeyURL("Example Hospital", "a.person@example.com", strings.ToLower(en.Secret)); err != nil || u != want {
+	if u, err := KeyURL("Example Club", "a.person@example.com", strings.ToLower(en.Secret)); err != nil || u != want {
 		t.Errorf("KeyURL = %q, %v", u, err)
 	}
 	for _, c := range [][3]string{{"", "a@example.com", en.Secret}, {"x", "", en.Secret}, {"x", "a@example.com", ""}, {"x", "a@example.com", "not base32!"}} {
@@ -129,8 +129,8 @@ func TestShortSecretsAreRefused(t *testing.T) {
 // authenticator enrolled before the change, are read and written the same.
 func TestSecretEnrolledByTheOldLibrary(t *testing.T) {
 	const secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
-	const pquernaURL = "otpauth://totp/Example%20Hospital:admin@example.com?algorithm=SHA1&digits=6&issuer=Example%20Hospital&period=30&secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
-	if u, err := KeyURL("Example Hospital", "admin@example.com", secret); err != nil || u != pquernaURL {
+	const pquernaURL = "otpauth://totp/Example%20Club:admin@example.com?algorithm=SHA1&digits=6&issuer=Example%20Club&period=30&secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+	if u, err := KeyURL("Example Club", "admin@example.com", secret); err != nil || u != pquernaURL {
 		t.Errorf("KeyURL = %q, %v", u, err)
 	}
 	// pquerna/otp's code for this secret at 1,800,000,000.
