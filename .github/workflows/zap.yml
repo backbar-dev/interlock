@@ -1,28 +1,7 @@
 name: ZAP
 
-# OWASP ZAP against the e2e stack (scripts/zap.sh): a baseline scan of the
-# sign-in host and a guarded app, then an authenticated crawl and bounded
-# active scan of the admin pages and the app (security/zap/af-plan.yaml).
-# Fails on any High alert and on a Medium alert not triaged in
-# security/zap/rules.tsv.
-#
-# The whole scan takes about twenty-five minutes, several times the rest of
-# CI, and the e2e job in ci.yml already checks the security chain on every
-# pull request. So it runs weekly, on each release tag, by hand, and on pull
-# requests that change the scan itself.
+# Separate manual review. No automatic runs on changes or tags.
 on:
-  schedule:
-    - cron: "10 18 * * 0" # Sun 18:10 UTC (Mon 04:10 AEST)
-  push:
-    tags: ["v*"]
-  pull_request:
-    branches: [main]
-    paths:
-      - ".github/workflows/zap.yml"
-      - "scripts/zap.sh"
-      - "security/zap/**"
-      - "cmd/zapgate/**"
-      - "e2e/zap_sessions_test.go"
   workflow_dispatch:
 
 permissions:

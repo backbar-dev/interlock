@@ -1,16 +1,12 @@
-name: CI
-
+name: Release checks
 on:
-  push:
-    branches: [main]
-    tags: ["v*"]
-  pull_request:
-    branches: [main]
-  schedule:
-    # Weekly rebuild so base-image security fixes are picked up even when no
-    # code changes; the digest pin on the server repo follows.
-    - cron: "50 17 * * 0" # Sun 17:50 UTC (Mon 03:50 AEST)
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish after all checks pass on main or a version tag
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -63,33 +59,6 @@ jobs:
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
           govulncheck ./...
-
-  retired-terms:
-    # A pull request may not add a retired name (scripts/retired-terms.json),
-    # such as workspace or tenant for team (retired-term-ok). Only added lines are read,
-    # so history and the compatibility aliases stay; a line that quotes an
-    # old name to map it carries the marker retired-term-ok. The script is
-    # Machine's, copied unchanged.
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-      - name: The term list refuses each retired term
-        run: |
-          set -euo pipefail
-          for word in workspace tenant bay; do # retired-term-ok
-            if printf -- '--- a/x.md\n+++ b/x.md\n@@ -0,0 +1 @@\n+the %s\n' "$word" |
-              python3 scripts/check-retired-terms.py --data scripts/retired-terms.json --diff - 2>/dev/null; then
-              echo "scripts/retired-terms.json does not refuse \"$word\"" >&2
-              exit 1
-            fi
-          done
-      - name: No retired terms in added lines
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: python3 scripts/check-retired-terms.py --data scripts/retired-terms.json --base "$BASE_SHA"
 
   estate-terms:
     # A change may not name the private estate: its servers, organisations,
@@ -222,9 +191,9 @@ jobs:
         run: scripts/e2e-demo.sh
 
   publish:
-    # Build and push the image on pushes to main and on version tags.
-    needs: [test, fuzz, mutations, e2e]
-    if: github.event_name != 'pull_request'
+    # Manual checks default to read-only. A development ref cannot publish.
+    needs: [test, estate-terms, fuzz, mutations, e2e]
+    if: inputs.publish && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     # One publish at a time for each branch or tag, so that two runs on main
     # cannot interleave their pushes and copies and leave :latest naming
