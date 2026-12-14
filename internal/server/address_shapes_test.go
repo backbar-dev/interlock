@@ -1,5 +1,5 @@
 // Address shapes: regression-mining register CRM-018
-// (vps-base-template docs/assurance/regression-mining/CRM-018.yaml). The
+// (Machine docs/assurance/regression-mining/CRM-018.yaml). The
 // upstream faults were email-domain checks fooled by addresses with more
 // than one @ (oauth2-proxy CVE-2026-40574), and limits kept apart for two
 // spellings of one login (Authelia CVE-2025-24806). Every check that

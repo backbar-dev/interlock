@@ -11,7 +11,7 @@
 # scripts/e2e.sh.
 services:
   caddy:
-    # The digest the department server's scaffold pins (vps-base-template
+    # The digest the department server's scaffold pins (Machine
     # docker/caddy.base.yml), so the test runs the Caddy production runs.
     image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     environment:

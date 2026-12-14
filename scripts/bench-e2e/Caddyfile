@@ -1,6 +1,6 @@
 # The end-to-end benchmark's sites (scripts/bench-e2e.sh). Each site carries
 # the preamble the scaffold's route renderer injects into every site on the
-# servers (vps-base-template docker/render-caddy-routes.sh): compression, the
+# servers (Machine docker/render-caddy-routes.sh): compression, the
 # JSON access log with its token filter and user attribution, and the
 # security headers. Five apps are guarded by the role guard from the
 # production deploy/auth.caddy, mounted unchanged apart from the preamble

@@ -219,7 +219,7 @@ copies it to the app on the internal network.
 Measured on 7 December 2026, between 12:28 and 13:10 UTC, on two drill boxes,
 both deleted afterwards. The gateway was
 built from `main` at 3f612e9. The test used Caddy 2.11.7; Machine, the
-platform (vps-base-template), now pins Caddy 2.11.9.
+platform (Machine), now pins Caddy 2.11.9.
 
 | | Server under test | Load generator |
 |---|---|---|
@@ -407,7 +407,7 @@ python3 scripts/bench-e2e/summarise.py OUTDIR
 
 The script needs two fresh, disposable Ubuntu machines reachable as root
 over SSH, and Go and Python 3 on the machine it runs from; this run used two
-of the platform's drill boxes (vps-base-template's `scripts/drillbox`), held
+of the platform's drill boxes (Machine's `scripts/drillbox`), held
 for 42 minutes at a cost of US$0.06. It installs Docker on the server under
 test, builds the gateway's image there from the checkout, and leaves both
 machines as they are, so delete them afterwards.
