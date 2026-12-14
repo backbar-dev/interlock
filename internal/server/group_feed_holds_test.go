@@ -318,7 +318,7 @@ func TestAChangeTooLargeWaitsForAnAdministrator(t *testing.T) {
 			ctx := context.Background()
 			body.Store(feed)
 			st, _ := srv.syncFeed(ctx, "rdh-advisers", "group feed", "")
-			if st.Status != store.GroupSyncHeld || !strings.Contains(st.Detail, "applied only if an administrator accepts it") {
+			if st.Status != store.GroupSyncHeld || !strings.Contains(st.Detail, "applied only if a sysadmin accepts it") {
 				t.Fatalf("held = %+v", st)
 			}
 			states, _ := srv.store.ListGroupSyncStates(ctx)

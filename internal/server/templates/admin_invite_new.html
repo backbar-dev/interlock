@@ -41,7 +41,7 @@
     <h2><span class="step">3</span>Length of access</h2>
     <div class="bb-choices"><label class="bb-choice"><input type="radio" name="access" value="until"{{if ne .Form.Access "perm"}} checked{{end}}><span><b>Until a date</b><small class="bb-choice-note">The role ends on the date, without anyone having to remove it.</small></span></label></div>
     <input class="untildate" type="date" name="until" min="{{.Today}}" value="{{.Form.Until}}" aria-label="End date">
-    <div class="bb-choices"><label class="bb-choice"><input type="radio" name="access" value="perm"{{if eq .Form.Access "perm"}} checked{{end}}><span><b>Permanently</b><small class="bb-choice-note">The person keeps the role until an administrator removes it.</small></span></label></div>
+    <div class="bb-choices"><label class="bb-choice"><input type="radio" name="access" value="perm"{{if eq .Form.Access "perm"}} checked{{end}}><span><b>Permanently</b><small class="bb-choice-note">The person keeps the role until a sysadmin removes it.</small></span></label></div>
   </section>
   <section class="fsec">
     <h2><span class="step">4</span>A message (optional)</h2>

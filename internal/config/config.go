@@ -31,7 +31,7 @@ const DefaultOTPPoWBits = 17
 // setting never stops the gateway starting. Each entry goes one release after
 // it was added, once no server sets the setting.
 var RetiredSettings = []struct{ Name, Warning string }{
-	{"ALLOW_ADMIN_WITHOUT_TOTP", "ALLOW_ADMIN_WITHOUT_TOTP is no longer read, so remove it from the environment. The gateway starts only with TOTP_ENABLED=true while ADMIN_EMAILS names an administrator."},
+	{"ALLOW_ADMIN_WITHOUT_TOTP", "ALLOW_ADMIN_WITHOUT_TOTP is no longer read, so remove it from the environment. The gateway starts only with TOTP_ENABLED=true while ADMIN_EMAILS names a sysadmin."},
 	{"BREAKGLASS_REFUSED_GROUPS", "BREAKGLASS_REFUSED_GROUPS is no longer read, so remove it from the environment. A list is staff only when it holds an app role other than User."},
 	{"RATELIMIT_PER_EMAIL_DAILY", "RATELIMIT_PER_EMAIL_DAILY is no longer read, so remove it from the environment. One address is sent at most 20 codes a day."},
 	{"RATELIMIT_WRONG_CODES_PER_IP", "RATELIMIT_WRONG_CODES_PER_IP is no longer read, so remove it from the environment. One client address may enter 60 wrong codes in 15 minutes."},
@@ -44,7 +44,7 @@ var RetiredSettings = []struct{ Name, Warning string }{
 	{"BREAKGLASS_REDIRECT", "BREAKGLASS_REDIRECT is no longer read, so remove it from the environment. A card with no destination of its own goes to DEFAULT_REDIRECT."},
 	{"BREAKGLASS_NOTIFY_EMAILS", "BREAKGLASS_NOTIFY_EMAILS is no longer read, so remove it from the environment. Card use is emailed to ADMIN_EMAILS until the admin Settings page names other recipients."},
 	{"BREAKGLASS_WEBHOOK_URL", "BREAKGLASS_WEBHOOK_URL is no longer read, so remove it from the environment. The admin Settings page sets the webhook."},
-	{"MEMBER_READERS", "MEMBER_READERS is no longer read, so remove it from the environment. An app reads group members only through MEMBER_READERS_FILE, once an administrator has approved each group."},
+	{"MEMBER_READERS", "MEMBER_READERS is no longer read, so remove it from the environment. An app reads group members only through MEMBER_READERS_FILE, once a sysadmin has approved each group."},
 	{"MEMBERS_LISTEN_ADDR", "MEMBERS_LISTEN_ADDR is no longer read, so remove it from the environment. The members endpoint listens on auth-members:8081."},
 	{"GROUP_FEED_INTERVAL", "GROUP_FEED_INTERVAL is no longer read, so remove it from the environment. Group feeds are fetched every hour."},
 }
@@ -171,7 +171,7 @@ type Config struct {
 	GroupFeeds []GroupFeed
 	// MemberReaders are the apps that may ask who is in a group
 	// (MEMBER_READERS_FILE, tokens in MEMBER_READER_TOKEN_<APP>), each group
-	// once an administrator has approved it, served on MembersListenAddr
+	// once a sysadmin has approved it, served on MembersListenAddr
 	// (DefaultMembersListenAddr), a port Caddy never proxies.
 	// UnusableMemberReaders are apps the file lists without a usable token,
 	// whose reads are refused. MembersListenAddr is empty, and there is no

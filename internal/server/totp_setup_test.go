@@ -738,7 +738,7 @@ func TestSetupCodeCreationGuards(t *testing.T) {
 		}
 		return admin.postForm("/admin/totp/code", form)
 	}
-	if rec := post("stranger@evil.com", true); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "is not one of the administrators") {
+	if rec := post("stranger@evil.com", true); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "is not one of the sysadmins") {
 		t.Errorf("unknown address = %d", rec.Code)
 	}
 	if rec := post("admin@example.com", true); rec.Code != http.StatusBadRequest {

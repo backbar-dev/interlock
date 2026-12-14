@@ -12,7 +12,7 @@ settings keys; the gateway never writes them to its database or its log.
 | Member-reader tokens (`MEMBER_READER_TOKEN_<APP>`) | The operator, with `openssl rand -hex 32` | The server's encrypted secrets and the reading app's settings | The server's secrets repository | Adding `MEMBER_READER_TOKEN_<APP>_NEXT`, moving the app to it, then swapping it into the current setting (G78) |
 | `AUTH_SIGNING_KEY` | The gateway image, with `-gen-signing-key` | The server's encrypted secrets; the public key in `signing-keys.pub` | The server's secrets repository and the server repo | Three deployments, as the README's "Signed identity for apps" describes |
 | `AUTH_SIGNING_KEY_ML_DSA_87` | The gateway image, with `-gen-signing-key-ml-dsa-87` | The server's encrypted secrets, as the 32-byte seed only (RFC 9964); the public key in `signing-keys-ml-dsa-87.pub` | The server's secrets repository and the server repo | The same three deployments, in `signing-keys-ml-dsa-87.pub`; the gateway refuses the key until the file lists it (G90) |
-| Authenticator (TOTP) secrets | The gateway, 160 bits from `crypto/rand`, at an administrator's setup | The database, sealed with `DATA_ENCRYPTION_KEY` (G42) | The server's database backups | The administrator setting up a new authenticator (G47) |
+| Authenticator (TOTP) secrets | The gateway, 160 bits from `crypto/rand`, at a sysadmin's setup | The database, sealed with `DATA_ENCRYPTION_KEY` (G42) | The server's database backups | The sysadmin setting up a new authenticator (G47) |
 | Passkey public keys | The person's device | The database, in the clear, since a public key signs nobody in | The server's database backups | The person adding a new passkey and removing the old one (G20) |
 
 `SESSION_SECRET` keys the HMACs on the gateway's short-lived cookies, the
@@ -101,7 +101,7 @@ needed depends on what was exposed with it:
   the key opens nothing without the database.
 - If the key was exposed together with the database or a backup of it, the
   secrets themselves must be treated as known, and rotating the key does not
-  change them. After the rotation, every administrator sets up a new
+  change them. After the rotation, every sysadmin sets up a new
   authenticator, and every card is replaced with a new code and reprinted.
 - If `DATA_ENCRYPTION_KEY` has been lost, the secrets it sealed cannot be
   recovered, and those authenticators and cards must be set up again. With

@@ -75,20 +75,20 @@ cannot add a passkey, and nor can an address that may no longer sign in.
 ## Administrators
 
 A passkey counts as two factors on its own: the phone, and the face,
-fingerprint or PIN check that unlocks it. An administrator who signs in with
+fingerprint or PIN check that unlocks it. A sysadmin who signs in with
 an admin passkey therefore has the second step already, and the admin door
 offers that passkey first on a phone.
 
-An administrator can add an admin passkey only after an authenticator code.
+A sysadmin can add an admin passkey only after an authenticator code.
 The offer comes at the admin door, straight after the code, rather than after
-signing in, on a phone and on the administrator's own computer alike. On a
+signing in, on a phone and on the sysadmin's own computer alike. On a
 computer, the offer carries the same warning as the passkeys page, and the
 gateway makes it only when the computer holds no admin passkey of the
-administrator's and is not on the organisation's network. An administrator whose second step is not recent enters an
+sysadmin's and is not on the organisation's network. A sysadmin whose second step is not recent enters an
 authenticator code on the passkeys page first, and the phone makes the
 passkey only once the code has been accepted.
 
-A passkey added before its owner became an administrator, or while the second
+A passkey added before its owner became a sysadmin, or while the second
 factor was switched off, gives an ordinary session, and the admin door asks
 for the code. After the code, the door offers to add a new passkey on the
 phone. Made for the same account, it replaces the older one there, and it
@@ -96,7 +96,7 @@ opens the admin pages by itself from then on. The gateway never upgrades the
 older passkey in place, because the session that names it could have been
 planted in the browser by another site on the domain.
 
-An administrator who loses every passkey still signs in with an emailed code
+A sysadmin who loses every passkey still signs in with an emailed code
 and takes the second step with an authenticator code.
 
 ## Ending access
@@ -105,12 +105,12 @@ A session started with a passkey names that passkey. When the passkey is
 removed, the sessions it started end at once, on the tools as well as the
 admin pages. A person removes their own passkeys on their passkeys
 page, and the gateway emails them each time, as it does when a passkey is
-added. An administrator removes all of one person's passkeys on that person's
+added. A sysadmin removes all of one person's passkeys on that person's
 access page, and the removal is recorded in the admin audit.
 
 Sessions started with an emailed code can be ended too: the person can sign
 out one session or every other device on their Your sessions page, or sign
-out on every device, and an administrator can end any session on the Sessions
+out on every device, and a sysadmin can end any session on the Sessions
 page, as [Signing in](signing-in.md) describes.
 
 ## The rules the gateway enforces

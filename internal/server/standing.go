@@ -30,7 +30,7 @@ const (
 	msgStandingLabel = "Standing"
 	// msgStandingOverridden is shown under a suspension that the settings
 	// override, because the address is in ADMIN_EMAILS.
-	msgStandingOverridden = "The settings list this address as an administrator, so the suspension on record is not applied."
+	msgStandingOverridden = "The settings list this address as a sysadmin, so the suspension on record is not applied."
 	// The confirmation, one sentence for each paragraph.
 	msgStandingAskEnds    = "A suspension signs %s out on every device, and refuses every later sign-in and request from that address."
 	msgStandingAskKeeps   = "A suspension keeps the roles, list memberships, team memberships, passkeys, end dates and open invitations that the address holds."
@@ -48,7 +48,7 @@ const (
 	msgNoticeRestored     = "Access for this address has been restored."
 	msgWarnSuspendFailed  = "The suspension has not been saved. Please try again."
 	msgWarnRestoreFailed  = "Access has not been restored. Please try again."
-	msgWarnSuspendAdmin   = "The suspension has not been saved, because the settings list this address as an administrator."
+	msgWarnSuspendAdmin   = "The suspension has not been saved, because the settings list this address as a sysadmin."
 	msgWarnSuspendAddress = "The suspension has not been saved, because the address is not a full email address."
 
 	// The email to the other administrators.

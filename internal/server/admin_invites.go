@@ -132,9 +132,9 @@ func holdsDirectly(w *rolesWorld, app, role, email string) bool {
 // appRoleToken is the token that names an app role: "Fellowship enquiries:
 // Administrator".
 func (s *Server) appRoleToken(app, role string) tokenView {
-	label := app + ": " + role
+	label := role + " in " + app
 	if a, ok := s.appRoles.Apps[app]; ok {
-		label = a.Label + ": " + roleLabel(a, role)
+		label = roleLabel(a, role) + " in " + a.Label
 	}
 	return tokenView{Icon: iconApp, Label: label, Title: label}
 }

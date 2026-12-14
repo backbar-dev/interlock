@@ -12,7 +12,7 @@ This page is a proposal. It describes no running behaviour, and nothing in it
 has been built. It was written from `origin/main` at `ea3af81`, the teams decision in [Teams](../teams.md), and the reference model on the
 `r01-reference-model` branch. The guarantees that this proposal must keep, and
 the tests that hold them, are in [Team invariants](team-invariants.md). This page
-uses the same terms as those two pages: a team, its lead, the administrators,
+uses the same terms as those two pages: a team, its lead, the sysadmins,
 `access.yaml`, and the decision stages suspended, may enter the app, may enter
 the team, which roles, and the record.
 
@@ -26,15 +26,15 @@ for nothing more.
 
 Three responsibilities follow for the admin pages.
 
-- **Act.** An administrator gives, removes and extends one person's access,
+- **Act.** A sysadmin gives, removes and extends one person's access,
   manages the members of groups and teams, sends invitations, and issues and
   withdraws break-glass cards.
-- **Understand.** An administrator sees who can reach what, why, and under
+- **Understand.** A sysadmin sees who can reach what, why, and under
   which conditions, from a person's side and from an app's side. Every entry
   names its source, such as "hospital email domain, declared in the server
   repository", "equipment committee, 15 members" or "given directly by Jane
   until 1 March 2027".
-- **Oversee.** An administrator sees access that is about to end, feeds that
+- **Oversee.** A sysadmin sees access that is about to end, feeds that
   are stale or failing, cards and their use, and any access that is
   exceptional.
 
@@ -62,8 +62,8 @@ what it becomes. The classes are these.
 - **Eliminate** removes the concept outright. Each such row says why nothing
   is lost.
 - **Keep** leaves the item as it is. This class is used for the
-  administrators' own security settings and for internal mechanisms that no
-  administrator handles.
+  sysadmins' own security settings and for internal mechanisms that no
+  sysadmin handles.
 
 The last column names the security guarantee the item carries, by its row in
 `docs/security-assumptions.md` where there is one, and the mechanism that
@@ -73,28 +73,28 @@ keeps the guarantee after the change.
 
 | Item today | What it does | Class | Guarantee and how it survives |
 |---|---|---|---|
-| The administrators' list (`ADMIN_EMAILS`) | Names the exact addresses that hold the admin tier. No page can add to it. | Keep | G5 and G14 are unchanged. The list is already declared in the server repository, in the encrypted settings, and it stays there. |
-| The admin second step: an authenticator code or an admin passkey | Asks an administrator for a second factor at the admin door, which lasts twelve hours. | Keep | G5, G19 and G44 to G47 are unchanged. |
-| Admin 2FA page: setup codes, own authenticator, removal | Lets one administrator issue or reset a colleague's authenticator, and set up their own with a confirmed code. | Keep | G44 to G47 are unchanged. The page is renamed "Administrators' authenticators" and is the only item left under Settings. |
+| The sysadmins' list (`ADMIN_EMAILS`) | Names the exact addresses that hold the admin tier. No page can add to it. | Keep | G5 and G14 are unchanged. The list is already declared in the server repository, in the encrypted settings, and it stays there. |
+| The admin second step: an authenticator code or an admin passkey | Asks a sysadmin for a second factor at the admin door, which lasts twelve hours. | Keep | G5, G19 and G44 to G47 are unchanged. |
+| Admin 2FA page: setup codes, own authenticator, removal | Lets one sysadmin issue or reset a colleague's authenticator, and set up their own with a confirmed code. | Keep | G44 to G47 are unchanged. The page is renamed "Administrators' authenticators" and is the only item left under Settings. |
 | Remove a person's passkeys | Deletes a person's passkeys and the sessions they started. | Act, on the person's page | G20 and G69 are unchanged, because the handler is unchanged. |
 
 ### Structural sources of access
 
 | Item today | What it does | Class | Guarantee and how it survives |
 |---|---|---|---|
-| Domain group, as a named set of domains | Lets an administrator give a role to everyone at a set of domains. | Eliminate | The name existed only so that the admin pages had something to give a role to. The file lists each trusted domain with a label and says what each confers, so the set needs no name. Nothing is lost, because a role given to a group of two domains is the same as the role given to each. |
+| Domain group, as a named set of domains | Lets a sysadmin give a role to everyone at a set of domains. | Eliminate | The name existed only so that the admin pages had something to give a role to. The file lists each trusted domain with a label and says what each confers, so the set needs no name. Nothing is lost, because a role given to a group of two domains is the same as the role given to each. |
 | Add or remove a domain | Widens or narrows a domain group. | Declare | The webmail refusal in `internal/store/roles.go` moves into the validator, which also refuses a public suffix such as `edu.au` and the server's own domain. G33 (the one test of who is staff) reads the declared domains. G57 (the sign-in page names only known domains) reads the same list. |
 | Organisation name of a domain group | Names the organisation on a withdrawn card's page. | Declare | The file holds one organisation name. It changes nobody's access. |
 | Expected address form of a domain | Suggests the usual shape of an address at the domain on the code page. | Declare | G52 is unchanged: the form only suggests an address. The validator accepts only the forms the code already knows. |
 | Create or delete a list | Makes a group that roles can be given to. | Declare | A group exists because the file declares it. G9 (no group carries a reserved name) moves into the validator as well as staying in `ValidGroupName`. When the file drops a group that still has members, the validator warns, and Interlock keeps the members for 30 days so that a mistaken deploy can be reversed. |
-| List label | The name administrators see. | Declare | It changes nobody's access. |
+| List label | The name sysadmins see. | Declare | It changes nobody's access. |
 | List includes (one list counting another's members) | Lets a hand-kept list admit the members of another list. | Eliminate | An include existed only to manage another list. The file can say that two groups confer the same role, which is explicit where an include was hidden. The include rules that exist only to keep includes safe, the cycle check, the refusal for feed-filled lists and the outsider check in `staffOnlyListOutsiders`, go with it. The migration flattens each include into the declared conferrals and reports any include that an app reads through the members endpoint, because flattening changes what that app is told. |
-| Staff-only list | A list that holds any role other than User accepts only staff. Interlock infers the property today from the roles the list holds. | Declare (owner's decision) | G34 keeps its protection, and the file now declares the property on each list as `staff-only`, so that removing a role cannot change it. A list declared staff only accepts only addresses at the trusted domains, and the validator refuses a list that confers a role other than User and is not declared staff only. The group's page says whether the list is staff only, as declared in the server repository. No administrator sets it in the pages. Question (f) states the guarantee that removal only takes access away. |
+| Staff-only list | A list that holds any role other than User accepts only staff. Interlock infers the property today from the roles the list holds. | Declare (owner's decision) | G34 keeps its protection, and the file now declares the property on each list as `staff-only`, so that removing a role cannot change it. A list declared staff only accepts only addresses at the trusted domains, and the validator refuses a list that confers a role other than User and is not declared staff only. The group's page says whether the list is staff only, as declared in the server repository. No sysadmin sets it in the pages. Question (f) states the guarantee that removal only takes access away. |
 | Feed-filled list, rotating feeds, auto-apply delay (`GROUP_FEEDS`, `GROUP_FEED_ROTATING`, `GROUP_FEED_AUTO_APPLY_AFTER`) | Fills a list from an outside feed such as the roster, every hour. | Declare | These are already declared in the server repository, in the auth service's compose file. They move into the access file so that a group and its feed are read in one place. The feed tokens stay in the encrypted settings. |
-| Held feed change: Accept, Keep current members | Holds a change that adds or removes more than a quarter of a list until an administrator accepts it or keeps the current members. | Act | The hold thresholds in `group_feeds.go` are unchanged. Accept still carries the hash of the change shown, so an administrator never accepts a change they have not seen. |
+| Held feed change: Accept, Keep current members | Holds a change that adds or removes more than a quarter of a list until a sysadmin accepts it or keeps the current members. | Act | The hold thresholds in `group_feeds.go` are unchanged. Accept still carries the hash of the change shown, so a sysadmin never accepts a change they have not seen. |
 | Sync now | Fetches a feed at once, outside the hourly schedule. | Eliminate | A held change's Accept already fetches the feed again before applying it. Otherwise the feed is fetched every hour and retried when it fails, and the group's page shows when the next fetch is due. Nothing is lost except an early fetch, and the feed's own app can be fixed and left to the schedule. |
 | Feed retries and alerts | Retries a failed fetch and sends a web notification when a feed fails. | Oversee | Unchanged. Home lists each failing or held feed. |
-| App feeds page: approve and withdraw | Lets an administrator approve each app that reads the members of a list. | Declare, and the page is eliminated | G22 and G32 are unchanged in effect. The finding of 17 November was that an app's own snippet could widen the lists it reads with nothing on the organisation's side to approve it. The access file is now that approval: the validator refuses any `scaffold-members` read that the file does not also list, and the file is a separate, organisation-owned file under signed deploys. |
+| App feeds page: approve and withdraw | Lets a sysadmin approve each app that reads the members of a list. | Declare, and the page is eliminated | G22 and G32 are unchanged in effect. The finding of 17 November was that an app's own snippet could widen the lists it reads with nothing on the organisation's side to approve it. The access file is now that approval: the validator refuses any `scaffold-members` read that the file does not also list, and the file is a separate, organisation-owned file under signed deploys. |
 | A role given to a domain group | Gives a role to everyone at the group's domains. | Declare | G31 and G33 are unchanged. The validator refuses a declared role that the app does not declare (G43), a card role (G49) and any role in a team app (G99, and the single rule the teams decision adopts). |
 | A role given to a list | Gives a role to a list's members. | Declare | G34 is derived from these declarations. The same refusals apply as for domains. |
 | A role given to the organisation's network (`NETWORK_RANGES` and the assignment) | Admits any request from the network's ranges, signed in or not. | Declare | G11 and G31 are unchanged: the validator refuses any role but User for a network. It also refuses a range wider than a /16 for IPv4 or a /32 for IPv6, and any private, loopback or link-local range, because such a range would admit the server's own containers. |
@@ -116,33 +116,33 @@ keeps the guarantee after the change.
 | Item today | What it does | Class | Guarantee and how it survives |
 |---|---|---|---|
 | New card, Replace, Withdraw | Issues a card for one app, role and page; replaces its code; withdraws it. | Act | G7, G23, G25, G50 and G51 are unchanged. |
-| Card designs: create, save, delete, and choosing a card's design | Sets each card's colours, logo, wording and printed size. | Eliminate (owner's decision) | The designs exist only to style cards. Cards take their look from the organisation's brand pack (Label) in the repository, and each card prints its own place and wording. This removes the only image upload an administrator can make. G64 still applies, because the logo from the repository is checked with `CheckSVG` when it is loaded. G62 and G88 still apply to drawing it. |
+| Card designs: create, save, delete, and choosing a card's design | Sets each card's colours, logo, wording and printed size. | Eliminate (owner's decision) | The designs exist only to style cards. Cards take their look from the organisation's brand pack (Label) in the repository, and each card prints its own place and wording. This removes the only image upload a sysadmin can make. G64 still applies, because the logo from the repository is checked with `CheckSVG` when it is loaded. G62 and G88 still apply to drawing it. |
 | Card settings: session length, who is notified, the webhook | Sets the break-glass session length (at most twelve hours), the people emailed on each use and the notification address. | Declare | G71 and the twelve-hour cap are unchanged, and the validator refuses a longer session or an `http://` webhook. |
 | The site logo | Sets the logo on the sign-in pages and cards. | Declare (owner's decision) | As for card designs. |
-| A card's use | Emails and notifies the chosen administrators on each scan. | Oversee | Unchanged. Home lists each card used in the last seven days. |
+| A card's use | Emails and notifies the chosen sysadmins on each scan. | Oversee | Unchanged. Home lists each card used in the last seven days. |
 
 ### People, sessions and records
 
 | Item today | What it does | Class | Guarantee and how it survives |
 |---|---|---|---|
-| Staff, member and guest | The three kinds of person's sign-in. | Understand | G29 and G33 are unchanged. The person's page says which kind the person signs in as, and why, in one sentence. No administrator sets it. |
+| Staff, member and guest | The three kinds of person's sign-in. | Understand | G29 and G33 are unchanged. The person's page says which kind the person signs in as, and why, in one sentence. No sysadmin sets it. |
 | The recheck of a refusal | Decides a refusal again after a fresh read of a person's lists. | Keep | SM76 is unchanged. It is internal and has no control. |
 | Sessions page: sign out one session, one person, everyone | Ends sessions at once. | Act. One session and one person move to the person's page, and "Sign out everyone" moves to Activity. | G23 and G37 are unchanged, because the handlers are unchanged. |
 | People: search and the person's page | Shows what one person can open and why, and acts for them. | Understand and Act | This page becomes the centre of the admin pages. |
 | Search box (Cmd-K) | Finds people, apps, groups and cards. | Keep | G53 and G54 are unchanged. |
-| Activity: sign-ins, access and the admin audit | The records of who signed in, what they reached and what administrators changed. | Understand | Unchanged, with one year's retention. |
+| Activity: sign-ins, access and the admin audit | The records of who signed in, what they reached and what sysadmins changed. | Understand | Unchanged, with one year's retention. |
 | The access review (`ACCESS_REVIEW_UNUSED`, 180 days) | Removes a person grant that has gone unused, after a notice, and emails a weekly summary. | Oversee; the period is declared | G86 and SM100 to SM105 are unchanged for app-wide grants. For teams, see the answer to question (e). |
-| Reminders seven days before a role ends | Emails the person and the administrator who gave the role. | Oversee | Unchanged. Home lists access ending within 14 days. |
-| Home, "Waiting on you" | Lists what needs an administrator, each with one button. | Oversee | Its sources change: the unused domain group and the feed-group-with-includes items go with their concepts, and any active group suspension and any person suspended for more than 30 days are added. |
+| Reminders seven days before a role ends | Emails the person and the sysadmin who gave the role. | Oversee | Unchanged. Home lists access ending within 14 days. |
+| Home, "Waiting on you" | Lists what needs a sysadmin, each with one button. | Oversee | Its sources change: the unused domain group and the feed-group-with-includes items go with their concepts, and any active group suspension and any person suspended for more than 30 days are added. |
 | Notices after an action | A short-lived cookie that shows a confirmation. | Keep | It is an implementation detail with no control. |
 
 ### Teams
 
 | Item today | What it does | Class | Guarantee and how it survives |
 |---|---|---|---|
-| Make a team | Only an administrator makes one, on the app's page. | Act, by any person who may start a team, who becomes its lead | G99 is unchanged. Interlock generates the ID, as the teams decision says. |
-| Add or remove a member; give or take a role | Changes a team's members and roles. | Act, by the team's lead or an administrator | SM437, SM438, SM458 and SM459 are unchanged. A lead's change is audited and notified as an administrator's is. A lead adds only a person whom the Theatre already admits and gives only a role the app declares delegable. An administrator alone may add someone the Theatre does not admit, as a direct grant with an end date. |
-| Retire a workspace | Closes it, removing every member and role. | Act, by a lead or an administrator | SM441 and SM444 are unchanged. Closing retires and never deletes at once. |
+| Make a team | Only a sysadmin makes one, on the app's page. | Act, by any person who may start a team, who becomes its lead | G99 is unchanged. Interlock generates the ID, as the teams decision says. |
+| Add or remove a member; give or take a role | Changes a team's members and roles. | Act, by the team's lead or a sysadmin | SM437, SM438, SM458 and SM459 are unchanged. A lead's change is audited and notified as a sysadmin's is. A lead adds only a person whom the Theatre already admits and gives only a role the app declares delegable. A sysadmin alone may add someone the Theatre does not admit, as a direct grant with an end date. |
+| Retire a workspace | Closes it, removing every member and role. | Act, by a lead or a sysadmin | SM441 and SM444 are unchanged. Closing retires and never deletes at once. <!-- retired-term-ok: quotes the old proposal wording --> |
 | The per-role access review clock for workspaces | Removes a workspace role that has gone unused. | Replaced, as question (e) proposes | SM446, SM447 and SM463 are replaced by entries for the new clock. |
 
 ### New items
@@ -151,27 +151,27 @@ keeps the guarantee after the change.
 |---|---|---|---|
 | Suspend and lift a suspension | Removes access from a person at once and until lifted. Removes access from a whole group, domain, network or one app's public access as a group suspension that lapses after 24 hours. | Act | Question (a) below. |
 | Rules | Shows the declared file in words, with the commit and date it came from. | Understand | It changes nothing. |
-| The summary of effective changes | Lists what a deploy changes in who can reach what. The deploy computes it before the release is switched, and Interlock emails it to the administrators. | Oversee | It replaces the email that each crowd grant sent the other administrators. |
+| The summary of effective changes | Lists what a deploy changes in who can reach what. The deploy computes it before the release is switched, and Interlock emails it to the sysadmins. | Oversee | It replaces the email that each crowd grant sent the other sysadmins. |
 
 ## The questions
 
 ### (a) Suspending a person, a group or a domain without a deploy
 
-**Proposal.** An administrator can suspend one person at once, and can apply a
+**Proposal.** A sysadmin can suspend one person at once, and can apply a
 group suspension to a whole source of access. Each is a button: on a person's
 page for a person, and on a group's page and on each trusted domain, network and
 public app on the Rules page for the group suspension. A suspension only ever removes
-authority. It is kept in Interlock's database with the administrator who made
+authority. It is kept in Interlock's database with the sysadmin who made
 it, the reason they gave and the time, and it takes effect at the next request,
 because the role cache is dropped as it is for any change today.
 
 The two kinds differ in how long they last, and in what they ask of the
-administrator.
+sysadmin.
 
-- **Suspending one person** is immediate and lasts until an administrator lifts
-  it. It needs the administrator's ordinary admin step.
+- **Suspending one person** is immediate and lasts until a sysadmin lifts
+  it. It needs the sysadmin's ordinary admin step.
 - **Group suspension on a whole group, domain, network or one app's public
-  access** may be applied only by an administrator who has just confirmed with
+  access** may be applied only by a sysadmin who has just confirmed with
   their authenticator. It lapses after 24 hours unless the repository is
   changed to make it permanent, which means a signed commit that removes or
   narrows the source in `access.yaml`. While a group suspension is active, the home page
@@ -179,7 +179,7 @@ administrator.
 
 | Suspended | What stops |
 |---|---|
-| A person | Every role the person holds, from every source, in every app and team. Their sessions end at once. The sign-in page treats the address as one that may not sign in, with the same page as any other address (G11). If the person is an administrator, they also lose the admin tier at their next request. |
+| A person | Every role the person holds, from every source, in every app and team. Their sessions end at once. The sign-in page treats the address as one that may not sign in, with the same page as any other address (G11). If the person is a sysadmin, they also lose the admin tier at their next request. |
 | A group (group suspension) | Everything the group confers. The members stay, so lifting the group suspension, or its lapse, restores the group exactly. |
 | A domain (group suspension) | Everything the domain confers. Addresses at the domain stop counting as staff (G33), unless they hold access some other way. |
 | A network (group suspension) | Everything the network confers. |
@@ -194,8 +194,8 @@ property test runs the reference model's generated inputs with and without any
 set of suspensions and requires that what is admitted with them is always a
 subset of what is admitted without. A mutation entry moves the stage after role
 resolution and must be caught. Two refusals protect the admin pages: an
-administrator cannot suspend themselves, and cannot suspend the last
-administrator who is not suspended. A suspension is a removal, so it is recorded
+sysadmin cannot suspend themselves, and cannot suspend the last
+sysadmin who is not suspended. A suspension is a removal, so it is recorded
 in the restore ledger before it is saved, and a restore of an older database
 makes it again (G87). Lifting a suspension is a grant, so a restore never
 replays it. A restore never makes a lapsed group suspension active again, and it
@@ -216,7 +216,7 @@ the audit. The deploy's summary of effective changes says so when a deploy
 declares something that a group suspension is suspending, and the group suspension continues to apply
 until it lapses. A person's suspension never settles by itself, because the
 person may hold access through a domain that stays declared. After 30 days,
-Home asks an administrator to lift it or to remove the person's access.
+Home asks a sysadmin to lift it or to remove the person's access.
 
 ### (b) Saying what access remains when a direct grant is removed
 
@@ -243,7 +243,7 @@ The confirmation reads like these examples.
 > Canteen admits anyone on the hospital network, so Jane can also open
 > Canteen while she is on that network.
 
-The same lines appear before the change, so the administrator can stop and
+The same lines appear before the change, so the sysadmin can stop and
 choose Suspend instead. A team lead sees only the sources inside the team, because `Decide`'s sources
 are filtered to the team for a lead. The confirmation never tells a lead what
 the person can open elsewhere in the organisation, because a lead's view must
@@ -323,7 +323,7 @@ apps:
 
 cards:
   session: 8h
-  notify: [administrators]
+  notify: [sysadmins]
 
 review:
   unused: 180d
@@ -369,12 +369,12 @@ summary reports people gaining and losing each app, new roles other than User,
 and changes to public and network admission. It reports a rule about a domain,
 a network or the public as a class of people, and lists the number of
 identities observed in that class separately. Interlock emails the finished
-summary to the administrators once it starts, and computes nothing itself.
+summary to the sysadmins once it starts, and computes nothing itself.
 
-**Decided by the owner on 8 December 2026.** Structural changes move from "an administrator
-with a second factor, with the other administrators emailed" to "a signed
+**Decided by the owner on 8 December 2026.** Structural changes move from "a sysadmin
+with a second factor, with the other sysadmins emailed" to "a signed
 commit to the server repository, deployed by the release tree, with the
-administrators emailed a summary". Signed pushes and the verified-HEAD wrapper
+sysadmins emailed a summary". Signed pushes and the verified-HEAD wrapper
 already protect the release tree. Renovate's rules should exclude
 `access.yaml`, and the CI check should refuse a change to it in a commit
 authored by a bot.
@@ -434,17 +434,17 @@ gateway derives for that list today. It also writes a report of everything it ca
    the database can no longer bring back a crowd grant that the repository
    has removed.
 
-### (e) One workflow for Theatre's administrators and team leads
+### (e) One workflow for Theatre's sysadmins and team leads
 
 **Proposal.** Interlock serves one person-centred workflow, with a scope. An
-administrator's scope is the organisation. A lead's scope is one team. Both
+sysadmin's scope is the organisation. A lead's scope is one team. Both
 use the same three things: a list of members, each shown as a row with a
 fixed cell for each app that the team spans and a missing role shown as
 missing; a Give access form for one person, with the role in each app, an
 optional end date and "Email an invitation"; and the removal confirmation
-from (b), limited to the team for a lead. An administrator's team page adds
+from (b), limited to the team for a lead. A sysadmin's team page adds
 Close the team and shows each team's leads. Appoint a lead is on the team page for
-a lead as well as for an administrator, and offers only the team's current
+a lead as well as for a sysadmin, and offers only the team's current
 members. The team page is
 `/teams/<team>` on Interlock's own host, and an app links to it from its own
 navigation. Circuit provides the link builder, so an app author writes no
@@ -472,24 +472,24 @@ team stay in the app's code, as the teams decision already says.
 declares delegable, and a card role is never delegable. A lead adds or invites
 only a person whom the Theatre already admits to sign in, apart from any team
 membership, so a team's membership admits nobody to sign in. Only an
-administrator may add someone the Theatre does not otherwise admit, and does so
+sysadmin may add someone the Theatre does not otherwise admit, and does so
 as a direct grant to that person with an end date. Nothing a lead does changes
 an app-wide grant, a group, another team, a card, a suspension or the set of
 roles.
 
-**An administrator's access to a team.** Administrators manage every team and
-hold no standing access to its records. An administrator who has not joined a
+**A sysadmin's access to a team.** Administrators manage every team and
+hold no standing access to its records. A sysadmin who has not joined a
 team reaches its records only through a temporary role, or may join the team as an
 ordinary member or lead with a reason, as the team invariants describe. A temporary role lasts 8 hours
 by default and 12 at most, and needs a reason. The audit records it as its own
-kind of change, and Interlock always emails the other administrators and the
+kind of change, and Interlock always emails the other sysadmins and the
 team's lead. No setting turns that email off.
 
 **A lead's sign-in.** A lead acts with their own session, which must be a
 person's own sign-in. A card's session never qualifies. Every change needs a
 sign-in within the last 15 minutes, as ending sessions does under G72, and a
 lead does not need an authenticator, because nothing a lead does reaches
-outside the team. Each change is audited and notified as an administrator's
+outside the team. Each change is audited and notified as a sysadmin's
 is, which the teams decision has settled.
 
 **The team review.** The teams decision leaves the periodic review of team roles
@@ -497,7 +497,7 @@ to this proposal. The proposal is one clock for each person in each team. Any
 use of the team, in any app it spans, keeps all of that person's roles in the
 team. A membership unused for the declared period is removed after a notice,
 which goes to the person and to the team's leads. The review never removes a
-team's last lead. It lists that team to the administrators as unused instead.
+team's last lead. It lists that team to the sysadmins as unused instead.
 This replaces the per-role clock that SM446, SM447 and SM463 cover today.
 
 ### (f) Removing a grant never adds access
@@ -539,7 +539,7 @@ by the migration comparison.
 
 | Page | What it is for |
 |---|---|
-| Home | Home lists what is waiting on an administrator, each item with one button, and shows any group suspension prominently while it is active: access ending soon, held or failing feeds, cards used or opening nothing, people suspended for more than 30 days, leftovers, open invitations and administrators without an authenticator. |
+| Home | Home lists what is waiting on a sysadmin, each item with one button, and shows any group suspension prominently while it is active: access ending soon, held or failing feeds, cards used or opening nothing, people suspended for more than 30 days, leftovers, open invitations and sysadmins without an authenticator. |
 | People | People finds a person by address and lists the people seen lately. |
 | A person | A person's page shows what the person can open, why and until when, and is where their access is given, extended, removed or suspended and their sessions and passkeys are ended. |
 | Apps | Apps lists every app with how widely it is open, in one line each. |
@@ -547,13 +547,13 @@ by the migration comparison.
 | Groups | Groups lists each declared group with its members, its feed's state and what it confers. |
 | A group | A group's page is where hand-kept members are added and removed, a held feed change is accepted or declined, and the group is suspended. |
 | Teams | Teams lists every team with its leads, members and last use. |
-| A team | A team's page is where a lead or an administrator manages the team's members and roles and appoints a lead from the team's members, and where an administrator closes the team. |
+| A team | A team's page is where a lead or a sysadmin manages the team's members and roles and appoints a lead from the team's members, and where a sysadmin closes the team. |
 | Cards | Cards lists every card with its app, place and last use. |
 | A card | A card's page is where a card is replaced or withdrawn and its PDF is downloaded. |
 | New card | New card issues a card for one app, role and page. |
-| Activity | Activity shows sign-ins, access and every administrator's change, and holds Sign out everyone. |
+| Activity | Activity shows sign-ins, access and every sysadmin's change, and holds Sign out everyone. |
 | Rules | Rules shows the declared file in words, with the commit it came from, and is where group suspension is applied to a domain, network or public app. |
-| Administrators' authenticators | This page issues and resets the administrators' second factors. |
+| Administrators' authenticators | This page issues and resets the sysadmins' second factors. |
 
 The search results page stays as the form behind the search box.
 
@@ -563,9 +563,9 @@ The search results page stays as the form behind the search box.
 |---|---|---|
 | Admin pages, counted by route, the search results included | 24 | 15 |
 | Admin controls that change something, counted by `POST` route | 49 | 29 |
-| Concepts an administrator works with | 38 | 13 administered, and 7 declared that are shown read-only |
+| Concepts a sysadmin works with | 38 | 13 administered, and 7 declared that are shown read-only |
 
-The 38 concepts today are these: administrator, second step, domain group,
+The 38 concepts today are these: sysadmin, second step, domain group,
 organisation name, address form, list, list label, include, staff-only list,
 feed, held feed change, rotating feed, auto-apply delay, App feeds approval,
 domain grant, list grant, network grant, guests grant, person grant, end date,
@@ -574,7 +574,7 @@ design, card settings, logo, staff, member and guest, leftover role, role now
 kept for cards, card that opens nothing, card made before app roles, access
 review, end reminder, session, and workspace with its members and roles.
 
-The 13 administered concepts after the change are these: administrator,
+The 13 administered concepts after the change are these: sysadmin,
 second step, person grant with its end date, invitation as a way of giving a
 person access, group membership, held feed change, suspension, card, team with
 its lead, members and roles, session, access review, leftover person grant,
@@ -600,7 +600,7 @@ SM447 and SM463 are replaced by entries for the per-team clock. SM423 and
 SM436 keep their runtime check and gain a twin in the validator. About 19
 entries would be added: one for each validator refusal in (c), one for the
 suspension stage, three for group suspension (the fresh authenticator
-confirmation, the lapse and the restore), one for the last-administrator refusal, one for a lead's
+confirmation, the lapse and the restore), one for the last-sysadmin refusal, one for a lead's
 scope and one for the agreement of the confirmation with `Decide`'s sources, one for the declared staff-only value and one for monotonic removal. Five kinds in the
 restore ledger retire: group, include, domain, reader and crowd grant.
 
@@ -610,7 +610,7 @@ The owner decided questions 1 to 8 on 8 December 2026, and the later answers on
 the same day.
 
 1. Structural changes rest on a signed commit and a deploy, with no
-   administrator second factor, as (c) describes.
+   sysadmin second factor, as (c) describes.
 2. Card designs and the uploaded logo give way to the brand pack in the
    repository.
 3. A team lead's changes need only a recent sign-in, and not an authenticator.
@@ -622,12 +622,12 @@ the same day.
    unless they join a team as an ordinary member or lead, which needs a reason
    and is audited and emailed. A temporary role needs a reason, is
    recorded distinctly in the audit and is always emailed to the other
-   administrators and the team's lead.
+   sysadmins and the team's lead.
 9. Suspending a person is immediate and lasts until lifted. Suspending a whole
    group, domain, network or public app is a group suspension with the limits
    in (a).
 10. A temporary role lasts 8 hours by default and 12 at most.
-11. Only an administrator may add someone the Theatre does not otherwise
+11. Only a sysadmin may add someone the Theatre does not otherwise
     admit, as a direct grant with an end date. A lead may not.
 12. Staff only is a property declared on each list in `access.yaml`, and
     Interlock no longer infers it from the roles the list holds. The migration

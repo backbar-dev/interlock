@@ -76,6 +76,6 @@ const (
 	msgWaitOpenGroup      = "Open the group"
 	// Administrators without two-factor sign-in.
 	msgWaitTOTPTitle  = "%s has not set up two-factor sign-in."
-	msgWaitTOTPDetail = "An administrator can create a setup code on the Admin 2FA page."
+	msgWaitTOTPDetail = "A sysadmin can create a setup code on the Admin 2FA page."
 	msgWaitOpenTOTP   = "Open Admin 2FA"
 )

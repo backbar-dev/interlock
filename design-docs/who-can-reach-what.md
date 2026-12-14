@@ -8,7 +8,7 @@ lastmod: 2026-12-05
 ## What a tool declares
 
 Each tool's Caddy snippet declares the tool's roles. Every tool has a User
-role, and a tool with a staff or administrator side declares more, such as
+role, and a tool with a staff or sysadmin side declares more, such as
 Administrator. The snippet also says which paths need which role, which paths
 are open by design and the reason for each, and which pages a break-glass card
 may open. The server renders the snippets into one manifest, which the gateway
@@ -30,7 +30,7 @@ quickly.
 ## How a role opens a path
 
 Any role in a tool opens the tool's ordinary paths, which are the paths that
-need the User role. A path that needs another role, such as an administrator's
+need the User role. A path that needs another role, such as a sysadmin's
 page, opens only to the people who hold that role. The roles have no order of
 rank, so holding one role never gives another.
 
@@ -39,7 +39,7 @@ given or taken away applies from the person's next request.
 
 ## Who the gateway gives a role to
 
-An administrator gives each role on the tool's page in the gateway's admin
+A sysadmin gives each role on the tool's page in the gateway's admin
 pages. A role can be given to any of the following.
 
 | Given to | Who it covers |
@@ -57,25 +57,25 @@ only the User role. A card can hold the User role or one of the roles that the
 tool keeps for cards, as [Break-glass cards](break-glass-cards.md) describes,
 and only a card can hold a role kept for cards. The gateway refuses any
 ordinary role other than User for all three, so no one becomes a tool's
-administrator by carrying a card, by being on the network or by confirming an
+sysadmin by carrying a card, by being on the network or by confirming an
 address.
 
 Before a change is saved, the page lists it for review. The review warns when
 the change would leave a role with nobody, and when it would open a role to
 the network or to guests. Each saved change is recorded in the admin audit,
-and the other administrators are emailed.
+and the other sysadmins are emailed.
 
 An invitation gives one person a role in one tool. The gateway emails the
 invitation to that address, and its link works only for that address, for
 fourteen days. The person accepts it with a code sent to the same address, and
-then holds the role until the end date, if the administrator set one. Seven
+then holds the role until the end date, if the sysadmin set one. Seven
 days before a person's role ends, the gateway emails the person and the
-administrator who gave the role.
+sysadmin who gave the role.
 
 ## Who can sign in
 
-An address on the gateway's list of administrators signs in as an
-administrator. The gateway counts as staff every address at a domain of a
+An address on the gateway's list of sysadmins signs in as an
+sysadmin. The gateway counts as staff every address at a domain of a
 domain group that holds a role in at least one tool. A domain group that holds
 no role admits nobody. An address
 that is not staff signs in as a member if it holds a role in some tool through
@@ -97,7 +97,7 @@ gateway does not add someone who is not staff to a staff-only list, never
 counts them as its member, and removes the list from their session at their
 next request. Any other list takes any address. A list becomes staff only as
 soon as it is given such a role. An
-administrator can still give someone who is not staff a role by name.
+sysadmin can still give someone who is not staff a role by name.
 
 ## Signing in for a domain
 

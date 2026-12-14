@@ -25,16 +25,16 @@ withdrawn at once.
 
 ## What a card can reach
 
-A card opens one app and holds one role in it. The administrator chooses the
+A card opens one app and holds one role in it. The sysadmin chooses the
 role when making the card, and the choice is the User role or one of the
 roles the app keeps for cards. Because the person carrying a card is not
 identified, a card can never hold a role that a person can be given, such as
-an administrator's. Each scan lands on one of the pages that the app's
+a sysadmin's. Each scan lands on one of the pages that the app's
 snippet names for cards, chosen when the card is made, and the gateway
 refuses a page that the card's role does not reach.
 
 A card that holds the User role reaches every path that the User role opens
-in that app, and never an administrator's path or another app. A card that
+in that app, and never a sysadmin's path or another app. A card that
 holds a role kept for cards reaches only the paths guarded by that role. A
 card holds exactly its one role in its own app: a card scanned on a network
 that is given the User role gains nothing there from the network. In another
@@ -58,7 +58,7 @@ The gateway decides each path by this ladder:
 | Any other role | only those who hold that role, as before |
 
 A role kept for cards therefore never stands in for any other role. A card
-that holds one is refused on the app's User paths, on its administrator's
+that holds one is refused on the app's User paths, on its sysadmin's
 paths and on the paths of any other role kept for cards. Staff, named people,
 a network given the User role and a card that holds the User role all reach
 the paths of a role kept for cards, so those pages stay open to everyone who
@@ -93,7 +93,7 @@ A card made before app roles named a group rather than an app. Every site now
 uses app roles, so such a card opens nothing. The gateway refuses every scan
 of such a card with the same page as for a withdrawn card, and records the
 scan as refused. The cards list shows these cards under "Cards that open
-nothing" until an administrator withdraws each card. A session that an earlier
+nothing" until a sysadmin withdraws each card. A session that an earlier
 release started from such a card reaches nothing until it ends. No card can
 be made for a group.
 
@@ -108,7 +108,7 @@ allow more than twelve. It never renews, so it always ends at that time.
 |---|---|
 | On opening the card's address | Shows a page with one button and grants nothing. Chat apps, link previews and mail scanners such as Safe Links fetch an address on their own, so a shared card's address starts no session and sends no notification. The visit is recorded as viewed. |
 | Before granting | Writes the scan to the record: the card, the network address, the browser and the time. If the record cannot be written, no access is granted. |
-| While granting | Notifies the chosen administrators by email, by a web notification, or both. The notification never delays access. |
+| While granting | Notifies the chosen sysadmins by email, by a web notification, or both. The notification never delays access. |
 | After granting | Sends the person to the card's page. |
 
 Scans are limited per network address, more generously than sign-ins, so that
@@ -137,8 +137,8 @@ before granting anything.
 
 ## Withdrawing a card
 
-An administrator can withdraw a card, which refuses every later scan at once
-and ends the sessions the card has granted. An administrator can also replace
+A sysadmin can withdraw a card, which refuses every later scan at once
+and ends the sessions the card has granted. A sysadmin can also replace
 an active card with a new code, which makes every printed copy of the old card
 useless and ends its sessions in the same way. A withdrawn card cannot be
 replaced and brought back. A scan of a withdrawn or unknown card shows the
@@ -148,6 +148,6 @@ same neutral page, and a scan of a withdrawn card is still recorded.
 
 Each card has a printable PDF with its QR code and the place where the card
 will be kept. The card's design sets its colours, logo, wording and printed
-size, and administrators manage the designs on the break-glass pages. A
-card's note for administrators is never printed. The gateway checks every uploaded image before it is stored and again
+size, and sysadmins manage the designs on the break-glass pages. A
+card's note for sysadmins is never printed. The gateway checks every uploaded image before it is stored and again
 before it is printed, as [Security hardening](security-hardening.md) describes.

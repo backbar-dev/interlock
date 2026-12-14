@@ -335,7 +335,7 @@ the assertion per app as described here.
 
 ## Seeding a test or lab deployment
 
-A lab can set up its groups, roles, administrators' authenticators and a
+A lab can set up its groups, roles, sysadmins' authenticators and a
 passkey without a person at a keyboard. The gateway's `-seed` flag writes the
 groups, roles and authenticator secrets, and the software authenticator in
 `passkey/softauthn`, with its command `cmd/softpasskey`, adds a passkey and
@@ -349,7 +349,7 @@ gateway's own pages, which the last part of this section describes.
 - `SESSION_SECRET` and `DATA_ENCRYPTION_KEY` from `openssl rand -hex 32`.
 - `AUTH_SIGNING_KEY` and the line for `signing-keys.pub` from the gateway's
   `-gen-signing-key`, with `AUTH_SIGNING_KEYS_FILE` pointing at the file.
-- `ADMIN_EMAILS` naming the lab's administrators and `TOTP_ENABLED=true`.
+- `ADMIN_EMAILS` naming the lab's sysadmins and `TOTP_ENABLED=true`.
 - `EMAIL_BACKEND=log` with `COOKIE_INSECURE=true`. The gateway then writes
   each email to its process log as JSON instead of sending it, and a sign-in
   code can be read from the record whose `to` is the address and whose
@@ -411,12 +411,12 @@ The file is JSON with any of five sections:
   `ref` is the address, the group's name, or the network's name in
   `NETWORK_RANGES`, and is empty for guests. Only a person's grant takes
   `until`, the last day the role is held, in `DISPLAY_TIMEZONE`.
-- `admin_totp` gives an administrator in `ADMIN_EMAILS` an authenticator
+- `admin_totp` gives a sysadmin in `ADMIN_EMAILS` an authenticator
   secret in base32, sealed with `DATA_ENCRYPTION_KEY` as `-totp-enroll` seals
   it. Generate a fresh secret for every lab, for example with
   `head -c 20 /dev/urandom | base32`. The seed refuses a secret shorter than
   160 bits, the length `-totp-enroll` generates and RFC 4226 recommends, and
-  an administrator named twice. Codes generated from the secret (RFC 6238, SHA-1, six digits, 30
+  a sysadmin named twice. Codes generated from the secret (RFC 6238, SHA-1, six digits, 30
   seconds) pass the admin step at `/totp`, so the lab needs no
   `TOTP_SETUP_CODE`.
 
@@ -450,7 +450,7 @@ shell keeps it in its history, so use it on a lab machine only. An `http://`
 origin is for a lab on the same machine only.
 
 `register` needs the session cookie of a sign-in made in the last 15
-minutes, from a browser or from a sign-in by code. An administrator whose
+minutes, from a browser or from a sign-in by code. A sysadmin whose
 sign-in is older passes `/passkeys/confirm` first. `-computer` adds a
 computer's passkey, as Windows Hello does, in place of a phone's. `login`
 prints the cookies the gateway set, one `name=value` a line, the session
@@ -472,14 +472,14 @@ pages instead.
   redirect to `/login`, and post the page's hidden fields with `email` to
   `/request`. Read the code from the log, then post the code page's hidden
   fields with `code` to `/verify-code`.
-- *The first administrator.* After signing in by code, `GET /admin/`
+- *The first sysadmin.* After signing in by code, `GET /admin/`
   redirects to the admin door, `/totp`. Post `code` set to `TOTP_SETUP_CODE`
   to `/totp/setup`. The door then shows the setup key in
   `<p class="setup-key">`. Generate a code from that key and post it to
   `/totp/setup/confirm`. The session then holds the admin tier.
-- *Further administrators.* As an administrator holding the tier, post to
+- *Further sysadmins.* As a sysadmin holding the tier, post to
   `/admin/totp/code` for another address in `ADMIN_EMAILS`. The page shows a
-  setup code in `<p class="totp-code">`, which that administrator uses at
+  setup code in `<p class="totp-code">`, which that sysadmin uses at
   `/totp/setup` in place of `TOTP_SETUP_CODE`.
 - *Roles.* Every admin post carries the `csrf` value from any admin page's
   hidden fields, with `Origin` set to the gateway's origin and
@@ -499,6 +499,6 @@ pages instead.
   and a sign-in, made from the `data-challenge` of a fresh sign-in page, to
   `/passkey/login`.
 
-**Cards.** An administrator creates a card with `POST /admin/break`. The
+**Cards.** A sysadmin creates a card with `POST /admin/break`. The
 gateway shows a card's code only in its printed drawing, so the suite reads
 it from a copy of the database, opened with the run's `DATA_ENCRYPTION_KEY`.

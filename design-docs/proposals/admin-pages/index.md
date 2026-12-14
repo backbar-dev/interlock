@@ -21,11 +21,11 @@ The owner chose "team" and kept "group". The other names were agreed in discussi
 | Today | On the pages | Note |
 |---|---|---|
 | Bay, workspace, tenant | Team | A team runs itself under its own lead and keeps its own records. The rename applies to the pages, the wire names and the records, and replaces "bay" throughout the bays page when the rename work reaches it. |
-| List | Group | A group is people an administrator puts together so that roles can be given to all of them at once. |
+| List | Group | A group is people a sysadmin puts together so that roles can be given to all of them at once. |
 | Domain group | Trusted organisation | Staff are credentialed because their address is at a trusted organisation's domain. |
 | Member, as a kind of sign-in | Visiting | "Member" now means only a member of a team. |
 | Emergency brake | Group suspension | A group suspension lapses after 24 hours unless the server repository makes it permanent. |
-| An administrator's self-grant in a team | Temporary role | The rules for it are unchanged. |
+| A sysadmin's self-grant in a team | Temporary role | The rules for it are unchanged. |
 | Give access | Grant a role | |
 
 Wire names, setting names and code identifiers outside the team rename keep their current names.
@@ -40,7 +40,7 @@ A person's page shows how the person is credentialed and, in a fixed grid, each 
 
 ![A team's page, as its lead sees it](team.png)
 
-A team's lead sees only the team, without the administration pages. The page lists the leads, the number of members and the roles a lead can give, then each member with their roles in the team, the date they were added and their last use. While an administrator holds a temporary role in the team, a notice names the administrator, the end time and the reason given.
+A team's lead sees only the team, without the administration pages. The page lists the leads, the number of members and the roles a lead can give, then each member with their roles in the team, the date they were added and their last use. While a sysadmin holds a temporary role in the team, a notice names the sysadmin, the end time and the reason given.
 
 ## Approved strings
 
@@ -52,7 +52,7 @@ The owner approved these strings on 8 December 2026, with "team" in place of "ba
 - "Theatre audit and Pathology results are not open to sam.taylor."
 - "Fellows, filled from the roster", and "Night handover, as a member"
 - "Grant a role", "Suspend" and "End"
-- "An administrator, j.ng@example.org, holds the Clinician role in this team until 18:00 today. The reason given is the review of a complaint."
+- "A sysadmin, j.ng@example.org, holds the Clinician role in this team until 18:00 today. The reason given is the review of a complaint."
 - "Roles a lead can give", "Roles in this team", "Add a member", "Appoint a lead" and "Change"
 - "Two more members hold no role in this team yet."
 

@@ -207,7 +207,7 @@ func TestAdminScanIsATest(t *testing.T) {
 	rec := c.get("/break/"+token, nil)
 	body := html.UnescapeString(rec.Body.String())
 	if rec.Code != http.StatusOK || !strings.Contains(body, "The card works") ||
-		!strings.Contains(body, "You are signed in as an administrator, so the scan has been recorded as a test and has not given emergency access.") ||
+		!strings.Contains(body, "You are signed in as a sysadmin, so the scan has been recorded as a test and has not given emergency access.") ||
 		!strings.Contains(body, "Open the card's page") || strings.Contains(body, `action="/break"`) {
 		t.Fatalf("admin scan = %d:\n%s", rec.Code, body)
 	}

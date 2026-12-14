@@ -70,7 +70,7 @@ const (
 var cardOutcomes = map[string][2]string{
 	store.OutcomeGranted:       {"Access given", "ok"},
 	store.OutcomeViewed:        {"Opened, not used", "tag"},
-	store.OutcomeTested:        {"Tested by an administrator", "test"},
+	store.OutcomeTested:        {"Tested by a sysadmin", "test"},
 	store.OutcomeRevoked:       {"Refused: withdrawn", "off"},
 	store.OutcomeReplaced:      {"Refused: replaced", "off"},
 	store.OutcomeRedirected:    {"Opened with their own sign-in", "tag"},
@@ -162,7 +162,7 @@ func (s *Server) renderCardPage(w http.ResponseWriter, r *http.Request, c store.
 	}
 	v.AsUser = c.Role == store.RoleUser
 	if c.App != "" {
-		v.AppToken = tokenView{Icon: iconApp, Label: v.AppLabel, Title: v.AppLabel + ": " + v.RoleLabel}
+		v.AppToken = tokenView{Icon: iconApp, Label: v.AppLabel, Title: v.RoleLabel + " in " + v.AppLabel}
 	}
 	v.PageURL = strings.TrimPrefix(strings.TrimPrefix(c.Redirect, "https://"), "http://")
 	v.PageLabel = v.PageURL

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<title>{{template "title" .}} · Admin</title>
+<title>{{template "title" .}} · Interlock</title>
 {{with .Label}}{{with .Icon}}<link rel="icon" href="{{.}}" type="image/svg+xml" sizes="any">
 {{end}}{{range .Preloads}}<link rel="preload" href="{{.}}" as="font" type="font/woff2" crossorigin>
 {{end}}{{range .Styles}}<link rel="stylesheet" href="{{.}}">
@@ -480,6 +480,6 @@
 
 {{define "sx_mg"}}<svg class="bb-sym bb-sym--16 bb-sym--alone sx-mg" aria-hidden="true"><use href="#bb-sym-search"/></svg>{{end}}
 
-{{define "brand"}}<a class="brand" href="/admin/"><span class="mark" aria-hidden="true"><svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-lock"/></svg></span><span class="name">Auth admin{{if .Brand}}<small>{{.Brand}}</small>{{end}}</span></a>{{end}}
+{{define "brand"}}<a class="brand" href="/admin/"><span class="mark" aria-hidden="true"><svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-lock"/></svg></span><span class="name">Interlock{{if .Brand}}<small>{{.Brand}}</small>{{end}}</span></a>{{end}}
 
 {{define "navicon"}}{{if eq . "home"}}<svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-home"/></svg>{{else if eq . "people"}}<svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-people"/></svg>{{else if eq . "apps"}}<svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-apps"/></svg>{{else if eq . "groups"}}<svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-list"/></svg>{{else if eq . "cards"}}<svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-card"/></svg>{{else}}<svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-activity"/></svg>{{end}}{{end}}

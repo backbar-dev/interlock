@@ -17,7 +17,7 @@ const (
 	msgCardRoleCardSays = "The card reaches only the pages that the %s role guards."
 	// msgCardPagesHintRoles replaces msgCardPagesHint for an app that
 	// declares card roles; %s is the app's label.
-	msgCardPagesHintRoles = "The app names the pages that a scan can open. A card opens only a page that its role reaches in %s, and never an administrator's page or another app."
+	msgCardPagesHintRoles = "The app names the pages that a scan can open. A card only opens a page that its role reaches in %s."
 	// msgCardNoRole refuses a role that is neither User nor one of the
 	// app's card roles.
 	msgCardNoRole = "Choose the User role or one of the app's roles for cards."

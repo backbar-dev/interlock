@@ -51,7 +51,7 @@ func (c *Config) checkBuild() error {
 	// pages. That is always refused.
 	if len(c.AdminEmails) > 0 && !c.TOTPEnabled {
 		return fmt.Errorf("TOTP_ENABLED is off, so an emailed code alone would open the admin pages for every address in ADMIN_EMAILS; " +
-			"set TOTP_ENABLED=true, and TOTP_SETUP_CODE for the first administrator (openssl rand -hex 16)")
+			"set TOTP_ENABLED=true, and TOTP_SETUP_CODE for the first sysadmin (openssl rand -hex 16)")
 	}
 	switch c.EmailBackend {
 	case "log":

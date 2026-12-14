@@ -13,7 +13,7 @@ identity provider. Passkeys on phones can be switched on as a quicker way to
 sign in again.
 
 Each app declares its roles, such as User or Administrator. On the gateway's
-admin pages, an administrator gives each role to the people who should hold
+admin pages, a sysadmin gives each role to the people who should hold
 it: everyone at an email domain, a list, named people, or anyone who confirms
 an email address. The gateway keeps its state in one SQLite file.
 
@@ -27,7 +27,7 @@ The standalone example is in
 demo app. Three starting configurations suit it:
 
 - [Personal](deploy/standalone/examples/personal.env) is one app for one
-  administrator, and nobody else signs in.
+  sysadmin, and nobody else signs in.
 - [Public](deploy/standalone/examples/public.env) is one app that anyone can
   sign in to with their email address.
 - [Organisation](deploy/standalone/examples/organisation.env) is several apps,
@@ -288,7 +288,7 @@ seconds) and lasts 30 days. Unlike the gateway's other cookies it is not
 HttpOnly, because a static site's own script reads it to delete the staff
 pages it saved for offline use and its list of pages recently viewed. A
 sign-out in that browser sets it at once. A session ended elsewhere, by an
-administrator, by "Sign out on every device" on another device, or by the
+sysadmin, by "Sign out on every device" on another device, or by the
 removal of the passkey or card behind it, sets it with the time of the ending
 the next time that browser is sent to sign in, as does a session the gateway
 ends because the person no longer holds a role. A session that simply expires
@@ -397,9 +397,9 @@ session, sign out on every device, delete their account or add a passkey)
 comes straight back. This gives nothing a guest could not get by signing in on
 that app's host. Once no app gives guests a role, such a sign-in sends a
 stranger no code. A member of staff,
-an administrator or a member signs in with their usual role on such a host as
+a sysadmin or a member signs in with their usual role on such a host as
 anywhere else. The review step on the app's page says that saving opens
-sign-in on the app's hosts, and saving emails the other administrators.
+sign-in on the app's hosts, and saving emails the other sysadmins.
 
 A guest holds only the roles given to guests, and those given to a list an
 admin has placed the guest in, never a staff-only list. A role held by guests is
@@ -492,8 +492,8 @@ for the annotated list. Key ones:
 | `SESSION_REMEMBER_TTL` | Inactivity timeout when "Keep me signed in" is ticked (default `24h`) |
 | `SESSION_MAX_AGE` | The longest a session lasts from sign-in (default: the longer of `SESSION_REMEMBER_TTL` and 7 days) |
 | `EMAIL_BACKEND` | `smtp` \| `resend` \| `log` (`log` is dev-only; refused unless `COOKIE_INSECURE=true`) |
-| `TOTP_ENABLED` | Admin TOTP at the admin door; required, because `ADMIN_EMAILS` always names an administrator |
-| `TOTP_SETUP_CODE` | One-time code for the first administrator's authenticator (at least 128 bits: 32 or more hex characters, `openssl rand -hex 16`); accepted only while no administrator has one; see [Admin two-factor](#admin-two-factor) |
+| `TOTP_ENABLED` | Admin TOTP at the admin door; required, because `ADMIN_EMAILS` always names a sysadmin |
+| `TOTP_SETUP_CODE` | One-time code for the first sysadmin's authenticator (at least 128 bits: 32 or more hex characters, `openssl rand -hex 16`); accepted only while no sysadmin has one; see [Admin two-factor](#admin-two-factor) |
 | `PASSKEYS_ENABLED` | Offer passkey sign-in on phones (off by default); see [Passkeys](#passkeys-optional) |
 | `DISPLAY_TIMEZONE` | IANA name for admin-UI timestamps (e.g. `Australia/Melbourne`); empty = UTC |
 | `MEMBER_READERS_FILE` | The scaffold-rendered list of the groups each app may read (`.generated/caddy/member-readers.tsv`, mounted read-only at `/etc/vps-auth/member-readers.tsv`); see [Group members for apps](#group-members-for-apps) |
@@ -753,7 +753,7 @@ gateway sends no such header today, and no app opts in, so a server on version
 
 #### Rotating the data key
 
-`DATA_ENCRYPTION_KEY` seals the administrators' authenticator secrets and the
+`DATA_ENCRYPTION_KEY` seals the sysadmins' authenticator secrets and the
 cards' codes. To replace it, take these steps in order:
 
 1. Set `DATA_ENCRYPTION_KEY_PREVIOUS` to the current key, and set
@@ -804,7 +804,7 @@ opened again.
 
 Rotating the key is enough when the key was exposed alone. If the key was
 exposed together with the database or a backup, the secrets themselves are
-known, so after the rotation every administrator must set up a new
+known, so after the rotation every sysadmin must set up a new
 authenticator and every card must be replaced.
 
 If the key the secrets were sealed with has been lost, those secrets cannot be
@@ -847,7 +847,7 @@ guard, carries another guard, or has a guard that the volume lacks, the
 gateway treats it as restored at its next start, before it serves anything.
 It then signs everyone out, cancels every code, passkey sign-in and open
 invitation, repeats the removals made since the backup from the record it
-keeps in the guard's volume, and emails the administrators. An outage of any
+keeps in the guard's volume, and emails the sysadmins. An outage of any
 length, a restart and a fresh install are not treated as restores.
 
 When the platform restores the gateway, it stops the gateway, restores the
@@ -883,7 +883,7 @@ After a host is rebuilt, its guard's volume starts empty. The platform puts
 the newest copy of `ledger/revocations.jsonl` back into it before the gateway
 starts on the restored database, and runs `-after-restore`. The gateway then
 signs everyone out, repeats the removals the copy holds from the backup on,
-and tells the administrators how far the copy reached, so that they can repeat
+and tells the sysadmins how far the copy reached, so that they can repeat
 any removal made after then. Without the copy, the email asks them to repeat
 every removal made since the backup.
 
@@ -922,7 +922,7 @@ docker compose run --rm --no-deps auth -check-revocations
 
 #### Who is staff
 
-Staff are the administrators in `ADMIN_EMAILS` and every address at a domain of
+Staff are the sysadmins in `ADMIN_EMAILS` and every address at a domain of
 a domain group that holds at least one app role the manifest declares. A domain
 group that holds no role admits nobody, and the sign-in page does not name its
 domains. Staff sign in as staff, feeds and the members endpoint keep them, and
@@ -944,7 +944,7 @@ setting is on the group's page, under **Address form**, and offers **No
 check**, the default, and **firstname.lastname**: two or more name parts separated
 by dots, where a part is letters and may hold a hyphen or an apostrophe, as in
 `mary-jane.o'brien`, and the last part may end in a number, as in
-`john.smith2` for a second person of the same name. The forms are a fixed list, so an administrator never
+`john.smith2` for a second person of the same name. The forms are a fixed list, so a sysadmin never
 writes a pattern; a new form is one entry in `internal/server/address_form.go`.
 
 Lists such as a department's rosters hold people by their personal address. A
@@ -965,7 +965,7 @@ domain another group's role makes staff. When several domain groups that hold
 a role have a domain, the oldest with a form set decides, with its
 organisation name, and a group with No check never overrides another's form.
 Each change is recorded in the admin audit and emailed to the other
-administrators. An organisation name loses control characters and Unicode
+sysadmins. An organisation name loses control characters and Unicode
 format characters, such as bidi overrides, when it is saved.
 
 **Upgrading from `ALLOWED_EMAIL_DOMAINS`.** A staff session that began before
@@ -985,7 +985,7 @@ gateway starts again, since that is more likely a mistake than a decision.
 Set `PASSKEYS_ENABLED=true` to let people sign in on their phones with a
 passkey instead of an emailed code. After an emailed code on a phone, the
 gateway offers to add one; `/passkeys` lists and removes a person's passkeys,
-and an administrator removes all of one person's passkeys from the access
+and a sysadmin removes all of one person's passkeys from the access
 page. On a computer, `/passkeys?add=computer` adds a passkey held by the
 computer (Touch ID, Windows Hello) only when the person asks, and a
 registration the browser reports as held elsewhere (`hybrid`, a security key,
@@ -1003,15 +1003,15 @@ with emailed codes instead. The verifier is `internal/passkey`; its one dependen
 fxamacker/cbor, which decodes the credential's COSE key.
 
 - Adding a passkey needs an emailed-code sign-in within the last 15 minutes
-  (a passkey sign-in never counts); an administrator also needs a recent
+  (a passkey sign-in never counts); a sysadmin also needs a recent
   second step, or an authenticator code entered first. The admin door offers
   a passkey straight after the code: on a phone while the account holds no
   admin passkey, and on a computer while that computer holds none of the
   account's (`adminPasskeysHere`) and its address is not in `NETWORK_RANGES`,
   behind the same warning and under the same computer rules.
-- An administrator's passkey, added that way with `TOTP_ENABLED=true`, is the
+- A sysadmin's passkey, added that way with `TOTP_ENABLED=true`, is the
   second step at sign-in and at the admin door. One added before its owner
-  became an administrator, or while TOTP was off, is not; after the code at
+  became a sysadmin, or while TOTP was off, is not; after the code at
   the admin door, the door offers a new one, which replaces it on the phone.
 - A session started with a passkey ends at once, everywhere, when the
   passkey is removed.
@@ -1037,17 +1037,17 @@ drops `admin` at the next request.
 before TOTP was turned on carry no second step, so at their next request they
 lose the `admin` group (at `/verify` and the `/admin` UI) and keep their `user`
 access; the admin door restores it. The switch can't be bypassed by riding a
-pre-existing cookie. **Set up the first administrator's authenticator before
-you rely on `TOTP_ENABLED`**: once it is on, an administrator with no
+pre-existing cookie. **Set up the first sysadmin's authenticator before
+you rely on `TOTP_ENABLED`**: once it is on, a sysadmin with no
 authenticator reaches the admin pages only by setting one up at the door.
 
 **Authenticators are set up at the admin door, never from the inbox alone.**
 A login only proves control of the inbox, so the door never sets up a second
 factor on the strength of an email sign-in. It asks for a setup code that
-reached the administrator some other way, and no administrator ever sees
+reached the sysadmin some other way, and no sysadmin ever sees
 another's secret:
 
-- **Other administrators.** An administrator who holds the admin tier opens
+- **Other sysadmins.** A sysadmin who holds the admin tier opens
   **`/admin/totp`** (Admin 2FA) and creates a setup code for an address in
   `ADMIN_EMAILS` that has no authenticator. The code is 26 characters, shown
   once, works once and only for that address, and lasts 24 hours; only its
@@ -1055,12 +1055,12 @@ another's secret:
   old one. Give it to the person in person or by phone, never by email. They
   sign in by email as usual; at the admin door they enter the code and are
   shown their own QR code and setup key.
-- **The first administrator.** Set `TOTP_SETUP_CODE` in the gateway's sops
+- **The first sysadmin.** Set `TOTP_SETUP_CODE` in the gateway's sops
   env (`openssl rand -hex 16`; at least 128 bits, so 32 or more hex
   characters, or 39 decimal digits, with at least 10 distinct characters). The door accepts it from any address in `ADMIN_EMAILS`,
   after an email sign-in, only while no address in `ADMIN_EMAILS` has an
   authenticator, and only once: its hash is recorded as spent as soon as any
-  administrator has an authenticator (at start-up, and whenever one is
+  sysadmin has an authenticator (at start-up, and whenever one is
   saved), so the same value is refused even while it is still set, and even
   if every authenticator is later removed. The gateway logs a warning at start-up while it is set and
   will not be accepted; remove it then.
@@ -1071,7 +1071,7 @@ another's secret:
   second step, so they go straight on to the admin pages. Saving it spends
   the setup code in the same transaction. Until then the session holds no
   admin tier.
-- **Replacing your own.** An administrator holding the admin tier can set up
+- **Replacing your own.** A sysadmin holding the admin tier can set up
   a new authenticator from Admin 2FA, with the same confirm-before-save. The
   tier alone is not enough: with an authenticator, they first enter a code
   from it; without one, they must have signed in by emailed code within the
@@ -1081,12 +1081,12 @@ another's secret:
   record whether it passed by authenticator or passkey, so all of them do);
   the current session carries on with the new code as its step, and sessions
   that never passed the step are left alone, since they hold no admin tier.
-- **Removing one.** Remove on Admin 2FA deletes an administrator's
+- **Removing one.** Remove on Admin 2FA deletes a sysadmin's
   authenticator and ends every session of theirs; they then need a new setup
   code.
 
 Every setup code, enrolment, replacement and removal is recorded in the admin
-audit and emailed to the other administrators, and the person whose
+audit and emailed to the other sysadmins, and the person whose
 authenticator was set up is emailed too. Setup codes are capped per address
 and per network like authenticator codes.
 
@@ -1111,9 +1111,9 @@ The confirmation page also offers **"Sign out on every device"**, which ends
 every session the person has, here and elsewhere, including one someone else
 may hold. The admin **Sessions** page lists every live session (the person, its
 kind, when it signed in and was last seen, and the browser), and signs out one
-session, one person on every device, or everyone but the administrator doing
+session, one person on every device, or everyone but the sysadmin doing
 it. Each is confirmed on the page, recorded in the admin audit and emailed to
-the other administrators.
+the other sysadmins.
 
 A person's own **Your sessions** page (`/sessions`, linked from the welcome
 page and the passkeys page) lists their sessions with the same facts and marks
@@ -1128,7 +1128,7 @@ such a sign-in signs out this browser first. Signing out this browser alone
 needs nothing more. A guest has the page too; a break-glass card's session has
 none. A session also ends at once when:
 
-- the person's administrator authenticator is replaced or removed;
+- the person's sysadmin authenticator is replaced or removed;
 - the passkey it was started with is removed;
 - the break-glass card that granted it is revoked or re-minted;
 - `SESSION_MAX_AGE` has passed since the person signed in (default: the longer
@@ -1195,7 +1195,7 @@ in six sections with Settings at the foot of the sidebar:
 
 - **Home (`/admin/`)**: four tasks (Give access, Check a person, Invite
   someone, New card), "Waiting on you" with one button for each thing that
-  needs an administrator, and how widely each app is open.
+  needs a sysadmin, and how widely each app is open.
 - **People (`/admin/people`)**: one person's page, with how they are
   credentialed, each role they hold and the source it comes through, their
   groups, teams, sessions, recent activity and invitations. Its tabs hold
@@ -1240,11 +1240,11 @@ nothing is removed until `ACCESS_REVIEW_UNUSED` days after the upgrade.
 `ACCESS_REVIEW_NOTICE` days before the removal (14 by default), the person is
 emailed once with a link to the app; if they use the app before the date,
 the role stays and the clock starts again. Any edit to a person's role, such as a
-new end date, restarts its 180 days, and an administrator who gives the
+new end date, restarts its 180 days, and a sysadmin who gives the
 role again in Give access also starts the clock again. The removal is recorded in the
 admin audit with the actor `access review`, and reaches a live session at its
 next request. Afterwards the person meets the usual refusal, and an
-administrator gives the role again.
+sysadmin gives the role again.
 
 Each week, every address in `ADMIN_EMAILS` is sent a summary: the roles the
 gateway removed that week, the roles due for removal, and who holds each
@@ -1275,11 +1275,11 @@ still reach an app during a time-critical event.
 - **A role the app no longer keeps for cards.** If the app's snippet stops
   keeping a card's role for cards, the card opens nothing: the gateway refuses
   its scans and its sessions, and the cards list shows the card under "Cards
-  that open nothing" until an administrator withdraws it.
+  that open nothing" until a sysadmin withdraws it.
 - **Cards made before app roles named a group.** Such a card names no app,
   so the card opens nothing. The gateway refuses every scan of such a card,
   and the cards list shows the card under "Cards that open nothing" until an
-  administrator withdraws the card. No card can be made for a group.
+  sysadmin withdraws the card. No card can be made for a group.
 - **Scanning is an instant grant**: the token in the QR URL is the only
   credential, by design. The scan is rate-limited, **logged synchronously**
   (label, client IP, user-agent, time), and **notifies admins** out of band via
@@ -1327,7 +1327,7 @@ MEMBER_READERS_FILE=/etc/vps-auth/member-readers.tsv
 MEMBER_READER_TOKEN_TEACHING_CASES=<openssl rand -hex 32>
 ```
 
-The file proposes which groups each app reads, and an administrator approves
+The file proposes which groups each app reads, and a sysadmin approves
 each app and group on the App feeds page before the gateway serves it. The
 page calls each app and group a feed, and an approval starting the feed. It
 appears in the admin menu whenever `MEMBER_READERS_FILE` is set, and the menu item and the Overview show the feeds waiting to start.
@@ -1335,7 +1335,7 @@ The page lists one row per app and group, waiting feeds first: each is
 waiting to start, with a Start the feed button; feeding, with a Stop the feed
 button; or not usable, with the reason. Each button asks for confirmation in
 place before it acts. An approval or a withdrawal takes effect at the app's next read. The
-gateway emails the other administrators about each approval and withdrawal,
+gateway emails the other sysadmins about each approval and withdrawal,
 and records both in the admin log. Until a pair is approved, the app's reads
 of that group get the same 403 as a group it may not read, and are not
 recorded. An approval is for a group that exists: the page shows "Group does
@@ -1344,7 +1344,7 @@ a group deletes its approvals. When a row leaves the file, the scaffold's
 deploy recreates the gateway, because a mounted file has changed, and the
 gateway stops serving the row from then on. At start-up the gateway clears the
 approval of every row that a fully read file no longer lists, records each in
-the admin log, and emails the other administrators, so a row that is added
+the admin log, and emails the other sysadmins, so a row that is added
 again needs approval again. It keeps the approvals when
 the file cannot be read, and while an app the file still lists has an
 unusable token. The file can therefore narrow an app's access on its
@@ -1626,7 +1626,7 @@ and the gateway has not been independently audited.
     told that codes are paused for new
     devices and that they can sign in with a passkey or from their
     organisation's network. Passkeys, authenticator codes and break-glass cards are
-    unaffected, and the administrators are emailed once that day;
+    unaffected, and the sysadmins are emailed once that day;
   - while the site is paused, a new device still signs in with a proof of
     work (17 leading zero bits, about a second or two on a mid-range phone).
     The code page carries a signed,
@@ -1653,14 +1653,14 @@ and the gateway has not been independently audited.
   `OTP_MAX_TOTAL_ATTEMPTS` wrong guesses from all networks together, after
   which the gateway deletes it. The count is stored with the code, so a restart
   does not reset it. Codes sent to one address from unfamiliar networks are
-  limited per hour (`RATELIMIT_PER_EMAIL_CEILING`) and per day (20). The administrators are emailed when an address
+  limited per hour (`RATELIMIT_PER_EMAIL_CEILING`) and per day (20). The sysadmins are emailed when an address
   reaches the daily limit or a code is destroyed, so that a slow attempt is
   noticed. Every code a guesser triggers is also emailed to the person. The
   send limits are held in memory and reset when the gateway restarts, which
   only the server's operator can do; the daily cap on wrong codes is kept in
   the database, so a guesser who asks for fresh codes from many networks gets
   at most 20 guesses a day at one address, restart or not.
-  The administrators are emailed once a day when an address reaches it.
+  The sysadmins are emailed once a day when an address reaches it.
 - A guard's path cannot hide a dot segment. `/verify` refuses a request whose
   path has a segment that is `.` or `..`, or begins with `..;` or `.;`, as
   written or percent-decoded once or twice, as it refuses an undeclared app:
@@ -1728,7 +1728,7 @@ protected app, see the auth doc in the scaffold (`docs/07-auth.md`).
 with `deploy/auth.caddy`, the image built from this repository, and an app
 that echoes what it receives. `scripts/zap.sh` brings up the same stack and
 scans it with OWASP ZAP, unauthenticated and then signed in as an
-administrator and as a member of staff, and fails on any High alert or on a
+sysadmin and as a member of staff, and fails on any High alert or on a
 Medium alert not triaged in `security/zap/rules.tsv`. The reports are written
 to `zap-report/`. The plan, and the destructive endpoints it leaves out, are
 in `security/zap/af-plan.yaml`.
@@ -1762,7 +1762,7 @@ pull requests that add rows do not touch the same file.
 
 A lab or test deployment can be seeded without the admin pages. With the
 gateway stopped and `SEED_ALLOW=lab` set, `/app -seed seed.json` reads a JSON
-file of domain groups, lists, people, role grants and administrators'
+file of domain groups, lists, people, role grants and sysadmins'
 authenticator secrets, checks each entry as the admin pages do, and writes
 what is missing. The seed refuses without that setting and while a gateway
 serves from the same database, and records every change in the admin log

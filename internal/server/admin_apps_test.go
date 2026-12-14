@@ -310,7 +310,7 @@ func TestDeleteGroupThatHoldsRolesIsRefused(t *testing.T) {
 	mustAssign(t, srv, store.RoleAssignment{App: "enquiries", Role: "admin", Kind: store.AssignList, Ref: "exec"})
 	mustAssign(t, srv, store.RoleAssignment{App: "canteen", Role: "user", Kind: store.AssignList, Ref: "exec"})
 	page := c.get("/admin/groups/exec", nil).Body.String()
-	for _, want := range []string{"Roles this group holds", "Fellowship enquiries: Administrator", "canteen: User", "Give a role with Give access, or on an app's page. A change to this group affects every role listed here."} {
+	for _, want := range []string{"Roles this group holds", "Administrator in Fellowship enquiries", "User in canteen", "Give a role with Give access, or on an app's page. A change to this group affects every role listed here."} {
 		if !strings.Contains(html.UnescapeString(page), want) {
 			t.Errorf("group page lacks %q", want)
 		}
@@ -380,7 +380,7 @@ func TestDomainGroupPages(t *testing.T) {
 		t.Errorf("emails = %+v", mail)
 	}
 	page = html.UnescapeString(c.get("/admin/groups/metro-staff", nil).Body.String())
-	for _, want := range []string{"Organisation", "@metro.edu.example", "@metrohealth.example", "Add the domain", "canteen: User"} {
+	for _, want := range []string{"Organisation", "@metro.edu.example", "@metrohealth.example", "Add the domain", "User in canteen"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("domain group page lacks %q", want)
 		}

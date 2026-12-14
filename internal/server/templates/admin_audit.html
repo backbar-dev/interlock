@@ -9,12 +9,12 @@
   {{if .AdminEvents}}
   <div class="tablewrap">
   <table class="stack">
-    <thead><tr><th>When</th><th>Admin</th><th>Action</th><th>Target</th><th>Detail</th><th>Client IP</th></tr></thead>
+    <thead><tr><th>When</th><th>Sysadmin</th><th>Action</th><th>Target</th><th>Detail</th><th>Client IP</th></tr></thead>
     <tbody>
     {{range .AdminEvents}}
       <tr>
         <td class="when">{{.Time}}</td>
-        <td data-label="Admin">{{template "who" .Actor}}</td>
+        <td data-label="Sysadmin">{{template "who" .Actor}}</td>
         <td data-label="Action" title="{{.Action}}">{{.ActionLabel}}</td>
         <td data-label="Target">{{if .TargetHref}}<a href="{{.TargetHref}}">{{.Target}}</a>{{else}}{{template "who" .Target}}{{end}}</td>
         <td data-label="Detail" class="muted">{{template "who" .Detail}}</td>

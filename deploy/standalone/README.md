@@ -11,7 +11,7 @@ email-OTP `forward_auth` flow.
 Three starting configurations are in [`examples/`](examples/), each with
 comments on what to fill in and on the step to take on the admin pages:
 
-- [`personal.env`](examples/personal.env) is one app for one administrator,
+- [`personal.env`](examples/personal.env) is one app for one sysadmin,
   and nobody else signs in.
 - [`public.env`](examples/public.env) is one app that anyone can sign in to
   with their email address.
