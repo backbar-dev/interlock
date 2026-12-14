@@ -29,7 +29,7 @@ A team is a part of one organisation, led by a team lead, whose members hold rol
 
 - In an app that uses teams, roles are only held inside a team. Trusted organisations, lists, guests, networks and cards give nothing there.
 - Only a member of a team can be given a role in it.
-- A closed team's identifier is not used again.
+- A closed team's identifier cannot be used again.
 - The app only learns the team from Interlock's signed note, not from the person's browser.
 
 ## Ends when

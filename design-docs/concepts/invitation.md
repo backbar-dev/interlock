@@ -44,7 +44,7 @@ An invitation is an emailed link that gives one person one role in one app, once
 
 ## Easily mistaken
 
-Opening the link does not accept the invitation. Nothing is given until the person signs in with the invited address.
+Opening the link cannot accept the invitation. The person accepts by signing in with the invited address.
 
 ## Today
 

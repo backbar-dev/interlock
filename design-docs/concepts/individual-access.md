@@ -26,7 +26,7 @@ Individual access is one role in one app, given to one email address.
 
 ## Limits
 
-- Individual access does not make a person staff.
+- Individual access cannot make a person staff.
 - A role reserved for cards cannot be given to a person.
 - In an app that uses teams, access is only given inside a team.
 

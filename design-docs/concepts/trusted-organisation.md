@@ -1,6 +1,6 @@
 ---
 title: Trusted organisation
-summary: A set of email domains whose people sign in as staff, and what being staff does and does not give.
+summary: A set of email domains whose people sign in as staff, and what being staff gives.
 status: live
 contact: The platform's owner
 decided-by: The platform's owner
@@ -27,7 +27,7 @@ A trusted organisation is a set of email domains whose people are staff.
 ## Limits
 
 - A webmail domain, such as gmail.com, cannot belong to a trusted organisation.
-- A trusted organisation only makes people staff once it holds a role across a whole app. A role inside an app that uses teams does not count.
+- A trusted organisation only makes people staff once it holds a role across a whole app. A role inside an app that uses teams cannot make people staff.
 - A role given to a trusted organisation has no end date.
 
 ## Ends when
@@ -43,7 +43,7 @@ A trusted organisation is a set of email domains whose people are staff.
 
 ## Easily mistaken
 
-Adding a domain does not let anyone sign in. The organisation must also hold a role.
+Nobody can sign in through a new domain until the organisation holds a role.
 
 ## Today
 

@@ -26,7 +26,7 @@ A network is a named range of network addresses whose requests are admitted to a
 
 - A network only ever holds the User role.
 - A network identifies nobody, so the app is sent no name.
-- A network is not admitted to an app that needs an approved passkey, or to a page that needs a named person.
+- A network cannot open an app that needs an approved passkey, or a page that needs a named person.
 - A network's addresses are only set when the server is deployed.
 
 ## Ends when

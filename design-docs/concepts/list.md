@@ -44,7 +44,7 @@ A list is a named set of email addresses that can hold roles.
 
 ## Easily mistaken
 
-Putting an outside person on a list that holds a role above User does not give that person the role.
+An outside person cannot gain a role above User by being put on a list.
 
 ## Today
 

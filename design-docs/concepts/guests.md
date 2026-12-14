@@ -26,7 +26,7 @@ A guest is anyone who confirms an email address, admitted to an app that a sysad
 ## Limits
 
 - Guests only ever hold the User role.
-- Guests are not admitted to an app that needs an approved passkey.
+- Guests cannot enter an app that needs an approved passkey.
 - A guest's sign-in ends after 1 hour without use, and cannot be remembered on a device.
 - Interlock keeps no account for a guest.
 

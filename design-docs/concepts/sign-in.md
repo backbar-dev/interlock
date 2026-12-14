@@ -39,7 +39,7 @@ A sign-in is one person signed in on one browser, called a session in the record
 
 ## Easily mistaken
 
-Ending a sign-in does not stop the person signing in again.
+A person whose sign-in has been ended can sign in again. Only a suspension stops that.
 
 ## Evidence
 

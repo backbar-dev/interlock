@@ -38,7 +38,7 @@ A sysadmin is an email address named in the server's settings, who signs in and 
 
 ## Easily mistaken
 
-An app's Administrator role does not make a person a sysadmin of Interlock.
+An app's Administrator role cannot make a person a sysadmin of Interlock.
 
 ## Today
 
