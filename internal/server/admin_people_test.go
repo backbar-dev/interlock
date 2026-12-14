@@ -53,7 +53,7 @@ func peopleServer(t *testing.T) (*Server, *captureSender, *client) {
 	// An Administrator role makes seniors staff only.
 	mustAssign(t, srv, store.RoleAssignment{App: "per", Role: "admin", Kind: store.AssignList, Ref: "seniors"})
 	mustAssign(t, srv, store.RoleAssignment{App: "per", Role: "user", Kind: store.AssignPerson, Ref: "amy@example.com", How: store.AssignedByAdmin, CreatedBy: "admin@example.com", Until: time.Now().Add(60 * 24 * time.Hour)})
-	mustAssign(t, srv, store.RoleAssignment{App: "net", Role: "user", Kind: store.AssignNetwork, Ref: "rdh"})
+	mustAssign(t, srv, store.RoleAssignment{App: "net", Role: "user", Kind: store.AssignNetwork, Ref: "campus"})
 	srv.markGroupsChanged(srv.now())
 	srv.forgetRoles()
 	c := newClient(t, srv.Handler())
@@ -445,7 +445,7 @@ func TestPersonViewIgnoresALegacyNetworkRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.as = append(w.as, store.RoleAssignment{App: "shut", Role: "admin", Kind: store.AssignNetwork, Ref: "rdh"})
+	w.as = append(w.as, store.RoleAssignment{App: "shut", Role: "admin", Kind: store.AssignNetwork, Ref: "campus"})
 	sub, _, _, err := srv.personSubject(ctx, "amy@example.com")
 	if err != nil {
 		t.Fatal(err)
