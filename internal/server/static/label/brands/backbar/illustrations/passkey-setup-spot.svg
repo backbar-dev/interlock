@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 150">
+  <path fill="var(--bb-scene-backdrop, #dfe4d6)" d="M24 30 156 12l34 66-24 58-124 6L8 94z"/>
+  <path fill="var(--bb-scene-cream, #f6f1df)" d="m22 70 62-6 4 36-62 6z"/>
+  <path fill="var(--bb-scene-frame, #16283a)" d="m30 78 6-1 1 12-6 1zM39 77l6-1 1 12-6 1zM48 76l6-1 1 12-6 1zM57 75l6-1 1 12-6 1zM66 74l6-1 1 12-6 1zM75 73l5-1 1 12-5 1z"/>
+  <path fill="var(--bb-scene-frame, #16283a)" d="M100 34h78v58h-78z"/>
+  <path fill="var(--bb-scene-pane, #2f5871)" d="M106 40h66v46h-66z"/>
+  <path fill="var(--bb-scene-accent, #f2d14b)" d="M124 52a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/>
+  <path fill="var(--bb-scene-accent, #f2d14b)" d="M133 59h30v6h-5v7h-6v-7h-4v5h-6v-5h-9z"/>
+  <path fill="var(--bb-scene-frame, #16283a)" d="M90 92h98l6 8H84z"/>
+</svg>

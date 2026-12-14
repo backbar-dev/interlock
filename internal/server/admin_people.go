@@ -64,7 +64,7 @@ const (
 	msgPersonSessHd  = "Signed in on"
 	msgPersonLately  = "Lately"
 	msgPersonInvites = "Invitations"
-	// The five stops of a person's check, under the scene above the answer.
+	// The five stops of a person's check, under the vignette above the answer.
 	// DRAFTS awaiting the owner's approval. The other two stops use the words
 	// "Standing" and "Role" that the page already has.
 	msgStationBadge = "Badge"

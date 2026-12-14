@@ -164,7 +164,7 @@ func labelScene(name string) template.HTML {
 func personScene(name string) (scene template.HTML, css template.CSS) {
 	pal, _ := labelFS.ReadFile(sceneDir + "palette.css")
 	ill, _ := labelFS.ReadFile("static/label/ui/illustrations.css")
-	return `<div class="bb-ui pk-scene">` + labelScene(name) + `</div>`, template.CSS(ill) + "\n" + template.CSS(pal)
+	return `<div class="bb-ui pk-spot">` + labelScene(name) + `</div>`, template.CSS(ill) + "\n" + template.CSS(pal)
 }
 
 // tabIconVersion is in the address of the pack's tab icon: the first sixteen

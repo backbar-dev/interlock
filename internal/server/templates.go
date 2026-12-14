@@ -265,7 +265,7 @@ func (s *Server) render(w http.ResponseWriter, status int, page string, data pag
 	// The passkeys page shows what a setup code does only while it offers the
 	// setup-code field.
 	if page == "passkeys" && data.Passkey != nil && data.Passkey.Setup != nil && data.Passkey.Setup.Form {
-		data.Scene, data.SceneCSS = personScene("passkey-setup")
+		data.Scene, data.SceneCSS = personScene("passkey-setup-spot")
 	}
 	data.CodePlaceholder = strings.Repeat("0", s.cfg.OTPLength)
 	// Surface the global branding logo on the public auth pages when set.

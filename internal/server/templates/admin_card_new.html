@@ -9,7 +9,7 @@
 {{$csrf := .CSRF}}
 {{with .NewCard}}
 <a class="back" href="/admin/break">&larr; All cards</a>
-<div class="ptitle"><div><h1>New card</h1><p>The preview shows the printed card as you fill in the form.</p><div class="scenebox">{{scene "break-glass"}}</div></div></div>
+<div class="ptitle"><div class="headart"><div class="art art-spot-lg">{{scene "break-glass-spot"}}</div><div><h1>New card</h1><p>The preview shows the printed card as you fill in the form.</p></div></div></div>
 <form id="nc" method="post" action="/admin/break">
 <input type="hidden" name="csrf" value="{{$csrf}}">
 <div class="cardlayout reverse">

@@ -33,7 +33,7 @@ func sceneNames(t *testing.T) map[string]bool {
 // written as decoration.
 func TestSceneIDsExistAndAreDecoration(t *testing.T) {
 	names := sceneNames(t)
-	names["passkey-setup"] = true // named in templates.go, which adminSources does not read
+	names["passkey-setup-spot"] = true // named in templates.go, which adminSources does not read
 	if len(names) != 5 {
 		t.Errorf("the pages name %d scenes, want the five the owner approved: %v", len(names), names)
 	}
@@ -60,7 +60,7 @@ func TestScenesOnTheirFivePagesOnly(t *testing.T) {
 	// before it is made.
 	srv, _, admin := stServer(t)
 	person := admin.get("/admin/people?email="+url.QueryEscape(stAmy), nil).Body.String()
-	if sceneCount(person) != 2 || !strings.Contains(person, `viewBox="0 0 900 300"`) || !strings.Contains(person, `viewBox="0 0 600 400"`) {
+	if sceneCount(person) != 2 || !strings.Contains(person, `viewBox="0 30 900 260"`) || !strings.Contains(person, `viewBox="0 20 600 370"`) {
 		t.Errorf("the person's page has %d scenes, want the stations and the suspension", sceneCount(person))
 	}
 	for _, w := range peopleWords.Stations {
@@ -82,7 +82,7 @@ func TestScenesOnTheirFivePagesOnly(t *testing.T) {
 
 	// Invitations: only the empty list.
 	isrv, c := hideAdmin(t, testAppRolesWithPaths)
-	if n := sceneCount(page(t, c, "/admin/invitations")); n != 1 || !strings.Contains(page(t, c, "/admin/invitations"), `viewBox="0 0 600 400"`) {
+	if n := sceneCount(page(t, c, "/admin/invitations")); n != 1 || !strings.Contains(page(t, c, "/admin/invitations"), `viewBox="0 0 200 150"`) {
 		t.Errorf("the empty invitations list has %d scenes, want 1", n)
 	}
 	now := time.Now()
@@ -108,7 +108,7 @@ func TestScenesOnTheirFivePagesOnly(t *testing.T) {
 	}
 }
 
-// The passkeys page draws the setup scene only while it offers the setup-code
+// The passkeys page draws the setup spot only while it offers the setup-code
 // field, and its stylesheets come inline, so its policy is the site-wide one.
 func TestPasskeySceneOnlyWithSetupCodeField(t *testing.T) {
 	standardOnly(t)
@@ -136,5 +136,45 @@ func TestPasskeySceneOnlyWithSetupCodeField(t *testing.T) {
 	srv.appRoles.Apps["vault"].Passkey = false
 	if body := c.get("/passkeys", phone).Body.String(); strings.Contains(body, "/passkeys/setup-code") || sceneCount(body) != 0 || strings.Contains(body, "--bb-scene") || strings.Contains(body, "data-brand-dark") {
 		t.Error("the passkeys page carries a scene with no setup-code field")
+	}
+}
+
+// chromeInArtRules lists the declarations that would give a drawing, or the
+// row that holds it, a frame, a tint or a card. A spot or a vignette sits on
+// the surface the words sit on, so none of its wrappers may carry one.
+func chromeInArtRules(css string) []string {
+	wrappers := regexp.MustCompile(`\.(art|art-spot|art-spot-lg|art-vignette|art-strip|cs-art|pk-spot|emptyline|headart)\b`)
+	chrome := regexp.MustCompile(`(?:^|[;{\s])(border(?:-[a-z]+)*|background(?:-[a-z]+)*|box-shadow|outline|border-radius)\s*:`)
+	var bad []string
+	for _, m := range regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`).FindAllStringSubmatch(css, -1) {
+		if !wrappers.MatchString(m[1]) {
+			continue
+		}
+		if c := chrome.FindStringSubmatch(m[2]); c != nil {
+			bad = append(bad, strings.TrimSpace(m[1])+" has "+c[1])
+		}
+	}
+	return bad
+}
+
+// No rule in the admin pages or the person pages gives a drawing's wrapper a
+// border, a background, a shadow or a radius, and a planted fault is caught.
+func TestDrawingWrappersCarryNoFrame(t *testing.T) {
+	if got := chromeInArtRules(".art-spot { width: 120px; background: #eee }"); len(got) != 1 {
+		t.Fatalf("a planted background was not caught: %v", got)
+	}
+	if got := chromeInArtRules(".pv x .emptyline { border-radius: 12px }"); len(got) != 1 {
+		t.Fatalf("a planted radius was not caught: %v", got)
+	}
+	if got := chromeInArtRules(".art { flex: none; max-width: 100%; } .art-spot { width: 120px; }"); len(got) != 0 {
+		t.Fatalf("a plain wrapper was refused: %v", got)
+	}
+	for name, src := range adminSources(t) {
+		if !strings.HasSuffix(name, ".html") {
+			continue
+		}
+		for _, b := range chromeInArtRules(src) {
+			t.Errorf("%s: %s", name, b)
+		}
 	}
 }

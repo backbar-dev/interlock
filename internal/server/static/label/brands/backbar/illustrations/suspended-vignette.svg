@@ -1,12 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400">
-  <path fill="var(--bb-scene-paper, #e9ecdf)" d="M0 0h600v400H0z"/>
-  <!-- wall panels and floor -->
-  <path fill="var(--bb-scene-wall, #dfe4d6)" d="M0 0h600v262H0z"/>
-  <path fill="var(--bb-scene-wall-2, #d2dacb)" d="M0 40l600-14v22L0 62z"/>
-  <path fill="var(--bb-scene-floor, #b9c8bd)" d="M0 262h600v138H0z"/>
-  <path fill="var(--bb-scene-skirt, #a9bbb0)" d="M0 262h600v10H0z"/>
-  <path fill="var(--bb-scene-sheen, #c6d3c8)" d="m60 400 120-128h70L170 400zM330 400l40-128h46l-20 128z"/>
-  <!-- doorway: frame, dark opening, door leaf ajar -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 20 600 370">
+  <path fill="var(--bb-scene-backdrop, #dfe4d6)" d="M52 66 548 38l44 224-70 104-446-8-58-96z"/>
+  <path fill="var(--bb-scene-backdrop-2, #b9c8bd)" d="M20 262h572l-70 104-446-8z"/>
+  <path fill="var(--bb-scene-sheen, #c6d3c8)" d="m150 362 100-100h60l-84 100z"/>
   <path fill="var(--bb-scene-frame, #16283a)" d="M318 70h132v202H318z"/>
   <path fill="var(--bb-scene-open, #0b1220)" d="M330 82h108v190H330z"/>
   <path fill="var(--bb-scene-door, #23435a)" d="M330 82l74 14v176h-74z"/>
@@ -14,15 +9,13 @@
   <path fill="var(--bb-scene-accent, #f2d14b)" d="M392 178h8v22h-8z"/>
   <path fill="var(--bb-scene-cream, #f6f1df)" d="M356 44h56v18h-56z"/>
   <path fill="var(--bb-scene-frame, #16283a)" d="M364 50h40v6h-40z"/>
-  <path fill="var(--bb-scene-accent, #f2d14b)" opacity="var(--bb-scene-spill, 0)" d="M404 272h34l70 128H330z"/><!-- card reader beside the door -->
+  <path fill="var(--bb-scene-accent, #f2d14b)" opacity="var(--bb-scene-spill, 0)" d="M404 272h34l70 128H330z"/>
   <path fill="var(--bb-scene-frame, #16283a)" d="M464 150h22v40h-22z"/>
   <path fill="var(--bb-scene-signal, #c44a3a)" d="M470 157h10v8h-10z"/>
-  <!-- rope barrier -->
   <path fill="var(--bb-scene-frame, #16283a)" d="M246 300l8-98h8l8 98zM466 312l8-104h8l8 104z"/>
   <path fill="var(--bb-scene-accent, #f2d14b)" d="M250 196h16v10h-16zM470 202h16v10h-16z"/>
   <path fill="none" stroke="var(--bb-scene-rope, #8c2f2a)" stroke-width="9" stroke-linecap="round" d="M262 214c60 52 150 56 214 6"/>
   <path fill="var(--bb-scene-frame, #16283a)" d="M236 298h36l6 10h-48zM456 310h36l6 10h-48z"/>
-  <!-- person, waiting, side on -->
   <path fill="var(--bb-scene-frame, #16283a)" d="m128 232 34 2 6 110-22 2-6-70-10 72-24-2z"/>
   <path fill="var(--bb-scene-deep, #0b1220)" d="m102 344 30 2 2 12-40 0zM144 344l28 0 10 12-38 2z"/>
   <path fill="var(--bb-scene-cream, #f6f1df)" d="m120 132 46-4 14 30 2 80-62 2-6-78z"/>
@@ -32,10 +25,8 @@
   <path fill="var(--bb-scene-skin, #b9795a)" d="m134 92 30-6 12 20-4 22-18 6-16-10z"/>
   <path fill="var(--bb-scene-skin-shade, #9c6248)" d="m146 126 16-4 2 12-16 2z"/>
   <path fill="var(--bb-scene-hair, #2a2030)" d="m126 96 10-20 26-6 16 12-4 12-22-4-12 18-6 22-10-10z"/>
-  <!-- satchel -->
   <path fill="var(--bb-scene-leather, #8a5a36)" d="m96 190 34-4 6 44-36 6z"/>
   <path fill="none" stroke="var(--bb-scene-leather-2, #6d4528)" stroke-width="5" d="m104 190 30-56"/>
-  <!-- cabinet with open drawer holding the pass -->
   <path fill="var(--bb-scene-door, #23435a)" d="M506 196h82v140h-82z"/>
   <path fill="var(--bb-scene-frame, #16283a)" d="M506 196h82v10h-82zM514 290h66v36h-66z"/>
   <path fill="var(--bb-scene-cream, #f6f1df)" d="M538 304h18v6h-18z"/>

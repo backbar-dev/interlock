@@ -8,6 +8,8 @@
   --bb-scene-floor: #b9c8bd;
   --bb-scene-skirt: #a9bbb0;
   --bb-scene-sheen: #c6d3c8;
+  --bb-scene-backdrop: #dfe4d6;
+  --bb-scene-backdrop-2: #b9c8bd;
   --bb-scene-frame: #16283a;
   --bb-scene-deep: #0b1220;
   --bb-scene-open: #0b1220;
@@ -33,6 +35,8 @@
     --bb-scene-floor: #0f1a2b;
     --bb-scene-skirt: #0b1422;
     --bb-scene-sheen: #1b2c47;
+    --bb-scene-backdrop: #22324f;
+    --bb-scene-backdrop-2: #1a2740;
     --bb-scene-frame: #060b14;
     --bb-scene-deep: #04070d;
     --bb-scene-open: #f2d14b;

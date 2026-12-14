@@ -31,10 +31,9 @@
 {{if .Ready}}<div class="ok">{{.Ready}}</div>{{end}}
 {{if .Form}}
 {{if .Error}}<div class="err" role="alert">{{.Error}}</div>{{end}}
-{{$.Scene}}
 <form method="post" action="/passkeys/setup-code" autocomplete="off">
   <input type="hidden" name="csrf" value="{{$.CSRF}}">
-  <label for="setup-code">{{.Label}}</label>
+  <div class="pk-lead">{{$.Scene}}<label for="setup-code">{{.Label}}</label></div>
   <input id="setup-code" name="code" type="text" autocapitalize="characters" spellcheck="false" required>
   <button type="submit" class="quiet">{{.Button}}</button>
 </form>

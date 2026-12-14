@@ -27,7 +27,6 @@
   .pv-phead .confirm > summary { background: transparent; color: var(--coral); border-color: var(--nav-line); }
   .pv-phead .confirm > summary:hover, .pv-phead .confirm[open] > summary { background: var(--nav-raised); }
   .pv-phead .confirm .confirmbody { color: var(--text); max-width: 360px; }
-  .pv-phead .confirm .confirmbody.withscene { max-width: 680px; }
   .pv-phead :focus-visible { outline-color: var(--highlight); }
   .facts.pv-pfacts { margin-bottom: 24px; }
 
@@ -115,14 +114,15 @@
       </div>
     </details>{{end}}
     {{with .Standing}}{{if .Suspended}}<form method="post" action="/admin/people/restore"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="email" value="{{$p.Email}}"><button type="submit">{{.Restore}}</button></form>
-    {{else if .CanSuspend}}<details class="confirm">
-      <summary>{{.Suspend}}</summary>
-      <div class="confirmbody withscene"><div class="cs-text">{{range .Ask}}<p>{{.}}</p>{{end}}</div><div class="scenebox cs-scene">{{scene "suspended"}}</div>
-        <form class="cs-form" method="post" action="/admin/people/suspend"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="email" value="{{$p.Email}}"><button type="submit" class="danger">{{.Suspend}}</button></form>
-      </div>
-    </details>{{end}}{{end}}
+    {{end}}{{end}}
   </div>
 </div>
+{{with .Standing}}{{if and .CanSuspend (not .Suspended)}}<details class="confirm confirm-suspend">
+  <summary>{{.Suspend}}</summary>
+  <div class="confirmbody withscene"><div class="cs-text">{{range .Ask}}<p>{{.}}</p>{{end}}</div><div class="art art-vignette cs-art">{{scene "suspended-vignette"}}</div>
+    <form class="cs-form" method="post" action="/admin/people/suspend"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="email" value="{{$p.Email}}"><button type="submit" class="danger">{{.Suspend}}</button></form>
+  </div>
+</details>{{end}}{{end}}
 
 <dl class="facts pv-pfacts">
   <div><dt>{{$t.T.SignsInAs}}</dt><dd>{{.Credential}}</dd></div>
@@ -133,7 +133,7 @@
   {{if .AuthOn}}<div><dt>{{$t.T.Auth}}</dt><dd{{if .NoAuth}} class="pv-none"{{end}}>{{.Auth}}</dd></div>{{end}}
 </dl>
 
-<div class="scenebox scenebox-wide">{{scene "stations"}}
+<div class="art art-strip">{{scene "stations-vignette"}}
   <ol class="stations">{{range $t.T.Stations}}<li>{{.}}</li>{{end}}</ol>
 </div>
 
