@@ -16,7 +16,7 @@
   <section class="fsec">
     <h2>{{.Heading}}</h2>
     <div class="who">{{template "token" .Token}}<span class="muted">{{.For}}</span></div>
-    <div class="rlist tbl checkl">
+    <div class="tbl checkl">
       {{range .Rows}}<div class="rrow{{if .LeftOut}} out{{end}}"><div title="{{.Email}}">{{.Email}}</div><div title="{{.Says}}">{{.Says}}</div></div>{{end}}
     </div>
     {{if .Nobody}}<p class="warnline">{{.Nobody}}</p>{{end}}

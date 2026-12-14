@@ -362,35 +362,30 @@
   .confirm > summary.rm { display: inline; padding: 0; border: 0; background: none; font-weight: 600; }
   .confirm > summary.rm:hover { background: none; text-decoration: underline; }
   .confirm[open] > summary:not(.rm) { background: var(--danger-soft); }
-  .confirmbox, .confirm .confirmbody { margin-top: 10px; padding: 14px 16px; border: 1px solid var(--off-line); border-radius: 12px; background: var(--danger-soft); color: var(--text); text-align: left; white-space: normal; }
+  .confirmbox, .confirm .confirmbody { margin-top: 10px; padding: 4px 0 4px 16px; border: 0; border-left: 4px solid var(--danger); border-radius: 0; background: none; color: var(--text); text-align: left; white-space: normal; }
   /* Spots and vignettes from Label: decoration that sits on the surface beside the words, with no frame, tint or card of its own, and left out of print. */
   .art { flex: none; max-width: 100%; }
-  .art-spot { width: 120px; }
   .art-spot-lg { width: 140px; }
-  .art-vignette { width: 300px; }
   .art-strip { flex: none; max-width: 720px; margin: 0 0 20px; }
   .stations { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); text-align: center; font-size: 13px; font-weight: 700; color: var(--muted); }
   .stations li { min-width: 0; overflow-wrap: anywhere; }
-  .emptyline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 8px 0; }
-  .emptyline > .muted { flex: 1 1 14em; min-width: 0; }
   .headart { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
   .headart > div:last-child { flex: 1 1 10em; min-width: 0; }
-  .confirm-suspend { margin: 14px 0 18px; }
-  .confirm .confirmbody.withscene { display: grid; grid-template-columns: minmax(0, 56ch) minmax(0, 300px); justify-content: start; column-gap: 24px; grid-template-areas: "text art" "form art"; align-items: start; padding: 4px 0 4px 20px; border: 0; border-left: 4px solid var(--danger); border-radius: 0; background: none; }
-  .withscene .cs-text { grid-area: text; }
-  .withscene .cs-art { grid-area: art; align-self: end; }
-  .withscene .cs-form { grid-area: form; }
-  @media (max-width: 720px) {
-    .confirm .confirmbody.withscene { grid-template-columns: minmax(0, 1fr); grid-template-areas: "text" "art" "form"; }
-    .withscene .cs-art { margin-bottom: 12px; width: 100%; max-width: 280px; }
-    .stations { font-size: 11px; }
-  }
+  .pv-confirms { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: flex-start; margin: 14px 0 18px; }
+  .pv-confirms > details[open] { flex: 1 1 100%; }
+  .confirm .bb-confirm { margin: 12px 0 0; }
+  @media (max-width: 720px) { .stations { font-size: 11px; } }
   @media print { .art { display: none; } }
-  .confirmbox button.danger, .confirm .confirmbody button.danger { background: var(--danger); border-color: var(--danger); color: var(--on-accent); }
-  .confirmbox p, .confirm .confirmbody p { min-height: 0; margin: 0 0 12px; font-size: 14px; color: var(--text); white-space: normal; }
+  .confirmbox button.danger, .confirm .confirmbody button.danger, .confirm .bb-confirm button.danger { background: var(--danger); border-color: var(--danger); color: var(--on-accent); }
+  .confirmbox p, .confirm .confirmbody p, .confirm .bb-confirm p { min-height: 0; margin: 0 0 12px; font-size: 14px; color: var(--text); white-space: normal; }
   .confirmbox .acts, .confirm .confirmbody .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .confirmbox form, .confirm .confirmbody form { margin: 0; }
-  .confirmbox button, .confirm .confirmbody button { margin: 0; }
+  .confirmbox form, .confirm .confirmbody form, .confirm .bb-confirm form { margin: 0; }
+  .confirmbox button, .confirm .confirmbody button, .confirm .bb-confirm button { margin: 0; }
+  /* Choices inside a section: no frame round each one. Thin dividers separate them and the chosen one has a rule on its left edge, which is the same shape the radio dot makes, so the choice never rests on colour alone. */
+  .fsec > .choice { margin: -4px 0; }
+  .choice, .dchoice { border-bottom: 1px solid var(--line); }
+  :not(.choice) + .choice, :not(.dchoice) + .dchoice { border-top: 1px solid var(--line); }
+  .choice:has(input:checked), .dchoice:has(input:checked) { box-shadow: inset 4px 0 0 var(--accent); }
   .inlineform { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
   .inlineform input[type=text], .inlineform input[type=email], .inlineform select { flex: 1 1 220px; width: auto; padding: 7px 10px; font-size: 14px; }
   .inlineform button { margin-top: 0; }
