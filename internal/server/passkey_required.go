@@ -31,18 +31,18 @@ const passkeySetupCodeTTL = totpSetupCodeTTL
 // is gathered here so that it can be read and changed in one place.
 const (
 	msgPkNeededLead = "This page can only be opened after you sign in with an approved passkey."
-	msgPkNeededHow  = "If a sysadmin has given you a setup code, you can add an approved passkey on"
+	msgPkNeededHow  = "If an administrator has given you a setup code, you can add an approved passkey on"
 	msgPkNeededLink = "Your passkeys"
 
 	msgPkSetupHas      = "You have an approved passkey."
-	msgPkSetupLabel    = "If a sysadmin has given you a setup code, enter the setup code here before you add a passkey:"
+	msgPkSetupLabel    = "If an administrator has given you a setup code, enter the setup code here before you add a passkey:"
 	msgPkSetupButton   = "Use this setup code"
 	msgPkSetupReady    = "Interlock has accepted the setup code. The next passkey you add on this device will be an approved passkey."
 	msgPkSetupWrong    = "The setup code is not correct. Please check the setup code and enter it again."
 	msgPkSetupTooMany  = "Too many setup codes have been entered. Please wait and try again."
 	msgPkSetupUnavail  = "Interlock could not check the setup code just now. Please try again in a moment."
 	msgPkSetupExpired  = "This page had expired. Please enter the setup code again."
-	msgPkSetupGone     = "The setup code has expired or has already been used, so Interlock has not added your passkey. Please ask a sysadmin for a new setup code."
+	msgPkSetupGone     = "The setup code has expired or has already been used, so Interlock has not added your passkey. Please ask an administrator for a new setup code."
 	tabPasskeyCodes    = "Passkey setup codes"
 	msgPkCodesSub      = "A setup code lets one person add an approved passkey. Give the setup code to the person directly, not by email."
 	msgPkCodesLabel    = "Email address of the person:"

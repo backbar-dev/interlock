@@ -86,7 +86,7 @@ func TestNewBrowserNoticeAfterACode(t *testing.T) {
 	}
 	want := "A new browser signed in to your account at auth.example.com on 7 December 2026 at 10:02 am, on Safari on iPhone, with a code sent to this address.\n\n" +
 		"If you signed in, there is nothing more to do.\n\n" +
-		"If you did not sign in, open Your sessions, sign out on every other device, then contact a sysadmin for assistance.\n\n" +
+		"If you did not sign in, open Your sessions, sign out on every other device, then contact an administrator for assistance.\n\n" +
 		"Your sessions: https://auth.example.com/sessions\n"
 	if got[0].Text != want {
 		t.Errorf("text = %q\nwant  %q", got[0].Text, want)
@@ -397,9 +397,9 @@ func TestAdminRemovingPasskeysNotifies(t *testing.T) {
 		t.Fatalf("notices = %+v, want one to %s", got, addr)
 	}
 	stamp := srv.noticeStamp(srv.now())
-	want := "A sysadmin removed every passkey from your account at auth.example.com on " + stamp + ".\n\n" +
+	want := "An administrator removed every passkey from your account at auth.example.com on " + stamp + ".\n\n" +
 		"You can still sign in with a code sent to this address, then add a new passkey on Your passkeys.\n\n" +
-		"If you did not ask for your passkeys to be removed, you can contact a sysadmin for assistance.\n\n" +
+		"If you did not ask for your passkeys to be removed, you can contact an administrator for assistance.\n\n" +
 		"Your passkeys: https://auth.example.com/passkeys\n"
 	if got[0].Text != want {
 		t.Errorf("text = %q\nwant  %q", got[0].Text, want)

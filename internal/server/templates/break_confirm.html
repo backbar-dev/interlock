@@ -29,7 +29,7 @@
 {{else if eq .Variant "test"}}
 <h1>The card works</h1>
 <div class="cardbox"><b>{{.Label}}</b>{{if .App}}This card opens {{.App}}.{{else}}This card gives emergency access without signing in.{{end}}</div>
-<p class="sub">You are signed in as an administrator, so the scan has been recorded as a test and has not given emergency access.</p>
+<p class="sub">You are signed in as a sysadmin, so the scan has been recorded as a test and has not given emergency access.</p>
 <a class="btn quiet" href="{{.CardURL}}">Open the card's page</a>
 {{end}}
 {{end}}

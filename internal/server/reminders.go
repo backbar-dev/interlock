@@ -33,7 +33,7 @@ const (
 	msgEndsPersonBody    = "Your access to %s as %s ends on %s. If you still need it after that date, you can ask %s to extend it.\n"
 	msgEndsAdminSubject  = "Access for %s ends on %s"
 	msgEndsAdminBody     = "%s holds %s in %s until %s. You can extend it on the app's page.\n\n%s\n"
-	msgEndsNoAdmin       = "a sysadmin"
+	msgEndsNoAdmin       = "an administrator"
 )
 
 // StartReminders checks for roles about to end shortly after start and then

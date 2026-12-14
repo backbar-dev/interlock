@@ -20,7 +20,7 @@ const (
 	msgNewBrowserByCode    = ", with a code sent to this address."
 	msgNewBrowserByPasskey = ", with a passkey."
 	msgNewBrowserOK        = "If you signed in, there is nothing more to do."
-	msgNewBrowserNotYou    = "If you did not sign in, open Your sessions, sign out on every other device, then contact a sysadmin for assistance."
+	msgNewBrowserNotYou    = "If you did not sign in, open Your sessions, sign out on every other device, then contact an administrator for assistance."
 )
 
 // notifyNewBrowser emails a person that a browser without a seen-browser
