@@ -31,16 +31,16 @@ const (
 	// override, because the address is in ADMIN_EMAILS.
 	msgStandingOverridden = "The settings list this address as an administrator, so the suspension on record is not applied."
 	// The confirmation, one sentence for each paragraph.
-	msgStandingAskEnds    = "A suspension signs %s out on every device and refuses every later sign-in and request from that address."
+	msgStandingAskEnds    = "A suspension signs %s out on every device, and refuses every later sign-in and request from that address."
 	msgStandingAskKeeps   = "A suspension keeps the roles, list memberships, team memberships, passkeys, end dates and open invitations that the address holds."
-	msgStandingAskAddress = "A suspension only stops this address, in every tagged form, and not the person's other addresses."
-	msgStandingAskCards   = "A suspension does not stop a break-glass card or a listed network."
-	msgStandingAskReview  = "The access review carries on during a suspension, so a role that goes unused can be removed before access is restored."
+	msgStandingAskAddress = "A suspension only stops this address, including any tagged form such as name+tag@example.com. The person's other addresses still work."
+	msgStandingAskCards   = "A suspended person can still use a break-glass card or a listed network."
+	msgStandingAskReview  = "The access review continues during a suspension, so an unused role can be removed before access is restored."
 	msgStandingAskRestore = "Restoring access returns what the address still holds."
 
 	// The page a person sees when the address has proved itself and is
 	// suspended.
-	msgStandingPage = "We have not signed you in, because access for this address has been suspended. To have access restored, you can contact an administrator."
+	msgStandingPage = "We have not signed you in, because access for this address is suspended. You can contact an administrator to have access restored."
 
 	// The notices after an action, and the refusals.
 	msgNoticeSuspended    = "Access for this address has been suspended, and every sign-in of the address has ended."
@@ -48,7 +48,7 @@ const (
 	msgWarnSuspendFailed  = "The suspension has not been saved. Please try again."
 	msgWarnRestoreFailed  = "Access has not been restored. Please try again."
 	msgWarnSuspendAdmin   = "The suspension has not been saved, because the settings list this address as an administrator."
-	msgWarnSuspendAddress = "The suspension has not been saved, because that is not a full email address."
+	msgWarnSuspendAddress = "The suspension has not been saved, because the address is not a full email address."
 
 	// The email to the other administrators.
 	msgStandingSubjectOn  = "Access for %s has been suspended"
