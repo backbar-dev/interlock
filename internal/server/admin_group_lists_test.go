@@ -27,13 +27,13 @@ func adminWithGroups(t *testing.T, groups ...string) (*Server, *client, string) 
 func TestBulkAddShowsConfirmationThenAddsTicked(t *testing.T) {
 	// Standard build only: uses the admin pages, which the demonstration build does not route.
 	standardOnly(t)
-	srv, c, tok := adminWithGroups(t, "team")
+	srv, c, tok := adminWithGroups(t, "nurses")
 	ctx := context.Background()
-	if err := addGroupMember(ctx, srv.store, "team", "old@example.com"); err != nil {
+	if err := addGroupMember(ctx, srv.store, "nurses", "old@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	paste := "Jane Citizen <Jane@Example.com>, old@example.com; bad@\nstranger@other.org\n jane@example.com"
-	rec := c.postForm("/admin/groups/team/members", url.Values{"csrf": {tok}, "emails": {paste}})
+	rec := c.postForm("/admin/groups/nurses/members", url.Values{"csrf": {tok}, "emails": {paste}})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("paste = %d, want the confirmation page", rec.Code)
 	}
@@ -49,15 +49,15 @@ func TestBulkAddShowsConfirmationThenAddsTicked(t *testing.T) {
 	if strings.Contains(body, "Citizen") {
 		t.Error("a display-name word was treated as an address")
 	}
-	if m, _ := srv.store.ListGroupMembers(ctx, "team"); len(m) != 1 {
+	if m, _ := srv.store.ListGroupMembers(ctx, "nurses"); len(m) != 1 {
 		t.Fatalf("members changed before confirmation: %v", m)
 	}
 	// Confirm with only one address ticked.
-	rec = c.postForm("/admin/groups/team/members/confirm", url.Values{"csrf": {tok}, "add": {"jane@example.com"}})
+	rec = c.postForm("/admin/groups/nurses/members/confirm", url.Values{"csrf": {tok}, "add": {"jane@example.com"}})
 	if rec.Code != http.StatusFound {
 		t.Fatalf("confirm = %d", rec.Code)
 	}
-	m, _ := srv.store.ListGroupMembers(ctx, "team")
+	m, _ := srv.store.ListGroupMembers(ctx, "nurses")
 	if want := []string{"jane@example.com", "old@example.com"}; !reflect.DeepEqual(m, want) {
 		t.Errorf("members = %v, want %v", m, want)
 	}
@@ -70,12 +70,12 @@ func TestBulkAddShowsConfirmationThenAddsTicked(t *testing.T) {
 func TestSingleValidAddressIsAddedDirectly(t *testing.T) {
 	// Standard build only: uses the admin pages, which the demonstration build does not route.
 	standardOnly(t)
-	srv, c, tok := adminWithGroups(t, "team")
-	rec := c.postForm("/admin/groups/team/members", url.Values{"csrf": {tok}, "emails": {"a@example.com"}})
+	srv, c, tok := adminWithGroups(t, "nurses")
+	rec := c.postForm("/admin/groups/nurses/members", url.Values{"csrf": {tok}, "emails": {"a@example.com"}})
 	if rec.Code != http.StatusFound {
 		t.Fatalf("single add = %d, want a redirect", rec.Code)
 	}
-	if m, _ := srv.store.ListGroupMembers(context.Background(), "team"); len(m) != 1 {
+	if m, _ := srv.store.ListGroupMembers(context.Background(), "nurses"); len(m) != 1 {
 		t.Errorf("members = %v", m)
 	}
 }
@@ -83,8 +83,8 @@ func TestSingleValidAddressIsAddedDirectly(t *testing.T) {
 func TestGroupListRoutesNeedCSRFAndRealGroups(t *testing.T) {
 	// Standard build only: uses the admin pages, which the demonstration build does not route.
 	standardOnly(t)
-	_, c, tok := adminWithGroups(t, "team", "other")
-	for _, p := range []string{"/admin/groups/team/members", "/admin/groups/team/members/confirm", "/admin/groups/team/includes", "/admin/groups/team/includes/delete"} {
+	_, c, tok := adminWithGroups(t, "nurses", "other")
+	for _, p := range []string{"/admin/groups/nurses/members", "/admin/groups/nurses/members/confirm", "/admin/groups/nurses/includes", "/admin/groups/nurses/includes/delete"} {
 		if rec := c.postForm(p, url.Values{"emails": {"a@example.com"}, "add": {"a@example.com"}, "included": {"other"}}); rec.Code != http.StatusForbidden {
 			t.Errorf("%s without CSRF = %d, want 403", p, rec.Code)
 		}
@@ -92,7 +92,7 @@ func TestGroupListRoutesNeedCSRFAndRealGroups(t *testing.T) {
 	if rec := c.postForm("/admin/groups/nope/members", url.Values{"csrf": {tok}, "emails": {"a@example.com"}}); rec.Code != http.StatusNotFound {
 		t.Errorf("add to missing group = %d, want 404", rec.Code)
 	}
-	if rec := c.postForm("/admin/groups/team/includes", url.Values{"csrf": {tok}, "included": {"nope"}}); rec.Code != http.StatusNotFound {
+	if rec := c.postForm("/admin/groups/nurses/includes", url.Values{"csrf": {tok}, "included": {"nope"}}); rec.Code != http.StatusNotFound {
 		t.Errorf("include of missing group = %d, want 404", rec.Code)
 	}
 }

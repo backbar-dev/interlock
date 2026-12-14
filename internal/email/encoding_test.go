@@ -77,13 +77,13 @@ func TestBuildMIMEEncodesOnlyNonASCIISubjects(t *testing.T) {
 	if !strings.Contains(plain, "\r\nSubject: Your sign-in code\r\n") {
 		t.Errorf("an ASCII subject was changed")
 	}
-	raw := buildMIME("auth@example.com", Message{To: "a@example.com", Subject: "Teams in Ngā Tāngata have changed", Text: "t"})
+	raw := buildMIME("auth@example.com", Message{To: "a@example.com", Subject: "Lists in Ngā Tāngata have changed", Text: "t"})
 	m, err := mail.ReadMessage(bytes.NewReader(raw))
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, err := new(mime.WordDecoder).DecodeHeader(m.Header.Get("Subject"))
-	if err != nil || got != "Teams in Ngā Tāngata have changed" {
+	if err != nil || got != "Lists in Ngā Tāngata have changed" {
 		t.Errorf("subject decoded to %q, %v", got, err)
 	}
 	if strings.ContainsAny(m.Header.Get("Subject"), "āĀ") {

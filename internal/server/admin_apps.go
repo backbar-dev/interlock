@@ -142,9 +142,7 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 func closedAppLines(w *rolesWorld) []attentionLine {
 	var out []attentionLine
 	for _, a := range w.m.Sorted() {
-		// A @team app's roles are held within its teams, which its
-		// own page lists; its app-wide grants are leftovers (leftoverLines).
-		if a.Team || anyHolder(w, a) {
+		if anyHolder(w, a) {
 			continue
 		}
 		link := "/admin/apps/" + a.Name
@@ -161,11 +159,6 @@ func closedAppLines(w *rolesWorld) []attentionLine {
 func leftoverLines(w *rolesWorld) []attentionLine {
 	var out []attentionLine
 	for _, a := range w.m.Sorted() {
-		if a.Team && len(w.assigned2(a.Name)) > 0 {
-			out = append(out, attentionLine{Link: "/admin/apps/" + a.Name, Name: a.Label, After: msgTeamLeftLine,
-				Item: waitItem{App: a.Name, AppLabel: a.Label, Title: fmt.Sprintf(msgTeamWaitLeftTitle, a.Label), Detail: msgTeamWaitLeftDetail, Button: msgWaitOpenApp, Href: "/admin/apps/" + a.Name}})
-			continue
-		}
 		for _, as := range w.assigned2(a.Name) {
 			if _, ok := a.Roles[as.Role]; !ok {
 				out = append(out, attentionLine{Link: "/admin/apps/" + a.Name, Name: a.Label, After: msgLeftoverLine,
@@ -364,9 +357,6 @@ type appView struct {
 	// PickerDone closes a picker. ChangesNone is the changes bar while
 	// nothing is unsaved.
 	PickerDone, ChangesNone string
-	// Teams is the Teams section of a @team app, which takes
-	// the place of the app-wide role holders (teams.go).
-	Teams *teamSectionView
 }
 
 type roleOption struct{ Role, Label string }
@@ -463,21 +453,6 @@ func (s *Server) renderApp(w http.ResponseWriter, r *http.Request, status int, a
 	v.Review = review
 	v.PickerDone = msgPickerDone
 	v.ChangesNone = msgChangesNone
-	if a.Team && !s.isRemoved(a) {
-		retire := ""
-		if r.Method == http.MethodGet {
-			retire = r.URL.Query().Get("retire")
-		}
-		if v.Teams, err = s.teamSection(r.Context(), world, a, retire); err != nil {
-			s.adminError(w, r)
-			return
-		}
-		// Every app-wide grant is listed once, under the Teams
-		// section's leftovers.
-		v.GiveHref, v.Ignored, v.CardLeft = "", nil, nil
-
-	}
-
 	if r.Method == http.MethodGet {
 		// "Give access" on the People page opens a picker with the
 		// person's address in it.

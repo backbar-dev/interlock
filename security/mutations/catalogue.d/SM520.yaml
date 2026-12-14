@@ -2,7 +2,7 @@
 
 - id: SM520
   control: "A save drops a take that names no assignment now held, so it is neither recorded nor emailed."
-  row: G99
+  row: G82
   asvs: V5.1.1
   file: internal/server/admin_app_review.go
   package: ./internal/server

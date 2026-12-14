@@ -43,8 +43,6 @@ import (
 //	@role-note<TAB>app<TAB>role<TAB>note  one sentence on what role lets a
 //	                                      person do, shown where an
 //	                                      administrator gives the role
-//	@team<TAB>app                   the app's people belong to isolated
-//	                                  teams (see Team)
 //	@require<TAB>app<TAB>condition  a condition every admission to the app
 //	                                  must meet (see Conditions)
 //
@@ -85,14 +83,6 @@ import (
 // each logged and skipped. A keyword the gateway does not
 // know is logged and skipped, so a newer scaffold can add one.
 //
-// A @team line opts the app into teams: every role in it is held
-// within one team (internal/store teams), and nothing app-wide
-// gives one. Its lines are read before every other keyword line, so that a
-// @card-role or @card-page line for a @team app, which would let a card
-// hold a role outside any team, is logged and skipped wherever it
-// stands in the file. A second @team line for an app is logged and
-// skipped.
-//
 // Conditions. A @require line puts a condition on the app's door: every
 // admission to the app must meet it, whatever role the reader holds. One
 // line may name several conditions. The gateway knows one condition:
@@ -107,9 +97,14 @@ import (
 // It is recognised however it is spaced or cased, and a line the gateway
 // cannot apply in full (it names no declared app, no condition, or a
 // condition this gateway does not know) is recorded in Manifest.Problems,
-// with which the gateway refuses to start. The lines are read with the
-// @team lines, before every other keyword line, so that a @card-role or
-// @card-page line for an app that requires a passkey is logged and skipped.
+// with which the gateway refuses to start. The lines are read before every
+// other keyword line, so that a @card-role or @card-page line for an app
+// that requires a passkey is logged and skipped.
+//
+// Teams have been removed from Backbar. A manifest that still carries a
+// @team line, or its older name @tenant, however spaced or cased, is // retired-term-ok
+// recorded in Manifest.Problems, so the gateway refuses to start rather
+// than serve the app's groups from one set of records (removedTeamLine).
 const (
 	lineLabel    = "@label"
 	lineSource   = "@source"
@@ -119,13 +114,7 @@ const (
 	lineCardRole = "@card-role"
 	lineRoleNote = "@role-note"
 	lineContract = "@contract"
-	lineTeam     = "@team"
 	lineRequire  = "@require"
-	// lineTenant is the old name of lineTeam, accepted for this release so
-	// that a manifest rendered before the rename still loads. Remove it, and
-	// its uses below, with the other items of the migration-cleanup in
-	// design-docs/proposals/admin-simplification.md.
-	lineTenant = "@tenant"
 )
 
 // maxContract is the largest guard contract a manifest may declare, so that
@@ -153,11 +142,6 @@ type App struct {
 	// RoleNotes are the @role-note lines: role -> one sentence on what it
 	// lets a person do.
 	RoleNotes map[string]string
-	// Team is set by a @team line: the app's roles are held only within
-	// a team, and the signed note carries the chosen team as its
-	// team. No domain group, list, network, guests, card, invitation or
-	// app-wide person grant gives a role in such an app.
-	Team bool
 	// Passkey is set by the passkey condition of a @require line: the app
 	// admits only a person's own sign-in made with a verified passkey. No network and no card is
 	// admitted, and no card role or card page is read for it.
@@ -243,20 +227,6 @@ func (m Manifest) Grants(as store.RoleAssignment) bool {
 // so that a person, group, network or guests can hold it.
 func (m Manifest) Ordinary(app, role string) bool {
 	return m.Has(app, role) && !m.CardRole(app, role)
-}
-
-// AppWide reports whether role is an ordinary role of app that an app-wide
-// grant (a domain group, list, network, guests or a person given the role
-// in the whole app) can hold: false for every role of a @team app, whose
-// roles are held only within a team.
-func (m Manifest) AppWide(app, role string) bool {
-	return m.Ordinary(app, role) && !m.Team(app)
-}
-
-// Team reports whether app is declared and opted into teams.
-func (m Manifest) Team(app string) bool {
-	a, ok := m.Apps[app]
-	return ok && a.Team
 }
 
 // Passkey reports whether app is declared and admits only a sign-in made
@@ -382,6 +352,7 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	apps := map[string]*App{}
 	hosts := map[string]map[string]struct{}{}
 	var keywords []keywordLine
+	var teamProblems []string
 	sc := bufio.NewScanner(r)
 	n := 0
 	for sc.Scan() {
@@ -392,6 +363,11 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 		}
 		if f, ok := requireLine(line); ok {
 			keywords = append(keywords, keywordLine{n: n, f: f})
+			continue
+		}
+		if p, ok := removedTeamLine(line, n); ok {
+			logf("app roles: %s", p)
+			teamProblems = append(teamProblems, p)
 			continue
 		}
 		f := strings.Split(line, "\t")
@@ -455,18 +431,15 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	// are read last.
 	var cards []keywordLine
 	contract, sawContract := 0, false
-	var problems []string
-	// @team lines first, so that every card line is checked against them.
+	problems := teamProblems
+	// @require lines first, so that every card line is checked against them.
 	for _, k := range keywords {
-		if isTeamLine(k) {
-			parseTeam(apps, k, logf)
-		}
 		if k.f[0] == lineRequire {
 			problems = append(problems, parseRequire(apps, k, logf)...)
 		}
 	}
 	for _, k := range keywords {
-		if isTeamLine(k) || k.f[0] == lineRequire {
+		if k.f[0] == lineRequire {
 			continue
 		}
 		if k.f[0] == lineContract {
@@ -506,30 +479,25 @@ func parseContract(k keywordLine, logf func(string, ...any)) int {
 	return n
 }
 
-// isTeamLine reports whether k opts an app into teams: @team, or the
-// deprecated @tenant (lineTenant), which means the same.
-func isTeamLine(k keywordLine) bool { return k.f[0] == lineTeam || k.f[0] == lineTenant }
+// removedTeamLines are the keywords that once opted an app into teams:
+// @team, and @tenant, its name before that. // retired-term-ok
+var removedTeamLines = []string{"@team", "@tenant"} // retired-term-ok
 
-// parseTeam reads a @team line, or a @tenant line, which it treats the same
-// and logs as deprecated (lineTenant).
-func parseTeam(apps map[string]*App, k keywordLine, logf func(string, ...any)) {
-	if k.f[0] == lineTenant {
-		logf("app roles: line %d: %s is deprecated and is read as %s; render the manifest again with a renderer that writes %s", k.n, lineTenant, lineTeam, lineTeam)
+// removedTeamLine reports whether line, the manifest's line n, is a @team or
+// @tenant line, however spaced or cased, and returns the problem that // retired-term-ok
+// refuses it. Teams have been removed from Backbar, and an app that still
+// declared one would otherwise serve every group from one set of records.
+func removedTeamLine(line string, n int) (string, bool) {
+	toks := strings.Fields(line)
+	if len(toks) == 0 {
+		return "", false
 	}
-	if len(k.f) != 2 {
-		logf("app roles: line %d: %s wants 2 tab-separated fields, got %d", k.n, k.f[0], len(k.f))
-		return
+	for _, kw := range removedTeamLines {
+		if strings.EqualFold(toks[0], kw) {
+			return fmt.Sprintf("line %d: teams have been removed from Backbar, so delete the %s line and run a separate copy of the app for each group that needs its own records", n, kw), true
+		}
 	}
-	name := strings.TrimSpace(k.f[1])
-	a := apps[name]
-	switch {
-	case a == nil:
-		logf("app roles: line %d: %s names app %q, which declares no roles here", k.n, k.f[0], name)
-	case a.Team:
-		logf("app roles: line %d: %s for %s declared twice", k.n, k.f[0], name)
-	default:
-		a.Team = true
-	}
+	return "", false
 }
 
 // CondPasskey is the condition that an app admits only a sign-in made with
@@ -659,10 +627,6 @@ func parseKeyword(apps map[string]*App, k keywordLine, logf func(string, ...any)
 		}
 		a.Paths = append(a.Paths, p)
 	case lineCardPage:
-		if a.Team {
-			logf("app roles: line %d: %s is a team app (@team), where no card holds a role, so its card page is skipped", k.n, a.Name)
-			return
-		}
 		if a.Passkey {
 			logf("app roles: line %d: %s requires a passkey (@require), where no card is admitted, so its card page is skipped", k.n, a.Name)
 			return
@@ -684,10 +648,6 @@ func parseKeyword(apps map[string]*App, k keywordLine, logf func(string, ...any)
 		}
 		a.CardPages = append(a.CardPages, CardPage{Path: path, Label: label})
 	case lineCardRole:
-		if a.Team {
-			logf("app roles: line %d: %s is a team app (@team), where no card holds a role, so its card role is skipped", k.n, a.Name)
-			return
-		}
 		if a.Passkey {
 			logf("app roles: line %d: %s requires a passkey (@require), where no card is admitted, so its card role is skipped", k.n, a.Name)
 			return

@@ -65,7 +65,7 @@ var registryFrozen atomic.Bool
 
 // RegisterReplay adds a kind of removal that Replay makes again with fn,
 // given entries of exactly args arguments. A demonstration build registers
-// its team revocation this way, from an init function, so the standard
+// its visit revocation this way, from an init function, so the standard
 // build knows no such kind. Registering a kind twice, or one of the
 // built-in kinds, or registering one after a guard has been opened or a
 // replay made, panics. An entry of a kind nobody registered fails at
@@ -76,9 +76,11 @@ func RegisterReplay(kind string, args int, fn func(ctx context.Context, db DB, a
 	}
 	switch kind {
 	case KindPasskey, KindCard, KindCardReplaced, KindAuthenticator, KindMember, KindSync, KindGroup,
-		KindInclude, KindDomain, KindRole, KindRoleUntil, KindReader, KindGuest, KindSuspend, KindCheckpoint, KindVoid,
-		KindTeam, KindTeamMember, KindTeamRole, KindTeamCreated, "":
+		KindInclude, KindDomain, KindRole, KindRoleUntil, KindReader, KindGuest, KindSuspend, KindCheckpoint, KindVoid, "":
 		panic("restoreguard: " + kind + " is a built-in kind")
+	}
+	if removedKinds[kind] {
+		panic("restoreguard: " + kind + " is a removed kind")
 	}
 	if _, dup := extraKinds[kind]; dup {
 		panic("restoreguard: " + kind + " is registered twice")
@@ -86,16 +88,15 @@ func RegisterReplay(kind string, args int, fn func(ctx context.Context, db DB, a
 	extraKinds[kind] = extraKind{args, fn}
 }
 
-// legacyKinds are the kinds this ledger held before the workspace was renamed
-// the team. A ledger written by an earlier release still holds them, in lines
-// that are never rewritten, so replayOne reads each as the kind it became.
-// Remove the map, and its use in replayOne, with the other items of the
-// migration-cleanup in design-docs/proposals/admin-simplification.md.
-var legacyKinds = map[string]string{
-	"workspace-created": KindTeamCreated,
-	"workspace":         KindTeam,
-	"workspace-member":  KindTeamMember,
-	"workspace-role":    KindTeamRole,
+// removedKinds are the kinds of the teams, which have been removed from
+// Backbar, under their names before and after the workspace was renamed // retired-term-ok
+// the team. A ledger written by an earlier release may still hold them, in
+// lines that are never rewritten. The database holds no team to remove
+// again, so replayOne makes nothing of them, and they count neither as made
+// nor as failed. No build may register one again.
+var removedKinds = map[string]bool{
+	"team-created": true, "team": true, "team-member": true, "team-role": true,
+	"workspace-created": true, "workspace": true, "workspace-member": true, "workspace-role": true, // retired-term-ok
 }
 
 // endSessionsOf deletes the sessions of an address, in any tagged form, from
@@ -117,8 +118,8 @@ func (g *Guard) endSessionsOf(ctx context.Context, key string) error {
 
 func (g *Guard) replayOne(ctx context.Context, e Entry, out *Replayed) error {
 	db := g.db
-	if k, ok := legacyKinds[e.Kind]; ok {
-		e.Kind = k
+	if removedKinds[e.Kind] {
+		return nil
 	}
 	if x, ok := extraKinds[e.Kind]; ok {
 		if len(e.Args) != x.args {
@@ -129,15 +130,13 @@ func (g *Guard) replayOne(ctx context.Context, e Entry, out *Replayed) error {
 	want := map[string]int{
 		KindPasskey: 1, KindCard: 1, KindCardReplaced: 1, KindAuthenticator: 2, KindMember: 2,
 		KindGroup: 1, KindInclude: 2, KindDomain: 2, KindRole: 4, KindRoleUntil: 5, KindReader: 2,
-		KindTeam: 2, KindTeamRole: 4, KindTeamCreated: 2, KindSuspend: 1,
+		KindSuspend: 1,
 	}
 	n, known := want[e.Kind]
 	var bad bool
 	switch {
 	case e.Kind == KindSync:
 		bad = len(e.Args) < 2
-	case e.Kind == KindTeamMember:
-		bad = len(e.Args) != 3 && len(e.Args) != 4
 	case e.Kind == KindGuest:
 		bad = len(e.Args) < 1
 	case !known:
@@ -252,21 +251,6 @@ func (g *Guard) replayOne(ctx context.Context, e Entry, out *Replayed) error {
 		}
 		out.Suspensions++
 		return nil
-	case KindTeamCreated:
-		return db.ReserveTeamID(ctx, a[0], a[1], time.Unix(e.At, 0))
-	case KindTeam:
-		return db.RetireTeam(ctx, a[0], a[1], time.Unix(e.At, 0), nil)
-	case KindTeamMember:
-		if len(a) == 4 {
-			n, err := strconv.ParseInt(a[3], 10, 64)
-			if err != nil {
-				return err
-			}
-			return db.NarrowTeamMember(ctx, a[0], a[1], a[2], time.Unix(n, 0))
-		}
-		return db.RemoveTeamMember(ctx, a[0], a[1], a[2], nil)
-	case KindTeamRole:
-		return db.TakeTeamRole(ctx, a[0], a[1], a[2], a[3], nil)
 	}
 	return nil
 }

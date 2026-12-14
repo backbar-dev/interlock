@@ -207,17 +207,6 @@ const (
 	AdminActionPasskeySetupUsed = "passkey_setup_used"
 	AdminActionTOTPEnrol        = "totp_enrol"
 	AdminActionTOTPReplace      = "totp_replace"
-	// Teams of a @team app (teams.go): a team created or
-	// retired (target "app:team", detail its name), a member added,
-	// their end changed or removed (target "app:team", detail the
-	// address, and " until <date>" for an end), and a role given to or taken
-	// from a member (target "app:team", detail "role address").
-	AdminActionTeamCreate       = "team_create"
-	AdminActionTeamRetire       = "team_retire"
-	AdminActionTeamMemberAdd    = "team_member_add"
-	AdminActionTeamMemberRemove = "team_member_remove"
-	AdminActionTeamRoleGive     = "team_role_give"
-	AdminActionTeamRoleTake     = "team_role_take"
 )
 
 // GroupSyncState is the outcome of the last sync of a feed-filled group.

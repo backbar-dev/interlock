@@ -1,0 +1,14 @@
+# Teams removed: the store drops an earlier release's team tables (G94)
+
+- id: SM661
+  control: "Opening the store drops the team tables an earlier release left, and keeps every other row."
+  row: G94
+  asvs: V8.2.1
+  file: internal/store/removed_teams.go
+  package: ./internal/store
+  tests:
+    - TestOpenDropsTheTeamTablesAndKeepsEverythingElse
+  find: |
+    		held, err := hasTable(tx, t)
+  replace: |
+    		held, err := false, error(nil)

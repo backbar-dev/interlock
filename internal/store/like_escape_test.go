@@ -29,10 +29,10 @@ func TestLikeContainsEscapes(t *testing.T) {
 func TestFindGroupMembersEscapesLike(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	if err := s.CreateGroup(ctx, "team", "Team"); err != nil {
+	if err := s.CreateGroup(ctx, "nurses", "Nurses"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.AddGroupMembers(ctx, "team", []string{"a_b@example.org", "axb@example.org", "pct%x@example.org", `back\slash@example.org`}); err != nil {
+	if _, err := s.AddGroupMembers(ctx, "nurses", []string{"a_b@example.org", "axb@example.org", "pct%x@example.org", `back\slash@example.org`}); err != nil {
 		t.Fatal(err)
 	}
 	for q, want := range map[string][]string{

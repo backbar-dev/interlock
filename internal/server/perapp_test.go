@@ -409,7 +409,7 @@ func TestDeniedPageHintsAtNameAddress(t *testing.T) {
 	for _, tc := range []struct {
 		email string
 		hint  bool
-	}{{"smithteam@example.com", true}, {"646332@example.com", true}, {"joe.bloggs@example.com", false}} {
+	}{{"smithjones@example.com", true}, {"646332@example.com", true}, {"joe.bloggs@example.com", false}} {
 		c := newClient(t, srv.Handler())
 		loginAs(t, c, sender, tc.email, nil)
 		body := c.get("/denied?rd=https://app.example.com/", nil).Body.String()

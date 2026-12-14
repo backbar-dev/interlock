@@ -33,7 +33,7 @@ const (
 	msgStandingOverridden = "The settings list this address as a sysadmin, so the suspension on record is not applied."
 	// The confirmation, one sentence for each paragraph.
 	msgStandingAskEnds    = "A suspension signs %s out on every device, and refuses every later sign-in and request from that address."
-	msgStandingAskKeeps   = "A suspension keeps the roles, list memberships, team memberships, passkeys, end dates and open invitations that the address holds."
+	msgStandingAskKeeps   = "A suspension keeps the roles, list memberships, passkeys, end dates and open invitations that the address holds."
 	msgStandingAskAddress = "A suspension only stops this address, including any tagged form such as name+tag@example.com. The person's other addresses still work."
 	msgStandingAskCards   = "A suspended person can still use a break-glass card or a listed network."
 	msgStandingAskReview  = "The access review continues during a suspension, so an unused role can be removed before access is restored."

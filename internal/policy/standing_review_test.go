@@ -12,8 +12,8 @@ package policy
 //	ReasonSuspended string  // the decision log's reason for it
 //
 // The Standing step sits after the refusals of an unmapped kind and of the
-// deploy check, and before the guard, the app, its conditions, the team and
-// the roles ("What holds" 4; review finding 9).
+// deploy check, and before the guard, the app, its conditions and the
+// roles ("What holds" 4; review finding 9).
 
 import (
 	"net/netip"
@@ -77,8 +77,8 @@ func stRefusedAtStanding(t *testing.T, what string, d Decision) {
 	if d.Outcome != DeniedSuspended || d.Reason != ReasonSuspended {
 		t.Errorf("%s: %s (%s), want %s (%s)", what, d.Outcome, d.Reason, DeniedSuspended, ReasonSuspended)
 	}
-	if d.User != "" || d.Roles != nil || d.Reader != "" || d.Team != "" {
-		t.Errorf("%s: the refusal carries an identity: user %q roles %v reader %q team %q", what, d.User, d.Roles, d.Reader, d.Team)
+	if d.User != "" || d.Roles != nil || d.Reader != "" {
+		t.Errorf("%s: the refusal carries an identity: user %q roles %v reader %q", what, d.User, d.Roles, d.Reader)
 	}
 	if d.MayRecheck {
 		t.Errorf("%s: a refusal at Standing offers a recheck, which a fresh read of groups cannot change", what)
@@ -136,39 +136,20 @@ func TestStandingComesBeforeTheGuardChecks(t *testing.T) {
 	}
 }
 
-// "What holds" 4: Standing comes before the app's conditions and the team.
-// A suspended person with a verified passkey is not admitted at a @require
-// passkey app, and is refused at Standing rather than with the passkey
-// outcome; at a @team app the person is not sent to choose a team, and no
-// team is named.
-func TestStandingComesBeforeConditionsAndTeams(t *testing.T) {
+// "What holds" 4: Standing comes before the app's conditions. A suspended
+// person with a verified passkey is not admitted at a @require passkey app,
+// and is refused at Standing rather than with the passkey outcome.
+func TestStandingComesBeforeConditions(t *testing.T) {
 	m := stManifest(t,
 		"vault\tuser\tUser\tvault.example.com\n"+
 			"vault\tadmin\tAdministrator\tvault.example.com\n"+
-			"@require\tvault\tpasskey\n"+
-			"rota\tuser\tUser\trota.example.com\n"+
-			"rota\tadmin\tAdministrator\trota.example.com\n"+
-			"@team\trota\n")
-	if !m.Passkey("vault") || !m.Team("rota") {
-		t.Fatal("the manifest lacks its marks")
+			"@require\tvault\tpasskey\n")
+	if !m.Passkey("vault") {
+		t.Fatal("the manifest lacks its mark")
 	}
-	for _, app := range []string{"vault", "rota"} {
-		in := stInput(t, m, Staff, true)
-		in.Guard.App, in.Guard.Host = app, app+".example.com"
-		stRefusedAtStanding(t, app, Decide(in))
-	}
-	// The team fixture of team_test.go: amy is a member of north and south.
-	// In good standing, with no choice, she is sent to choose; with a
-	// choice, she is admitted within it. Suspended, she is refused at
-	// Standing either way.
-	for _, chosen := range []string{"", "north"} {
-		in := teamInput(t, Staff, stAmy, "user", chosen)
-		if d := Decide(in); d.Outcome != ChooseTeam && d.Outcome != Allow {
-			t.Fatalf("control, chosen %q: %s (%s)", chosen, d.Outcome, d.Reason)
-		}
-		in.Reader.Suspended = true
-		stRefusedAtStanding(t, "team app, chosen "+chosen, Decide(in))
-	}
+	in := stInput(t, m, Staff, true)
+	in.Guard.App, in.Guard.Host = "vault", "vault.example.com"
+	stRefusedAtStanding(t, "vault", Decide(in))
 }
 
 // "What holds" 4: Standing comes after the checks on the kind of session. An

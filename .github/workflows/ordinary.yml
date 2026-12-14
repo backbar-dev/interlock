@@ -90,7 +90,7 @@ jobs:
 
   retired-terms:
     # A change may not add a retired name (scripts/retired-terms.json),
-    # such as workspace or tenant for team (retired-term-ok). Only added lines are read,
+    # such as workspace or tenant (retired-term-ok). Only added lines are read,
     # so history and the compatibility aliases stay; a line that quotes an
     # old name to map it carries the marker retired-term-ok. The script is
     # Machine's, copied unchanged.

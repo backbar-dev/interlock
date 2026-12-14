@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -83,7 +84,7 @@ func TestMint(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Unix(1_800_000_000, 0)
-	tok := mustMint(s.Mint("enquiries", "alice@example.com", "user,admin", "person", "", now))
+	tok := s.Mint("enquiries", "alice@example.com", "user,admin", "person", now)
 	pub, _ := base64.RawURLEncoding.DecodeString(rfc8037X)
 	h, c := verify(t, tok, pub)
 	if len(h) != 3 || h["alg"] != "EdDSA" || h["typ"] != "JWT" || h["kid"] != rfc8037Thumbprint {
@@ -103,7 +104,7 @@ func TestMint(t *testing.T) {
 	if len(c) != len(want)+1 {
 		t.Errorf("claims = %v, want exactly %d", c, len(want)+1)
 	}
-	if again := mustMint(s.Mint("enquiries", "alice@example.com", "user,admin", "person", "", now)); again == tok {
+	if again := s.Mint("enquiries", "alice@example.com", "user,admin", "person", now); again == tok {
 		t.Error("two tokens for the same request are identical; jti is not random")
 	}
 	// A changed byte anywhere breaks the signature.
@@ -248,10 +249,48 @@ func TestParseKeySetRefusesPointsOffTheCurve(t *testing.T) {
 	}
 }
 
-// mustMint is a note from a Mint the test expects to succeed.
-func mustMint(tok string, err error) string {
+// Teams have been removed from Backbar, so neither note carries a team or
+// tenant claim, under any spelling: the claims are exactly the eight that // retired-term-ok
+// every note holds.
+func TestNotesCarryNoTeamOrTenantClaim(t *testing.T) { // retired-term-ok
+	ed, err := NewSigner(rfcSeed(t), "https://auth.example.com")
 	if err != nil {
-		panic(err)
+		t.Fatal(err)
 	}
-	return tok
+	ml, err := NewMLDSASigner(rfc9964Seed(t, loadRFC9964(t)), "https://auth.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Unix(1_800_000_000, 0)
+	notes := map[string]string{
+		"Ed25519":   ed.Mint("canteen", "amy@example.com", "user", "person", now),
+		"ML-DSA-87": ml.Mint("canteen", "amy@example.com", "user", "person", now),
+		"cached":    NewNoteCache(ml).Mint("canteen", "amy@example.com", "user", "person", now),
+	}
+	want := []string{"aud", "exp", "iat", "iss", "jti", "reader", "roles", "sub"}
+	for name, tok := range notes {
+		parts := strings.Split(tok, ".")
+		if len(parts) != 3 {
+			t.Fatalf("%s: %d parts", name, len(parts))
+		}
+		raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if lower := strings.ToLower(string(raw)); strings.Contains(lower, "team") || strings.Contains(lower, "tenant") { // retired-term-ok
+			t.Errorf("%s: the claims name a team or tenant: %s", name, raw) // retired-term-ok
+		}
+		c := map[string]any{}
+		if err := json.Unmarshal(raw, &c); err != nil {
+			t.Fatal(err)
+		}
+		var keys []string
+		for k := range c {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		if !slices.Equal(keys, want) {
+			t.Errorf("%s: claims %v, want exactly %v", name, keys, want)
+		}
+	}
 }

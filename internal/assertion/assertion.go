@@ -21,7 +21,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math/big"
@@ -61,48 +60,6 @@ type Claims struct {
 	Iat    int64  `json:"iat"`
 	Exp    int64  `json:"exp"`
 	Jti    string `json:"jti"`
-	// Team is the team the session belongs to. It is left out of the
-	// JSON when empty, never sent as "" or null, so a note from a session
-	// with no team has no team key at all. The standard build has
-	// no session with a team, so it never sends the claim. When
-	// present it matches ValidTeam.
-	Team string `json:"team,omitempty"`
-	// Tenant is the same value as Team, under the claim's name before the
-	// rename to team. It is deprecated: it is signed beside team so that an
-	// app that still reads tenant (Circuit before teams step 5) keeps its
-	// team scoping, and it is removed once Circuit reads team. Adding team
-	// beside it is additive, so the contract stays at version 1.
-	Tenant string `json:"tenant,omitempty"`
-}
-
-// ErrTeam is Mint's refusal of a team that ValidTeam refuses.
-var ErrTeam = errors.New("assertion: the team must start with a lower-case letter and hold at most 64 lower-case letters, digits, hyphens and underscores")
-
-// ValidTeam reports whether t is a team a note may carry: one to 64
-// bytes, the first a lower-case ASCII letter and each other a lower-case
-// ASCII letter, a digit, "-" or "_" (^[a-z][a-z0-9_-]{0,63}$). The letter
-// first keeps a team from reading as a number, so that "0100" and "100"
-// can never compare equal in a column with numeric affinity. The empty
-// team, meaning none, is not valid here; Mint leaves it out instead.
-func ValidTeam(t string) bool {
-	if len(t) == 0 || len(t) > 64 || t[0] < 'a' || t[0] > 'z' {
-		return false
-	}
-	for i := 1; i < len(t); i++ {
-		c := t[i]
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
-			return false
-		}
-	}
-	return true
-}
-
-// checkTeam is Mint's check of a team: empty (none) or valid.
-func checkTeam(t string) error {
-	if t != "" && !ValidTeam(t) {
-		return ErrTeam
-	}
-	return nil
 }
 
 // Signer mints assertions with one key, for one issuer.
@@ -139,26 +96,21 @@ func (s *Signer) PublicKey() ed25519.PublicKey { return s.key.Public().(ed25519.
 
 // Mint returns a compact JWS for an admitted request to the app aud, with
 // sub, roles and reader exactly as the gateway sends them in Remote-User,
-// Remote-Roles and Remote-Reader, and the session's team, empty for none.
-// It refuses a team ValidTeam refuses (ErrTeam), and signs nothing.
-func (s *Signer) Mint(aud, sub, roles, reader, team string, now time.Time) (string, error) {
-	if err := checkTeam(team); err != nil {
-		return "", err
-	}
+// Remote-Roles and Remote-Reader.
+func (s *Signer) Mint(aud, sub, roles, reader string, now time.Time) string {
 	var jti [12]byte // 96 bits
 	rand.Read(jti[:])
 	iat := now.Unix()
 	c, err := json.Marshal(Claims{
 		Iss: s.iss, Aud: aud, Sub: sub, Roles: roles, Reader: reader,
 		Iat: iat, Exp: iat + int64(Lifetime/time.Second), Jti: b64.EncodeToString(jti[:]),
-		Team: team, Tenant: team,
 	})
 	if err != nil {
 		// Claims holds only strings and integers, which always encode.
 		panic(err)
 	}
 	signing := s.header + "." + b64.EncodeToString(c)
-	return signing + "." + b64.EncodeToString(ed25519.Sign(s.key, []byte(signing))), nil
+	return signing + "." + b64.EncodeToString(ed25519.Sign(s.key, []byte(signing)))
 }
 
 // Thumbprint is the RFC 7638 JWK thumbprint of an Ed25519 public key: the

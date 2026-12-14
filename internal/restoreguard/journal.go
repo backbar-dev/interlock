@@ -30,21 +30,6 @@ const (
 	// and ending the address's sessions. Restoring access is never recorded,
 	// since a replay only narrows what is held.
 	KindSuspend = "suspend" // address
-	// Teams of a @team app. A retirement is replayed as a retirement,
-	// inserting the retired row when the restored database lacks it, so
-	// that the ID is never used again. A membership's removal is replayed as
-	// a removal, with the member's roles there; with a fourth argument, the
-	// new end (Unix seconds), as that end brought forward. A role's removal
-	// is replayed in its own team only.
-	// A team's creation is recorded too, before it commits, though it
-	// is not a removal: a restore from before it would otherwise forget the
-	// ID, and an administrator could give it to other people, whom the app
-	// would then show the first team's data. It is replayed by inserting
-	// the team retired when the restored database lacks it.
-	KindTeamCreated = "team-created" // app, team
-	KindTeam        = "team"         // app, team
-	KindTeamMember  = "team-member"  // app, team, address[, the new end]
-	KindTeamRole    = "team-role"    // app, team, address, role
 	// KindCheckpoint marks how far the ledger reaches: written at each
 	// start and every hour, it repeats nothing.
 	KindCheckpoint = "checkpoint"

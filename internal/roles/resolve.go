@@ -2,7 +2,6 @@ package roles
 
 import (
 	"net/netip"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -67,11 +66,9 @@ func Honoured(a store.RoleAssignment) bool {
 //     one;
 //   - a domain rule never matches a guest or a break-glass session;
 //   - a guests assignment admits any signed-in person who is not break-glass;
-//   - a person assignment counts until its end, and a list by membership;
-//   - in a @team app nothing here gives a role: its roles are held only
-//     within a team (Teams.TeamHeld).
+//   - a person assignment counts until its end, and a list by membership.
 func Held(ap *App, s Subject, as []store.RoleAssignment, env Env) []string {
-	if ap == nil || ap.Team {
+	if ap == nil {
 		return []string{}
 	}
 	app := ap.Name
@@ -161,7 +158,7 @@ func MaySignIn(m Manifest, email string, lists map[string]bool, as []store.RoleA
 	}
 	domain := email[i+1:]
 	for _, a := range as {
-		if m.CardRole(a.App, a.Role) || m.Team(a.App) {
+		if m.CardRole(a.App, a.Role) {
 			continue
 		}
 		switch a.Kind {
@@ -193,7 +190,7 @@ func MaySignIn(m Manifest, email string, lists map[string]bool, as []store.RoleA
 // the role, and when there are no domains at all. Cards and invitations are
 // not assignments; the caller weighs them.
 func SignInDomains(ap *App, role string, as []store.RoleAssignment, env Env) (domains []string, onlyDomains bool) {
-	if ap == nil || ap.Team {
+	if ap == nil {
 		return nil, false
 	}
 	onlyDomains = true
@@ -223,84 +220,6 @@ func SignInDomains(ap *App, role string, as []store.RoleAssignment, env Env) (do
 	}
 	sort.Strings(domains)
 	return domains, onlyDomains && len(domains) > 0
-}
-
-// Teams are the team grants a decision reads, as the store holds
-// them: the teams, who is a member of each, and the roles each member
-// holds there.
-type Teams struct {
-	Spaces  []store.Team
-	Members []store.TeamMember
-	Roles   []store.TeamRole
-}
-
-// MemberOf returns the teams of app a that email is a current member
-// of, sorted: the team exists and is not retired, and the membership
-// has not reached its end. A nil app, or one that is not a @team app, has
-// none.
-func (w Teams) MemberOf(a *App, email string, now time.Time) []string {
-	if a == nil || !a.Team {
-		return nil
-	}
-	email = strings.ToLower(strings.TrimSpace(email))
-	if email == "" {
-		return nil
-	}
-	live := map[string]bool{}
-	for _, s := range w.Spaces {
-		if s.App == a.Name && s.RetiredAt.IsZero() {
-			live[s.ID] = true
-		}
-	}
-	var out []string
-	for _, m := range w.Members {
-		if m.App == a.Name && m.Email == email && live[m.Team] && (m.Until.IsZero() || now.Before(m.Until)) {
-			out = append(out, m.Team)
-		}
-	}
-	sort.Strings(out)
-	return slices.Compact(out)
-}
-
-// TeamHeld returns the roles email holds in team of app a,
-// sorted: only while email is a current member of team (MemberOf), only from
-// the grants made in team itself, and only roles a declares that are not card
-// roles. A grant in any other team, of this app or another, gives
-// nothing here.
-func (w Teams) TeamHeld(a *App, email, team string, now time.Time) []string {
-	if team == "" || !slices.Contains(w.MemberOf(a, email, now), team) {
-		return []string{}
-	}
-	email = strings.ToLower(strings.TrimSpace(email))
-	held := map[string]bool{}
-	for _, r := range w.Roles {
-		if r.App != a.Name || r.Team != team || r.Email != email || a.CardRole(r.Role) {
-			continue
-		}
-		if _, declared := a.Roles[r.Role]; declared {
-			held[r.Role] = true
-		}
-	}
-	out := make([]string, 0, len(held))
-	for r := range held {
-		out = append(out, r)
-	}
-	sort.Strings(out)
-	return out
-}
-
-// MaySignIn reports whether email is a current member of a team of
-// some @team app in m and holds a role there, so that a team's
-// member may sign in as anyone else given a role may.
-func (w Teams) MaySignIn(m Manifest, email string, now time.Time) bool {
-	for _, a := range m.Apps {
-		for _, team := range w.MemberOf(a, email, now) {
-			if len(w.TeamHeld(a, email, team, now)) > 0 {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func current(a store.RoleAssignment, now time.Time) bool {

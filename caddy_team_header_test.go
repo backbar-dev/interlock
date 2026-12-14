@@ -9,11 +9,11 @@ import (
 	"github.com/backbar-dev/interlock/internal/guardcontract"
 )
 
-// Every shipped catalogue deletes a client's copy of both names of the team
-// header, Remote-Team and the Remote-Tenant it replaces, in the helper that
+// Teams have been removed from Backbar, but every shipped catalogue still
+// deletes a client's Remote-Team and Remote-Tenant, in the helper that // retired-term-ok
 // strips a request before a guard (request_header) and in the one that
-// strips a public route (header_up), so that no server can be forged while
-// some still render the old name. The contract's own text holds both too.
+// strips a public route (header_up), so that an app written for an earlier
+// release can never read a forged one. The contract's own text holds both too.
 func TestCataloguesStripBothTeamHeaderNames(t *testing.T) {
 	helpers := []struct{ snippet, directive string }{
 		{"strip_client_identity", "request_header"},

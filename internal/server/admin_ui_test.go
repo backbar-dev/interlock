@@ -46,7 +46,7 @@ func TestAdminNoticeComesFromTheActionNotTheURL(t *testing.T) {
 	standardOnly(t)
 	srv, sender := testServer(t)
 	ctx := context.Background()
-	if err := srv.store.CreateGroup(ctx, "team", ""); err != nil {
+	if err := srv.store.CreateGroup(ctx, "nurses", ""); err != nil {
 		t.Fatal(err)
 	}
 	c := newClient(t, srv.Handler())
@@ -58,12 +58,12 @@ func TestAdminNoticeComesFromTheActionNotTheURL(t *testing.T) {
 	}
 	// A real action does, once.
 	tok := extractCSRF(t, c.get("/admin/groups/new", nil).Body.String())
-	rec := c.postForm("/admin/groups/team/members", url.Values{"csrf": {tok}, "email": {"a@example.com"}})
-	if loc := rec.Header().Get("Location"); rec.Code != http.StatusFound || loc != "/admin/groups/team" {
+	rec := c.postForm("/admin/groups/nurses/members", url.Values{"csrf": {tok}, "email": {"a@example.com"}})
+	if loc := rec.Header().Get("Location"); rec.Code != http.StatusFound || loc != "/admin/groups/nurses" {
 		t.Fatalf("add member = %d %q", rec.Code, loc)
 	}
-	body := c.get("/admin/groups/team", nil).Body.String()
-	if !strings.Contains(body, "The member has been added.") || !strings.Contains(body, `action="/admin/groups/team/label"`) {
+	body := c.get("/admin/groups/nurses", nil).Body.String()
+	if !strings.Contains(body, "The member has been added.") || !strings.Contains(body, `action="/admin/groups/nurses/label"`) {
 		t.Error("notice or group page missing after the action")
 	}
 	if body := c.get("/admin/groups", nil).Body.String(); strings.Contains(body, `class="notice`) {
@@ -76,21 +76,21 @@ func TestAdminAddMemberRefusesBadEmailWithWarning(t *testing.T) {
 	standardOnly(t)
 	srv, sender := testServer(t)
 	ctx := context.Background()
-	if err := srv.store.CreateGroup(ctx, "team", ""); err != nil {
+	if err := srv.store.CreateGroup(ctx, "nurses", ""); err != nil {
 		t.Fatal(err)
 	}
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "admin@example.com", nil)
 	tok := extractCSRF(t, c.get("/admin/groups/new", nil).Body.String())
 
-	rec := c.postForm("/admin/groups/team/members", url.Values{"csrf": {tok}, "email": {"not an email"}})
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/admin/groups/team" {
+	rec := c.postForm("/admin/groups/nurses/members", url.Values{"csrf": {tok}, "email": {"not an email"}})
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/admin/groups/nurses" {
 		t.Fatalf("bad email = %d %q", rec.Code, rec.Header().Get("Location"))
 	}
-	if members, _ := srv.store.ListGroupMembers(ctx, "team"); len(members) != 0 {
+	if members, _ := srv.store.ListGroupMembers(ctx, "nurses"); len(members) != 0 {
 		t.Errorf("bad email stored: %v", members)
 	}
-	if page := c.get("/admin/groups/team", nil).Body.String(); !strings.Contains(page, `class="bb-notice bb-notice--danger"`) {
+	if page := c.get("/admin/groups/nurses", nil).Body.String(); !strings.Contains(page, `class="bb-notice bb-notice--danger"`) {
 		t.Error("warning missing")
 	}
 }
@@ -99,7 +99,7 @@ func TestAdminOpenGroupMustExist(t *testing.T) {
 	// Standard build only: uses the admin pages, which the demonstration build does not route.
 	standardOnly(t)
 	srv, sender := testServer(t)
-	if err := srv.store.CreateGroup(context.Background(), "team", ""); err != nil {
+	if err := srv.store.CreateGroup(context.Background(), "nurses", ""); err != nil {
 		t.Fatal(err)
 	}
 	c := newClient(t, srv.Handler())
@@ -111,7 +111,7 @@ func TestAdminOpenGroupMustExist(t *testing.T) {
 		t.Errorf("an old link to a missing group = %d, want the list", rec.Code)
 	}
 	// An old link (?open=) goes to the group's own page, name normalised.
-	if rec := c.get("/admin/groups?open=TEAM", nil); rec.Code != http.StatusFound || rec.Header().Get("Location") != "/admin/groups/team" {
+	if rec := c.get("/admin/groups?open=NURSES", nil); rec.Code != http.StatusFound || rec.Header().Get("Location") != "/admin/groups/nurses" {
 		t.Errorf("old link to an existing group = %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 }
@@ -132,7 +132,7 @@ func TestCreateGroupCapsLabel(t *testing.T) {
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "admin@example.com", nil)
 	tok := extractCSRF(t, c.get("/admin/groups/new", nil).Body.String())
-	c.postForm("/admin/groups", url.Values{"csrf": {tok}, "name": {"team"}, "label": {"  " + strings.Repeat("x", 500) + "  "}})
+	c.postForm("/admin/groups", url.Values{"csrf": {tok}, "name": {"nurses"}, "label": {"  " + strings.Repeat("x", 500) + "  "}})
 	groups, _ := srv.store.ListGroups(context.Background())
 	if len(groups) != 1 {
 		t.Fatalf("groups = %+v, want one", groups)
@@ -146,7 +146,7 @@ func TestAuditShowsReadableActions(t *testing.T) {
 	// Standard build only: uses the admin pages, which the demonstration build does not route.
 	standardOnly(t)
 	srv, sender := testServer(t)
-	if err := srv.store.RecordAdminEvent(context.Background(), store.AdminEvent{Actor: "admin@example.com", Action: store.AdminActionGroupAddMember, Target: "team"}); err != nil {
+	if err := srv.store.RecordAdminEvent(context.Background(), store.AdminEvent{Actor: "admin@example.com", Action: store.AdminActionGroupAddMember, Target: "nurses"}); err != nil {
 		t.Fatal(err)
 	}
 	c := newClient(t, srv.Handler())
@@ -164,7 +164,7 @@ func httptestRequest() *http.Request {
 func TestNoticeCookieAttributesWithTLS(t *testing.T) {
 	srv, _ := testServerWith(t, func(c *config.Config) { c.CookieInsecure = false })
 	rec := httptestRecorder()
-	srv.redirectDone(rec, httptestRequest(), "/admin/groups", "member-added", "team")
+	srv.redirectDone(rec, httptestRequest(), "/admin/groups", "member-added", "nurses")
 	ck := rec.Result().Cookies()
 	if len(ck) != 1 {
 		t.Fatalf("cookies = %d, want 1", len(ck))

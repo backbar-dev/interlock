@@ -220,7 +220,7 @@ func TestBackToPasskeyForm(t *testing.T) {
 	standardOnly(t)
 	srv, sender := pkServer(t, nil)
 	setForm(t, srv, staffHarnessGroup, "first.last")
-	a, _ := addPasskeyFromPage(t, srv, sender, "smithteam@example.com")
+	a, _ := addPasskeyFromPage(t, srv, sender, "smithjones@example.com")
 	c, first := passkeySignIn(t, srv, a, appRD)
 	if first.Code != http.StatusSeeOther {
 		t.Fatalf("passkey sign-in: %d", first.Code)

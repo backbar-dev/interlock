@@ -172,9 +172,6 @@ type Identity struct {
 	// is written from the passkey's own row at sign-in. It is never in a
 	// cookie, so no request can set it.
 	PKV bool `json:"-"`
-	// Team is the session's team, from its row, empty for none. It
-	// is never in a cookie, so no request can set or change it.
-	Team string `json:"-"`
 	// CardCode is, while a card's session is being started, the hash of the
 	// code that was scanned, so a card replaced meanwhile grants nothing. It
 	// is never stored or in a cookie.

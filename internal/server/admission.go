@@ -77,12 +77,6 @@ func (s *Server) decisionInput(r *http.Request, id *session.Identity, renewed bo
 		Networks:    s.cfg.NetworkRanges,
 		StaffOnly:   st.staffOnly,
 	}
-	// A @team app is decided by its teams alone; the session's
-	// choice is read only when there is one to make.
-	if ap := s.appRoles.Apps[g.App]; ap != nil && ap.Team {
-		in.Teams = st.team
-		in.Chosen = s.teamChoice(r.Context(), id, ap, st.team, in.Now)
-	}
 	return in
 }
 
@@ -131,7 +125,7 @@ func (s *Server) carryOut(w http.ResponseWriter, r *http.Request, id *session.Id
 		if d.Reader == policy.ReaderNetwork {
 			// No identity: the app sees an empty Remote-User and the roles
 			// the network holds.
-			s.admit(w, d.App, "", strings.Join(d.Roles, ","), d.Reader, "", s.now())
+			s.admit(w, d.App, "", strings.Join(d.Roles, ","), d.Reader, s.now())
 			return
 		}
 		s.access.record(r.Context(), id.Email, r.Header.Get("X-Forwarded-Host"), id.Kind, now)
@@ -140,19 +134,13 @@ func (s *Server) carryOut(w http.ResponseWriter, r *http.Request, id *session.Id
 		// only one their own grant made: the review then errs towards
 		// keeping a role. A guest counts only while holding a grant in the
 		// app given to their address.
-		team := s.teamFor(d, id)
 		switch {
-		case d.Team != "":
-			// A team's roles are reviewed per team.
-			s.recordTeamUse(r.Context(), d.App, d.Team, id.Email, now)
 		case personSession(id):
 			s.roleUse.record(r.Context(), id.Email, d.App, now, nil)
 		case id.Kind == session.KindGuest:
 			s.roleUse.record(r.Context(), id.Email, d.App, now, func() bool { return s.holdsPersonGrant(r.Context(), id.Email, d.App, now) })
 		}
-		s.admit(w, d.App, d.User, strings.Join(d.Roles, ","), d.Reader, team, now)
-	case policy.ChooseTeam:
-		s.redirectToChoice(w, r, d.App)
+		s.admit(w, d.App, d.User, strings.Join(d.Roles, ","), d.Reader, now)
 	case policy.Unavailable:
 		s.renderUnavailable(w, s.reconstructOriginalURL(r))
 	case policy.DeniedPersonOnly:

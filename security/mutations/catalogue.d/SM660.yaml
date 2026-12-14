@@ -1,0 +1,14 @@
+# Teams removed: a manifest that still declares a team is refused (G94)
+
+- id: SM660
+  control: "A manifest that still declares a team, under either keyword, is refused, with the line's number."
+  row: G94
+  asvs: V8.2.1
+  file: internal/roles/manifest.go
+  package: ./internal/roles
+  tests:
+    - TestManifestRefusesATeamLine
+  find: |
+    		if p, ok := removedTeamLine(line, n); ok {
+  replace: |
+    		if p, ok := removedTeamLine(line, n); ok && false {

@@ -116,41 +116,18 @@ func TestPkReviewCardNeverAdmittedEvenWithTheMark(t *testing.T) {
 	}
 }
 
-// @require passkey with @team: an unverified team member is refused with the passkey
-// reason before any team step (no choose-team page, no team named), and a
-// verified one is admitted only within a team.
-func TestPkReviewPasskeyComposesWithTeam(t *testing.T) {
-	m := pkrManifest(t, "@team\tvault\n")
-	if !m.Passkey("vault") || !m.Team("vault") {
-		t.Fatal("vault should be both a @require passkey and a @team app")
-	}
-	in := pkrInput(t, m, Staff, false)
-	d := Decide(in)
-	if d.Outcome != DeniedPasskey || d.Team != "" {
-		t.Errorf("an unverified session at a @require passkey @team app: %s team %q, want denied (passkey needed)", d.Outcome, d.Team)
-	}
-	// Verified, but a member of no team: refused (the network does not help).
-	in = pkrInput(t, m, Staff, true, store.RoleAssignment{App: "vault", Role: "user", Kind: store.AssignNetwork, Ref: "ward"})
-	if d := Decide(in); d.Outcome == Allow {
-		t.Errorf("a verified session in no team was admitted: %s", d.Reader)
-	}
-}
-
-// The deprecated spelling of the team line (retired-term-ok: @tenant) with
-// @require passkey keeps both marks and drops card lines whichever comes
-// first in the file.
-func TestPkReviewOldTeamLineAndCardLinesInAnyOrder(t *testing.T) {
+// @require passkey drops card lines whichever comes first in the file.
+func TestPkReviewCardLinesInAnyOrder(t *testing.T) {
 	m := roles.ParseManifest(strings.NewReader(
 		"@card-role\tvault\tporter\n"+
 			"@card-page\tvault\t/desk\tDesk\n"+
 			"vault\tuser\tUser\tvault.example.com\n"+
 			"vault\tporter\tPorter\tvault.example.com\n"+
 			"@path\tvault\t/desk\tuser\n"+
-			"@tenant\tvault\n"+ // retired-term-ok
 			"@require\tvault\tpasskey\n"), "example.com", nil)
 	a := m.Apps["vault"]
-	if a == nil || !a.Passkey || !a.Team {
-		t.Fatalf("vault: %+v, want both marks", a)
+	if a == nil || !a.Passkey {
+		t.Fatalf("vault: %+v, want the passkey mark", a)
 	}
 	if len(a.CardRoles) != 0 || len(a.CardPages) != 0 {
 		t.Errorf("card lines before the @require passkey line were kept: roles %v pages %v", a.CardRoles, a.CardPages)

@@ -37,7 +37,7 @@ func TestAuditText(t *testing.T) {
 		{store.AdminEvent{Action: store.AdminActionRoleGive, Target: "planka:user", Detail: "guests "}, "Planka: User", "/admin/apps/planka", "anyone who signs up"},
 		{store.AdminEvent{Action: store.AdminActionInviteCreate, Target: "planka:user", Detail: "k@else.org until 1 March 2027"}, "Planka: User", "/admin/apps/planka", "k@else.org, until 1 March 2027"},
 		{store.AdminEvent{Action: store.AdminActionGroupAddMember, Target: "fellows", Detail: "amy@example.com"}, "Fellows", "/admin/groups/fellows", "amy@example.com"},
-		{store.AdminEvent{Action: store.AdminActionGroupCreate, Target: "team", Detail: "list"}, "Team", "/admin/groups/team", "A list"},
+		{store.AdminEvent{Action: store.AdminActionGroupCreate, Target: "nurses", Detail: "list"}, "Nurses", "/admin/groups/nurses", "A list"},
 		{store.AdminEvent{Action: store.AdminActionGroupDomainAdd, Target: "partners", Detail: "partner.org"}, "partners", "/admin/groups/partners", "@partner.org"},
 		{store.AdminEvent{Action: store.AdminActionGroupSync, Target: "fellows", Detail: "added 2, removed 1 (accepted a held change)"}, "Fellows", "/admin/groups/fellows", "2 added, 1 removed (accepted a held change)"},
 		{store.AdminEvent{Action: store.AdminActionSessionsEndAll, Detail: "12"}, "", "", "12 sessions"},

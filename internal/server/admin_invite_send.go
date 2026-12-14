@@ -22,11 +22,10 @@ import (
 )
 
 // inviteRole parses "app:role" against the manifest. A role kept for cards
-// is refused, since only a card can hold one, and so is every role of a
-// @team app, whose roles are held only within a team.
+// is refused, since only a card can hold one.
 func (s *Server) inviteRole(v string) (*roles.App, string, bool) {
 	app, role, ok := strings.Cut(v, ":")
-	if !ok || !s.appRoles.AppWide(app, role) {
+	if !ok || !s.appRoles.Ordinary(app, role) {
 		return nil, "", false
 	}
 	return s.appRoles.Apps[app], role, true

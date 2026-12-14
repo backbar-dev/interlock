@@ -420,8 +420,6 @@ type Store interface {
 	// The signed-in sessions (sessions.go).
 	SessionStore
 
-	// The teams of the @team apps (teams.go).
-	TeamStore
 	// PasskeySetupStore holds the passkey setup codes (passkey_setup.go).
 	PasskeySetupStore
 	// StandingStore holds the suspensions of access (standing.go).

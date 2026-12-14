@@ -9,10 +9,9 @@ lastmod: 2026-12-08
 ---
 
 This page is a proposal. It describes no running behaviour, and nothing in it
-has been built. It was written from `origin/main` at `ea3af81`, the teams decision in [Teams](../teams.md), and the reference model on the
-`r01-reference-model` branch. The guarantees that this proposal must keep, and
-the tests that hold them, are in [Team invariants](team-invariants.md). This page
-uses the same terms as those two pages: a team, its lead, the sysadmins,
+has been built. Teams were removed from Backbar on 15 December 2026, so the parts of this proposal that concern teams, their leads and temporary roles will not be built. It was written from `origin/main` at `ea3af81`, the teams decision of 8 December 2026, and the reference model on the
+`r01-reference-model` branch. This page
+uses the same terms as that decision: a team, its lead, the sysadmins,
 `access.yaml`, and the decision stages suspended, may enter the app, may enter
 the team, which roles, and the record.
 

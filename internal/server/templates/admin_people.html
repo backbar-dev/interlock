@@ -43,8 +43,8 @@
   .pv-gact button { background: none; border: 0; padding: 0; margin: 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--accent); cursor: pointer; }
   .pv-notopen { color: var(--muted); font-size: 13px; margin: 10px 2px 0; }
 
-  /* Groups, teams and where they are signed in, then lately. */
-  .pv-pcols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; margin-top: 22px; }
+  /* Groups and where they are signed in, then lately. */
+  .pv-pcols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; margin-top: 22px; }
   .pv-pcols .panel, .pv-below .panel { margin: 0; padding: 18px 20px; }
   .pv-pcols h2, .pv-below h2 { font-size: 18px; margin: 0 0 12px; }
   .pv-plist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
@@ -161,12 +161,6 @@
         <summary>+ {{$t.T.AddToList}}</summary>
         <div class="pv-opts">{{range .AddLists}}<form method="post" action="/admin/groups/{{.Name}}/members"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="email" value="{{$p.Email}}"><input type="hidden" name="back" value="person"><button type="submit" class="ghost small">{{.Label}}</button></form>{{end}}</div>
       </details>{{end}}
-    </section>
-
-    <section class="panel" aria-labelledby="teams-h">
-      <h2 id="teams-h">{{$t.T.Teams}}</h2>
-      {{if .Teams}}<ul class="pv-plist">{{range .Teams}}<li>{{template "ico" "bb-sym-team"}}<span><a href="{{.Href}}" title="{{.App}}">{{.Name}}</a>{{$t.T.AsMember}}</span></li>{{end}}</ul>
-      {{else}}<p class="pv-none">{{$t.T.NoTeams}}</p>{{end}}
     </section>
 
     <section class="panel" aria-labelledby="sess-h">

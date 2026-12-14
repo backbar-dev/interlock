@@ -81,7 +81,7 @@ it, and "Your apps" shows how widely each app is open.
 
 People is the place to start with one person. A search finds an address, and
 the person's page shows how they are credentialed, each role they hold and
-the source it comes through, the groups and teams they are in, where they are
+the source it comes through, the groups they are in, where they are
 signed in, what has happened lately and their invitations, with Grant a role,
 Sign out everywhere and Add to a list beside them.
 

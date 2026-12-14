@@ -113,13 +113,13 @@ func (c *Config) checkBuild() error {
 	return c.checkPersonasAPI()
 }
 
-// The bounds of a team's lifetime and of the number of live
-// teams.
+// The bounds of a visit's lifetime and of the number of live
+// visits.
 const (
-	defaultTeamMaxAge = 2 * time.Hour
-	maxTeamMaxAge     = 24 * time.Hour
-	defaultMaxTeams   = 30
-	maxMaxTeams       = 100
+	defaultVisitMaxAge = 2 * time.Hour
+	maxVisitMaxAge     = 24 * time.Hour
+	defaultMaxVisits   = 30
+	maxMaxVisits       = 100
 )
 
 // checkPersonasAPI reads the personas API's settings. The listener must
@@ -162,10 +162,10 @@ func (c *Config) checkPersonasAPI() error {
 	if c.DemoPersonaRolesFile == "" {
 		return fmt.Errorf("DEMO_PERSONA_ROLES_FILE must name the file of the roles each persona is given")
 	}
-	c.DemoTeamMaxAge = defaultTeamMaxAge
+	c.DemoVisitMaxAge = defaultVisitMaxAge
 	if v := strings.TrimSpace(os.Getenv("DEMO_WORKSPACE_MAX_AGE")); v != "" {
-		if c.DemoTeamMaxAge, err = time.ParseDuration(v); err != nil || c.DemoTeamMaxAge < time.Minute || c.DemoTeamMaxAge > maxTeamMaxAge {
-			return fmt.Errorf("DEMO_WORKSPACE_MAX_AGE must be a duration from 1m to %s", maxTeamMaxAge)
+		if c.DemoVisitMaxAge, err = time.ParseDuration(v); err != nil || c.DemoVisitMaxAge < time.Minute || c.DemoVisitMaxAge > maxVisitMaxAge {
+			return fmt.Errorf("DEMO_WORKSPACE_MAX_AGE must be a duration from 1m to %s", maxVisitMaxAge) // retired-term-ok
 		}
 	}
 	c.DemoCaptureSMTP = strings.TrimSpace(os.Getenv("DEMO_CAPTURE_SMTP"))
@@ -176,10 +176,10 @@ func (c *Config) checkPersonasAPI() error {
 	} else if n, err := strconv.Atoi(cp); err != nil || n < 1 || n > 65535 {
 		return fmt.Errorf("DEMO_CAPTURE_SMTP must be the capture listener's IP address and port on the Front desk's network, such as 172.30.0.3:2525")
 	}
-	c.DemoMaxTeams = defaultMaxTeams
+	c.DemoMaxVisits = defaultMaxVisits
 	if v := strings.TrimSpace(os.Getenv("DEMO_MAX_WORKSPACES")); v != "" {
-		if c.DemoMaxTeams, err = strconv.Atoi(v); err != nil || c.DemoMaxTeams < 1 || c.DemoMaxTeams > maxMaxTeams {
-			return fmt.Errorf("DEMO_MAX_WORKSPACES must be a whole number from 1 to %d", maxMaxTeams)
+		if c.DemoMaxVisits, err = strconv.Atoi(v); err != nil || c.DemoMaxVisits < 1 || c.DemoMaxVisits > maxMaxVisits {
+			return fmt.Errorf("DEMO_MAX_WORKSPACES must be a whole number from 1 to %d", maxMaxVisits) // retired-term-ok
 		}
 	}
 	return nil

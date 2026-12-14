@@ -11,33 +11,33 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 
 | Package | Files | Lines | Code lines |
 |---|---:|---:|---:|
-| `internal/assertion` | 3 | 652 | 437 |
+| `internal/assertion` | 3 | 590 | 401 |
 | `internal/authz` | 1 | 314 | 211 |
 | `internal/breakglass` | 9 | 1947 | 1464 |
 | `internal/config` | 7 | 1669 | 1129 |
 | `internal/netsplit` | 1 | 130 | 91 |
 | `internal/otp` | 1 | 56 | 36 |
 | `internal/passkey` | 1 | 553 | 355 |
-| `internal/policy` | 1 | 616 | 356 |
+| `internal/policy` | 1 | 554 | 318 |
 | `internal/ratelimit` | 1 | 398 | 254 |
-| `internal/roles` | 2 | 1088 | 759 |
+| `internal/roles` | 2 | 967 | 677 |
 | `internal/secretbox` | 1 | 184 | 113 |
-| `internal/session` | 5 | 902 | 515 |
+| `internal/session` | 5 | 899 | 514 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (39 of its 112 files, below) | 39 | 11817 | 8052 |
-| **Total** | **74** | **20617** | **13980** |
+| `internal/server` (39 of its 109 files, below) | 39 | 11715 | 7988 |
+| **Total** | **74** | **20267** | **13759** |
 
 The files of `internal/server` counted:
 
 | File | Lines | Code lines |
 |---|---:|---:|
-| `account_delete.go` | 231 | 167 |
-| `admin.go` | 375 | 283 |
+| `account_delete.go` | 230 | 166 |
+| `admin.go` | 368 | 277 |
 | `admin_step.go` | 286 | 187 |
 | `admin_totp.go` | 406 | 334 |
-| `admission.go` | 199 | 143 |
-| `app_roles.go` | 455 | 307 |
-| `app_roles_signin.go` | 400 | 257 |
+| `admission.go` | 187 | 134 |
+| `app_roles.go` | 439 | 298 |
+| `app_roles_signin.go` | 398 | 255 |
 | `breakglass.go` | 280 | 174 |
 | `card_scan.go` | 581 | 447 |
 | `code_entry.go` | 99 | 67 |
@@ -45,10 +45,10 @@ The files of `internal/server` counted:
 | `dot_segments.go` | 93 | 60 |
 | `fresh_auth.go` | 129 | 56 |
 | `handlers.go` | 555 | 311 |
-| `invite_public.go` | 396 | 309 |
+| `invite_public.go` | 391 | 305 |
 | `key_rotation.go` | 318 | 226 |
 | `known_device.go` | 111 | 75 |
-| `members_api.go` | 351 | 259 |
+| `members_api.go` | 343 | 254 |
 | `new_browser.go` | 93 | 56 |
 | `own_sessions.go` | 387 | 311 |
 | `passkeys.go` | 487 | 259 |
@@ -60,11 +60,11 @@ The files of `internal/server` counted:
 | `route_access.go` | 147 | 114 |
 | `sealed_reseal.go` | 68 | 47 |
 | `seen_browser.go` | 117 | 70 |
-| `server.go` | 428 | 295 |
+| `server.go` | 420 | 290 |
 | `session_legacy.go` | 248 | 136 |
-| `sessions.go` | 499 | 346 |
+| `sessions.go` | 470 | 332 |
 | `sessions_end.go` | 345 | 255 |
-| `signed_identity.go` | 181 | 123 |
+| `signed_identity.go` | 167 | 114 |
 | `signed_out_mark.go` | 90 | 56 |
 | `signin_code.go` | 762 | 446 |
 | `totp_replay.go` | 75 | 46 |
@@ -121,10 +121,10 @@ without a method answers every method.
 
 | Listener | Routes |
 |---|---:|
-| public | 46 |
-| admin (behind requireAdmin) | 85 |
+| public | 44 |
+| admin (behind requireAdmin) | 79 |
 | members listener | 2 |
-| **Total** | **143** |
+| **Total** | **135** |
 
 | Listener | Pattern | Handler |
 |---|---|---|
@@ -179,8 +179,6 @@ without a method answers every method.
 | public | `POST /sessions/end-others` | `s.handleOwnEndOtherSessions` |
 | public | `GET /account/delete` | `s.handleAccountDeletePage` |
 | public | `POST /account/delete` | `s.handleAccountDelete` |
-| public | `GET /team` | `s.handleTeam` |
-| public | `POST /team` | `s.handleTeamChoose` |
 | public | `/admin/` | `s.requireAdmin(…)` |
 | public | `GET /admin` | `an inline function` |
 | public | `/` | `s.handleRoot` |
@@ -199,12 +197,6 @@ without a method answers every method.
 | admin (behind requireAdmin) | `POST /admin/apps/{app}/review` | `s.handleAdminAppReview` |
 | admin (behind requireAdmin) | `POST /admin/apps/{app}/edit` | `s.handleAdminAppEdit` |
 | admin (behind requireAdmin) | `POST /admin/apps/{app}/save` | `s.handleAdminAppSave` |
-| admin (behind requireAdmin) | `POST /admin/apps/{app}/teams` | `s.handleTeamCreate` |
-| admin (behind requireAdmin) | `POST /admin/apps/{app}/teams/{team}/retire` | `s.handleTeamRetire` |
-| admin (behind requireAdmin) | `POST /admin/apps/{app}/teams/{team}/members` | `s.handleTeamMember` |
-| admin (behind requireAdmin) | `POST /admin/apps/{app}/teams/{team}/members/remove` | `s.handleTeamMemberRemove` |
-| admin (behind requireAdmin) | `POST /admin/apps/{app}/teams/{team}/roles` | `s.handleTeamRole` |
-| admin (behind requireAdmin) | `POST /admin/apps/{app}/teams/{team}/roles/remove` | `s.handleTeamRoleTake` |
 | admin (behind requireAdmin) | `GET /admin/invitations` | `s.handleAdminInvites` |
 | admin (behind requireAdmin) | `GET /admin/invitations/new` | `s.handleAdminNewInvite` |
 | admin (behind requireAdmin) | `POST /admin/invitations/check` | `s.handleAdminInviteCheck` |

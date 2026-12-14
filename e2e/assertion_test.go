@@ -39,13 +39,13 @@ var underscoreForged = map[string]string{
 	"Remote_Tenant": "wforged", "Remote.Tenant": "wforged",
 }
 
-// forgedTeam is a client's Remote-Team. The gateway sends no team
-// header (the team travels only as a claim in the signed note), and every
-// route deletes a client's copy, so no app ever receives one.
+// forgedTeam is a client's Remote-Team. Teams have been removed from
+// Backbar, so the gateway sends no team header and signs no team claim, and
+// every route still deletes a client's copy, so no app ever receives one.
 const forgedTeam = "wforged"
 
 // withUnderscores returns h with every header of underscoreForged added,
-// and a forged Remote-Team and Remote-Tenant (the header's name before the rename).
+// and a forged Remote-Team and Remote-Tenant. // retired-term-ok
 func withUnderscores(h map[string]string) map[string]string {
 	out := map[string]string{"Remote-Team": forgedTeam, "Remote-Tenant": forgedTeam}
 	for k, v := range h {
@@ -184,11 +184,13 @@ func appGotAssertion(t *testing.T, what string, h http.Header, app, reader strin
 		t.Errorf("%s: claims %s: %v", what, raw, err)
 		return
 	}
-	// The standard build signs no team, and no header carries one.
+	// The gateway signs no team or tenant, and no header carries one. // retired-term-ok
 	var keys map[string]json.RawMessage
 	if json.Unmarshal(raw, &keys) == nil {
-		if v, ok := keys["team"]; ok {
-			t.Errorf("%s: the note carries team %s; the standard build signs none", what, v)
+		for _, k := range []string{"team", "tenant"} { // retired-term-ok
+			if v, ok := keys[k]; ok {
+				t.Errorf("%s: the note carries %s %s; the gateway signs none", what, k, v)
+			}
 		}
 	}
 	if v := h.Values("Remote-Team"); len(v) != 0 {
