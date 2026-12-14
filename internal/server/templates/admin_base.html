@@ -1,120 +1,91 @@
 {{define "base"}}<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-brand-dark>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title>{{template "title" .}} · Admin</title>
-<link rel="preload" href="/admin/fonts/plus-jakarta-sans-2.071-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/admin/fonts/bricolage-grotesque-1.001-latin.woff2" as="font" type="font/woff2" crossorigin>
-<style>
-  /* Fonts, served from this host (static/fonts/VENDOR.md). Latin only; a
-     character outside it falls back to the system font. */
-  @font-face {
-    font-family: "Plus Jakarta Sans"; font-style: normal; font-weight: 500 800; font-display: swap;
-    src: url(/admin/fonts/plus-jakarta-sans-2.071-latin.woff2) format("woff2");
-    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD;
-  }
-  @font-face {
-    font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 700 800; font-display: swap;
-    src: url(/admin/fonts/bricolage-grotesque-1.001-latin.woff2) format("woff2");
-    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD;
-  }
-
-  /* Palette. Every colour is a custom property here; the dark-mode block
-     re-points the same names, so individual rules never hardcode a hex value
-     or carry their own @media override. Grouped by role. */
+{{with .Label}}{{range .Preloads}}<link rel="preload" href="{{.}}" as="font" type="font/woff2" crossorigin>
+{{end}}{{range .Styles}}<link rel="stylesheet" href="{{.}}">
+{{end}}{{end}}<style>
+  /* The pages take their colours, type, corners and spacing from Label's
+     Backbar pack (the --brand-* names, loaded above from this host; see
+     design-docs/label.md). The names below are the ones the page styles in
+     this gateway already use, each set from the pack, so that a page not yet
+     moved onto Label's own classes follows the pack in light and in dark. */
   :root {
     color-scheme: light dark;
-    --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --font-head: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font: var(--brand-font-body);
+    --font-head: var(--brand-font-heading);
     --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-    --r-sm: 10px;               /* controls, buttons, notices */
-    --r: 16px;                  /* panels and lists */
-    --r-lg: 22px;               /* headline panels */
-    --navy: #0E1B2C;            /* the sidebar, and the "navy lift" */
-    --accent: #0B7A6C;          /* links, current tab, focus */
-    --accent-hover: #075E53;
-    --accent-soft: #E3F5F1;
-    --accent-line: #8FD6CA;
-    --on-accent: #fff;          /* text on an accent or danger fill */
-    --primary: #0E1B2C;         /* the primary button */
-    --primary-hover: #1B2D43;
-    --on-primary: #fff;
-    --teal: #14B8A6;            /* the current section; buttons on teal take navy text */
-    --highlight: #FFC145;       /* counts, the administrator's avatar */
-    --lilac: #C9BFFF; --lilac-soft: #E9E4FF;
-    --coral: #FFB4A2;
-    --on-bright: #0E1B2C;       /* text on teal, sunflower, lilac or coral */
-    --bg: #F2F5F4;              /* page background */
-    --surface: #fff;            /* panels */
-    --surface-2: #F7F9FA;       /* panel heads, table heads, quiet wells */
-    --soft-bg: #EEF3F5;
-    --border: #D3DEE5;          /* panel and control borders */
-    --line: #EAF0F3;            /* rules between rows */
-    --text: #10202E;
-    --muted: #4A6072;           /* secondary text */
-    --faint: #64788A;
-    --input-bg: #fff;
-    --input-border: #B9C8D2;
-    --danger: #B42318;
-    --danger-hover: #912018;
-    --danger-soft: #FFE2DB;
-    --ok-bg: #DDF5F0;  --ok-fg: #0B6B5F; --ok-line: #A3DFD3;
-    --warn-bg: #FFF1CC; --warn-fg: #7A4A00; --warn-line: #F5D27A;
-    --off-bg: #FFE2DB; --off-fg: #A3301A; --off-line: #F6B8A8;
-    --tag-bg: #EEF3F5; --tag-fg: #314656; --tag-line: #D3DEE5;
-    --err-bg: #FFE2DB; --err-text: #B42318;
-    /* The sidebar. */
-    --nav-bg: #0E1B2C; --nav-hover: #16273B; --nav-raised: #1B2D43; --nav-line: #22364F;
-    --nav-text: #C5D2DE; --nav-muted: #8FA3B6; --nav-strong: #fff;
+    --r-sm: var(--brand-radius-m);   /* controls, buttons, notices */
+    --r: var(--brand-radius-l);      /* panels and lists */
+    --r-lg: var(--brand-radius-l);   /* headline panels */
+    --navy: var(--brand-band);
+    --accent: var(--brand-link);     /* links, current state, focus */
+    --accent-hover: var(--brand-primary-deep);
+    --accent-soft: var(--brand-primary-tint);
+    --accent-line: var(--brand-edge);
+    --on-accent: var(--brand-on-primary);
+    --primary: var(--brand-primary); /* the primary button */
+    --primary-hover: var(--brand-primary-deep);
+    --on-primary: var(--brand-on-primary);
+    --teal: var(--brand-highlight);  /* the current section */
+    --highlight: var(--brand-highlight);
+    --lilac: var(--brand-highlight); --lilac-soft: var(--brand-highlight-tint);
+    --coral: var(--brand-highlight);
+    --on-bright: var(--brand-on-highlight); /* text on the highlight */
+    --bg: var(--brand-ground);       /* page background */
+    --surface: var(--brand-surface); /* panels */
+    --surface-2: var(--brand-surface-2); /* panel heads, table heads, quiet wells */
+    --soft-bg: var(--brand-primary-tint);
+    --border: var(--brand-rule);     /* panel and control borders */
+    --line: var(--brand-rule);       /* rules between rows */
+    --text: var(--brand-ink);
+    --muted: var(--brand-muted);     /* secondary text */
+    --faint: var(--brand-muted);
+    --input-bg: var(--brand-surface);
+    --input-border: var(--brand-edge);
+    --danger: var(--brand-danger);
+    --danger-hover: var(--brand-danger-ink);
+    --danger-soft: var(--brand-danger-tint);
+    --ok-bg: var(--brand-success-tint);  --ok-fg: var(--brand-success-ink); --ok-line: var(--brand-success);
+    --warn-bg: var(--brand-warning-tint); --warn-fg: var(--brand-warning-ink); --warn-line: var(--brand-warning);
+    --off-bg: var(--brand-danger-tint); --off-fg: var(--brand-danger-ink); --off-line: var(--brand-danger);
+    --tag-bg: var(--brand-surface-2); --tag-fg: var(--brand-ink); --tag-line: var(--brand-rule);
+    --err-bg: var(--brand-danger-tint); --err-text: var(--brand-danger-ink);
+    /* The sidebar is the pack's band, with its own text drawn lighter or
+       deeper by mixing. */
+    --nav-bg: var(--brand-band); --nav-strong: var(--brand-on-band);
+    --nav-text: color-mix(in srgb, var(--brand-on-band) 88%, var(--brand-band));
+    --nav-muted: color-mix(in srgb, var(--brand-on-band) 72%, var(--brand-band));
+    --nav-hover: color-mix(in srgb, var(--brand-on-band) 10%, var(--brand-band));
+    --nav-raised: color-mix(in srgb, var(--brand-on-band) 14%, var(--brand-band));
+    --nav-line: color-mix(in srgb, var(--brand-on-band) 24%, var(--brand-band));
     /* App tiles: a fill and its text, picked from the app's name. */
-    --tile-0: #14B8A6; --tile-0-fg: #0E1B2C;
-    --tile-1: #6A4DF5; --tile-1-fg: #fff;
-    --tile-2: #FF6B4A; --tile-2-fg: #0E1B2C;
-    --tile-3: #F5B700; --tile-3-fg: #0E1B2C;
-    --tile-4: #E85A9C; --tile-4-fg: #0E1B2C;
-    --tile-5: #38BDF8; --tile-5-fg: #0E1B2C;
-    --tile-6: #C9BFFF; --tile-6-fg: #0E1B2C;
-    --tile-7: #84CC16; --tile-7-fg: #0E1B2C;
-    --lift: 0 5px 0 var(--navy);
-    --lift-lg: 0 8px 0 var(--navy);
-    --lift-line: var(--navy);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      /* Navy is the page; panels are a step lighter. Accent and danger
-         fills are light, so the text on them is navy. */
-      --accent: #2DD4BF; --accent-hover: #5EEAD4; --accent-soft: #123A3E; --accent-line: #1C5A52;
-      --on-accent: #0E1B2C;
-      --primary: #14B8A6; --primary-hover: #2DD4BF; --on-primary: #0E1B2C;
-      --bg: #0E1B2C; --surface: #16273B; --surface-2: #1B2D43; --soft-bg: #0E1B2C;
-      --border: #2A4058; --line: #22364F;
-      --text: #E6EEF4; --muted: #A9BACA; --faint: #8FA3B6;
-      --input-bg: #0E1B2C; --input-border: #3A5470;
-      --danger: #FF8A7A; --danger-hover: #FFB4A2; --danger-soft: #3A1E26;
-      --ok-bg: #0F3A3A; --ok-fg: #5EEAD4; --ok-line: #1C5A52;
-      --warn-bg: #3A2F12; --warn-fg: #FFC145; --warn-line: #6B5414;
-      --off-bg: #3A1E26; --off-fg: #FFB4A2; --off-line: #6B3238;
-      --tag-bg: #22364F; --tag-fg: #C5D2DE; --tag-line: #2F4864;
-      --err-bg: #3A1E26; --err-text: #FFB4A2;
-      --nav-bg: #091421; --nav-hover: #12223A; --nav-raised: #16273B; --nav-line: #1B2D43;
-      /* The lift is drawn in a darker navy, below the page's own. */
-      --lift: 0 5px 0 #050C15;
-      --lift-lg: 0 8px 0 #050C15;
-      --lift-line: #3A5470;
-    }
+    --tile-0: var(--brand-accent-1); --tile-0-fg: var(--brand-on-accent-1);
+    --tile-1: var(--brand-accent-2); --tile-1-fg: var(--brand-on-accent-2);
+    --tile-2: var(--brand-accent-3); --tile-2-fg: var(--brand-on-accent-3);
+    --tile-3: var(--brand-highlight); --tile-3-fg: var(--brand-on-highlight);
+    --tile-4: var(--brand-primary); --tile-4-fg: var(--brand-on-primary);
+    --tile-5: var(--brand-accent-1-tint); --tile-5-fg: var(--brand-ink);
+    --tile-6: var(--brand-accent-2-tint); --tile-6-fg: var(--brand-ink);
+    --tile-7: var(--brand-accent-3-tint); --tile-7-fg: var(--brand-ink);
+    --lift: none;
+    --lift-lg: none;
+    --lift-line: var(--brand-ink);
+    --scrim: color-mix(in srgb, var(--brand-ink) 45%, transparent);
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; min-height: 100vh;
-    font: 500 15px/1.55 var(--font);
+    font: 400 var(--brand-text-body)/1.55 var(--font);
     background: var(--bg); color: var(--text);
     -webkit-font-smoothing: antialiased;
   }
-  a { color: var(--accent); text-decoration: none; font-weight: 600; }
-  a:hover { color: var(--accent-hover); text-decoration: underline; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  a { color: var(--brand-link); text-decoration: underline; text-underline-offset: .18em; font-weight: 600; }
+  a:hover { color: var(--accent-hover); text-decoration-thickness: 2px; }
+  :focus-visible { outline: 3px solid var(--brand-focus); outline-offset: 2px; }
   code.mono, .mono { font-family: var(--mono); font-size: 13px; }
   p { margin: 0 0 12px; }
   b, strong { font-weight: 700; }
@@ -139,10 +110,10 @@
   }
   .brand { display: flex; align-items: center; gap: 10px; color: var(--nav-strong); padding: 0 10px 20px; text-decoration: none; font-weight: 400; }
   .brand:hover { color: var(--nav-strong); text-decoration: none; }
-  .brand .mark { width: 34px; height: 34px; border-radius: 11px; background: var(--teal); display: inline-flex; align-items: center; justify-content: center; transform: rotate(-6deg); flex: none; }
+  .brand .mark { width: 34px; height: 34px; border-radius: var(--r-sm); background: var(--teal); display: inline-flex; align-items: center; justify-content: center; flex: none; }
   .brand .mark svg { width: 18px; height: 18px; stroke: var(--on-bright); }
-  .brand .name { font-family: var(--font-head); font-weight: 800; font-size: 19px; line-height: 1.1; min-width: 0; }
-  .brand .name small { display: block; font-family: var(--font); font-weight: 600; font-size: 12px; color: var(--nav-muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .brand .name { font-family: var(--font-head); font-weight: var(--brand-heading-weight); font-size: 19px; line-height: 1.1; min-width: 0; }
+  .brand .name small { display: block; font-family: var(--font); font-weight: 600; font-size: 12px; color: var(--nav-muted); margin-top: 2px; overflow-wrap: anywhere; }
   nav.side ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
   nav.side ul a {
     display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 12px; border-radius: 12px;
@@ -159,7 +130,7 @@
   .me { margin-top: auto; background: var(--nav-raised); border-radius: 14px; padding: 12px; display: flex; align-items: center; gap: 10px; }
   .me .av { width: 34px; height: 34px; border-radius: 50%; background: var(--highlight); color: var(--on-bright); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; flex: none; }
   .me .who { flex: 1; min-width: 0; font-size: 13px; line-height: 1.35; }
-  .me .who b { display: block; color: var(--nav-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .me .who b { display: block; color: var(--nav-strong); overflow-wrap: anywhere; }
   .me .who a { color: var(--nav-muted); font-weight: 600; }
   .me .who a:hover { color: var(--nav-strong); }
   .me .gear { position: relative; width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; color: var(--nav-muted); flex: none; }
@@ -209,27 +180,20 @@
   .sx-opt[aria-selected=true] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
   .sx-opt.sx-all { min-height: 44px; color: var(--accent); font-weight: 700; }
   .sx-txt { flex: 1 1 auto; min-width: 0; }
-  .sx-txt b { display: block; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sx-txt span { display: block; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sx-ic { width: 32px; height: 32px; border-radius: 10px; flex: none; display: inline-flex; align-items: center; justify-content: center; font-family: var(--font-head); font-weight: 800; font-size: 13px; line-height: 1; }
+  .sx-txt b { display: block; font-weight: 700; overflow-wrap: anywhere; }
+  .sx-txt span { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .sx-ic { width: 32px; height: 32px; border-radius: var(--r-sm); flex: none; display: inline-flex; align-items: center; justify-content: center; font-family: var(--font-head); font-weight: 800; font-size: 13px; line-height: 1; }
   .sx-ic.person { border-radius: 50%; background: var(--highlight); color: var(--on-bright); }
-  .sx-ic.group, .sx-ic.domain { background: var(--lilac); color: var(--on-bright); }
-  .sx-ic.card { background: var(--coral); color: var(--on-bright); }
+  .sx-ic.group, .sx-ic.domain { background: var(--brand-accent-1); color: var(--brand-on-accent-1); }
+  .sx-ic.card { background: var(--brand-accent-3); color: var(--brand-on-accent-3); }
   .sx-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
   .sx-pop .sx-none { padding: 12px 10px; color: var(--muted); }
   main { flex: 1 1 auto; min-width: 0; }
   .page { max-width: 1080px; margin: 0 auto; padding: 32px 44px 72px; }
 
-  /* Sub-tabs: the pages within a section, one component everywhere. */
-  nav.subtabs { display: flex; gap: 6px; margin: 0 0 24px; overflow-x: auto; scrollbar-width: none; }
-  nav.subtabs::-webkit-scrollbar { display: none; }
-  nav.subtabs a {
-    display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 999px; white-space: nowrap;
-    color: var(--muted); font-size: 14px; font-weight: 700; text-decoration: none; border: 1px solid var(--border); background: var(--surface);
-  }
-  nav.subtabs a:hover { color: var(--text); border-color: var(--input-border); text-decoration: none; }
-  nav.subtabs a[aria-current] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
-  nav.subtabs a[aria-current=true] { background: var(--surface); border: 2px solid var(--primary); color: var(--text); padding: 0 15px; }
+  /* Sub-tabs are Label's bb-tabs. A tab for the section a page belongs to,
+     rather than the page itself, is marked aria-current="true". */
+  nav.subtabs .bb-tabs a[aria-current="true"] { color: var(--brand-ink); border-bottom-color: var(--brand-edge); }
   nav.subtabs .navcount { margin-left: 0; }
 
   @media (max-width: 720px) {
@@ -264,14 +228,12 @@
     /* The keyboard's search key sends the form on a phone. */
     form.sx-big button { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; padding: 0; border: 0; }
     .sx-pop { top: calc(100% + 8px); max-height: 60vh; }
-    nav.subtabs { margin: 0 -16px 20px; padding: 0 16px; }
-    nav.subtabs a { min-height: 44px; }
   }
 
   /* Page heading. */
-  h1, h2 { font-family: var(--font-head); font-weight: 800; }
-  h1 { font-size: 34px; line-height: 1.1; margin: 0 0 8px; letter-spacing: -.02em; }
-  h2 { font-size: 19px; line-height: 1.3; margin: 28px 0 12px; letter-spacing: -.01em; }
+  h1, h2 { font-family: var(--font-head); font-weight: var(--brand-heading-weight); }
+  h1 { font-size: 34px; line-height: 1.1; margin: 0 0 8px; letter-spacing: var(--brand-heading-tracking); }
+  h2 { font-size: 19px; line-height: 1.3; margin: 28px 0 12px; letter-spacing: var(--brand-heading-tracking); }
   h3 { font-size: 14px; font-weight: 800; margin: 20px 0 8px; }
   p.sub { color: var(--muted); margin: 0 0 28px; max-width: 70ch; }
   .back { display: inline-block; font-size: 14px; font-weight: 700; margin: 0 0 14px; }
@@ -308,25 +270,26 @@
   }
 
   /* Tables. */
-  .tablewrap { overflow-x: auto; }
+  /* No table scrolls sideways: a table marked .stack becomes one card per row below 800px, and cells wrap. */
+  .tablewrap { min-width: 0; container: tw / inline-size; }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--line); font-size: 14px; vertical-align: top; }
   thead th {
     color: var(--muted); font-weight: 700; font-size: 12px; letter-spacing: .02em;
     background: var(--surface-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--border);
-    padding-top: 9px; padding-bottom: 9px; white-space: nowrap;
+    padding-top: 9px; padding-bottom: 9px;
   }
   tbody tr:hover td { background: var(--surface-2); }
-  th[scope=row] { color: var(--muted); font-weight: 500; width: 9em; white-space: nowrap; }
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  td.when { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-  td.actions { text-align: right; white-space: nowrap; }
+  th[scope=row] { color: var(--muted); font-weight: 500; width: 9em; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.when { color: var(--muted); font-variant-numeric: tabular-nums; }
+  td.actions { text-align: right; }
   td .sub2 { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
 
   /* A table marked .stack becomes one card per row on a phone, each cell
      labelled from its data-label. */
-  td code.mono strong, td a code.mono { white-space: nowrap; }
-  @media (max-width: 720px) {
+  td { overflow-wrap: anywhere; }
+  @container tw (max-width: 799.98px) {
     table.stack thead { display: none; }
     table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; width: 100%; }
     table.stack tr { padding: 12px 16px; border-bottom: 1px solid var(--line); }
@@ -361,9 +324,11 @@
      (.ghost, an outline), destructive (.danger, soft red). */
   button {
     margin-top: 18px; padding: 10px 18px; font: inherit; font-size: 14px; font-weight: 700; line-height: 1.3;
-    border: 1px solid var(--primary); border-radius: 12px; background: var(--primary); color: var(--on-primary); cursor: pointer;
+    border: 1px solid var(--primary); border-radius: var(--r-sm); background: var(--primary); color: var(--on-primary); cursor: pointer;
   }
   button:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+  /* A Label button sets its own look and sits where its page puts it. */
+  button.bb-button { margin-top: 0; }
   button.teal { background: var(--teal); border-color: var(--teal); color: var(--on-bright); }
   button.ghost { background: var(--surface); color: var(--text); border-color: var(--input-border); }
   button.ghost:hover { background: var(--surface-2); border-color: var(--faint); }
@@ -435,7 +400,7 @@
   .filters label { margin-top: 0; }
 
   /* Facts about one thing: a fixed grid of labelled cells. */
-  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); margin: 0 0 24px; overflow: hidden; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); margin: 0 0 24px; padding-right: 1px; overflow: hidden; }
   .facts > div { padding: 14px 18px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 0 -1px -1px 0; }
   .facts dt { font-size: 12px; font-weight: 700; color: var(--muted); margin: 0 0 4px; }
   .facts dd { margin: 0; font-size: 14px; }
@@ -459,14 +424,13 @@
 </style>
 {{block "head" .}}{{end}}
 </head>
-<body>
+<body class="bb-ui">
 {{if .Focus}}
 <div class="flow">
   {{block "flowhead" .}}{{end}}
   <main id="main">
     <div class="page">
-    {{if .Notice}}<div class="notice ok" role="status">{{.Notice}}</div>{{end}}
-    {{if .Warning}}<div class="notice warn" role="alert">{{.Warning}}</div>{{end}}
+    {{template "notices" .}}
     {{template "content" .}}
     </div>
   </main>
@@ -498,11 +462,8 @@
   </nav>
   <main id="main">
     <div class="page">
-    {{if .Tabs}}<nav class="subtabs" aria-label="{{.TabsLabel}}">{{range .Tabs}}<a href="{{.Href}}"{{if .Current}} aria-current="{{.Current}}"{{end}}{{if and .Count .Title}} title="{{.Title}}"{{end}}>{{.Label}}{{if .Count}}<span class="navcount"><span class="vh">: </span>{{.Count}}</span>{{end}}</a>{{end}}</nav>{{end}}
-    {{if not .NoticeInPage}}
-    {{if .Notice}}<div class="notice ok" role="status">{{.Notice}}</div>{{end}}
-    {{if .Warning}}<div class="notice warn" role="alert">{{.Warning}}</div>{{end}}
-    {{end}}
+    {{if .Tabs}}<nav class="subtabs" aria-label="{{.TabsLabel}}"><ul class="bb-tabs">{{range .Tabs}}<li><a href="{{.Href}}"{{if .Current}} aria-current="{{.Current}}"{{end}}{{if and .Count .Title}} title="{{.Title}}"{{end}}>{{.Label}}{{if .Count}}<span class="navcount"><span class="vh">: </span>{{.Count}}</span>{{end}}</a></li>{{end}}</ul></nav>{{end}}
+    {{if not .NoticeInPage}}{{template "notices" .}}{{end}}
     {{template "content" .}}
     </div>
   </main>
@@ -512,6 +473,10 @@
   {{if .Script}}<script>{{.Script}}</script>{{end}}
 </body>
 </html>{{end}}
+
+{{/* The result of the last action, as Label's notices: a ticked square for a
+     confirmation and an octagon for a refusal. */}}
+{{define "notices"}}{{if .Notice}}<div class="bb-notice bb-notice--success" role="status"><span class="bb-notice-icon" aria-hidden="true"></span><div><p>{{.Notice}}</p></div></div>{{end}}{{if .Warning}}<div class="bb-notice bb-notice--danger" role="alert"><span class="bb-notice-icon" aria-hidden="true"></span><div><p>{{.Warning}}</p></div></div>{{end}}{{end}}
 
 {{define "who"}}{{if isaddr .}}<a class="who" href="/admin/people?email={{.}}">{{.}}</a>{{else}}{{.}}{{end}}{{end}}
 

@@ -1,0 +1,85 @@
+/* Label controls. Primary and destructive actions, form fields, notices and tokens.
+   Load after common.css from the same Label pin. Markup and rules: CONTROLS.md.
+   Things you act on are squared, things you read are ruled, and status marks are
+   pills or small drawn shapes. No state depends on colour alone. No inline styles and no scripts. */
+:is(.bb-ui, .bb-engineering) .bb-button--primary, :is(.bb-ui, .bb-engineering) .bb-button--danger { --bb-btn-bg: var(--brand-primary); --bb-btn-ink: var(--brand-on-primary, var(--brand-surface)); --bb-btn-bar: var(--brand-highlight); background: var(--bb-btn-bg); border-color: var(--bb-btn-bg); color: var(--bb-btn-ink); cursor: pointer; }
+:is(.bb-ui, .bb-engineering) .bb-button--danger { --bb-btn-bg: var(--brand-danger); --bb-btn-ink: var(--brand-on-danger, var(--brand-surface)); --bb-btn-bar: var(--bb-btn-ink); }
+:is(.bb-ui, .bb-engineering) :is(.bb-button--primary, .bb-button--danger):is(:hover, :visited) { color: var(--bb-btn-ink); }
+:is(.bb-ui, .bb-engineering) :is(.bb-button--primary, .bb-button--danger):hover { background: var(--bb-btn-bg); box-shadow: inset 0 -3px 0 var(--bb-btn-bar); }
+:is(.bb-ui, .bb-engineering) .bb-button:is(:disabled, [aria-disabled="true"]) { background: transparent; border: 1px dashed var(--brand-edge, var(--brand-muted)); color: var(--brand-muted); box-shadow: none; cursor: not-allowed; }
+:is(.bb-ui, .bb-engineering) .bb-button:is(:disabled, [aria-disabled="true"]):hover { background: transparent; box-shadow: none; }
+:is(.bb-ui, .bb-engineering) .bb-button:not(a) { font-family: inherit; line-height: 1.25; }
+:is(.bb-ui, .bb-engineering) a.bb-button { line-height: 1.25; }
+:is(.bb-ui, .bb-engineering) .bb-button-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--bb-space-2) var(--bb-space-3); margin: var(--bb-space-4) 0 0; padding: 0; list-style: none; }
+
+/* Fields. A label above the control, then the hint, then the error. */
+:is(.bb-ui, .bb-engineering) .bb-field { display: flex; flex-direction: column; align-items: flex-start; gap: var(--bb-space-1); min-width: 0; margin: 0 0 var(--bb-space-4); padding: 0; border: 0; }
+:is(.bb-ui, .bb-engineering) .bb-field > :is(label:not(.bb-choice), legend) { display: block; padding: 0; font-size: .85rem; font-weight: 600; line-height: 1.3; color: var(--brand-ink); }
+:is(.bb-ui, .bb-engineering) .bb-hint { margin: 0; max-width: 60ch; font-size: .8rem; line-height: 1.4; color: var(--brand-muted); }
+:is(.bb-ui, .bb-engineering) .bb-error { position: relative; margin: 0; padding: 0 0 0 1.6rem; max-width: 60ch; font-size: .82rem; font-weight: 600; line-height: 1.4; color: var(--brand-danger-ink, var(--brand-danger)); }
+:is(.bb-ui, .bb-engineering) .bb-error::before { content: "!"; content: "!" / ""; position: absolute; left: 0; top: .1em; width: 1.1rem; height: 1.1rem; display: grid; place-items: center; background: var(--brand-danger); color: var(--brand-on-danger, var(--brand-surface)); font-size: .75rem; font-weight: 800; line-height: 1; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); }
+:is(.bb-ui, .bb-engineering) .bb-field :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), select, textarea) { width: 100%; max-width: 32rem; min-height: 40px; padding: .45rem .65rem; border: 1px solid var(--brand-edge, var(--brand-muted)); border-radius: var(--bb-control-radius); background: var(--brand-surface); color: var(--brand-ink); font: inherit; font-size: .9rem; line-height: 1.3; box-shadow: none; }
+:is(.bb-ui, .bb-engineering) .bb-field textarea { min-height: 6rem; resize: vertical; }
+:is(.bb-ui, .bb-engineering) .bb-field :is(input, select, textarea)::placeholder { color: var(--brand-muted); opacity: 1; }
+:is(.bb-ui, .bb-engineering) .bb-field :is(input:not([type="checkbox"], [type="radio"]), select, textarea):hover { border-color: var(--brand-ink); }
+:is(.bb-ui, .bb-engineering) .bb-field :is(input, select, textarea)[aria-invalid="true"] { border: 2px solid var(--brand-danger); padding: calc(.45rem - 1px) calc(.65rem - 1px); box-shadow: inset 4px 0 0 var(--brand-danger); padding-left: calc(.65rem + 3px); }
+:is(.bb-ui, .bb-engineering) .bb-field :is(input, select, textarea):disabled { border-style: dashed; background: transparent; color: var(--brand-muted); cursor: not-allowed; }
+:is(.bb-ui, .bb-engineering) .bb-field--wide :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { max-width: none; }
+:is(.bb-ui, .bb-engineering) .bb-choice { display: flex; align-items: flex-start; gap: var(--bb-space-2); min-height: 40px; padding: .4rem 0; font-size: .875rem; font-weight: 400; line-height: 1.35; color: var(--brand-ink); }
+:is(.bb-ui, .bb-engineering) .bb-choice > input { flex: none; width: 1.15rem; height: 1.15rem; margin: .1rem 0 0; accent-color: var(--brand-primary); }
+:is(.bb-ui, .bb-engineering) .bb-choice:has(> input:disabled) { color: var(--brand-muted); cursor: not-allowed; }
+:is(.bb-ui, .bb-engineering) .bb-choice:has(> input:disabled) > span { text-decoration: none; border-bottom: 1px dashed var(--brand-muted); align-self: flex-start; }
+:is(.bb-ui, .bb-engineering) .bb-choice-note { display: block; margin-top: 2px; font-size: .8rem; color: var(--brand-muted); }
+
+/* Notice. A drawn shape, a word and a tint. Information is a circle, success a square,
+   warning a triangle and danger an octagon. */
+:is(.bb-ui, .bb-engineering) .bb-notice { --bb-notice-ink: var(--brand-ink); --bb-notice-mark: var(--brand-primary); --bb-notice-tint: var(--brand-primary-tint); display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); gap: var(--bb-space-3); align-items: start; margin: 0 0 var(--bb-space-4); padding: var(--bb-space-3) var(--bb-space-4) var(--bb-space-3) var(--bb-space-3); border: 1px solid var(--bb-notice-mark); border-left-width: 4px; border-radius: var(--bb-control-radius); background: var(--bb-notice-tint); color: var(--bb-notice-ink); font-size: .85rem; line-height: 1.45; }
+:is(.bb-ui, .bb-engineering) .bb-notice--information { --bb-notice-ink: var(--brand-ink); --bb-notice-mark: var(--brand-accent-1, var(--brand-primary)); --bb-notice-tint: var(--brand-accent-1-tint, var(--brand-primary-tint)); }
+:is(.bb-ui, .bb-engineering) .bb-notice--success { --bb-notice-ink: var(--brand-success-ink); --bb-notice-mark: var(--brand-success); --bb-notice-tint: var(--brand-success-tint); }
+:is(.bb-ui, .bb-engineering) .bb-notice--warning { --bb-notice-ink: var(--brand-warning-ink); --bb-notice-mark: var(--brand-warning); --bb-notice-tint: var(--brand-warning-tint); }
+:is(.bb-ui, .bb-engineering) .bb-notice--danger { --bb-notice-ink: var(--brand-danger-ink); --bb-notice-mark: var(--brand-danger); --bb-notice-tint: var(--brand-danger-tint); }
+:is(.bb-ui, .bb-engineering) .bb-notice-icon { position: relative; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; margin-top: .05rem; background: var(--bb-notice-mark); color: var(--brand-surface); font-size: .8rem; font-weight: 800; line-height: 1; }
+:is(.bb-ui, .bb-engineering) .bb-notice--information .bb-notice-icon { border-radius: 50%; }
+:is(.bb-ui, .bb-engineering) .bb-notice--information .bb-notice-icon::before { content: "i"; content: "i" / ""; font-family: var(--brand-font-heading, inherit); }
+:is(.bb-ui, .bb-engineering) .bb-notice--success .bb-notice-icon { border-radius: 4px; }
+:is(.bb-ui, .bb-engineering) .bb-notice--success .bb-notice-icon::before { content: ""; width: .7rem; height: .35rem; margin-top: -.1rem; border-left: 2.5px solid currentColor; border-bottom: 2.5px solid currentColor; transform: rotate(-45deg); }
+:is(.bb-ui, .bb-engineering) .bb-notice--warning .bb-notice-icon { clip-path: polygon(50% 0, 100% 100%, 0 100%); align-items: end; padding-bottom: .05rem; }
+:is(.bb-ui, .bb-engineering) .bb-notice--warning .bb-notice-icon::before { content: "!"; content: "!" / ""; }
+:is(.bb-ui, .bb-engineering) .bb-notice--danger .bb-notice-icon { clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); }
+:is(.bb-ui, .bb-engineering) .bb-notice--danger .bb-notice-icon::before { content: "!"; content: "!" / ""; }
+:is(.bb-ui, .bb-engineering) .bb-notice > div { min-width: 0; overflow-wrap: anywhere; }
+:is(.bb-ui, .bb-engineering) .bb-notice-title { display: block; margin: 0 0 2px; font-weight: 700; }
+:is(.bb-ui, .bb-engineering) .bb-notice p { margin: 0; }
+:is(.bb-ui, .bb-engineering) .bb-notice > div:not(:has(> .bb-notice-title)) > :first-child { padding-top: .075rem; }
+:is(.bb-ui, .bb-engineering) .bb-notice p + p { margin-top: var(--bb-space-2); }
+:is(.bb-ui, .bb-engineering) .bb-notice a { color: inherit; text-decoration: underline; }
+
+/* Token. A small labelled pill that names a holder, such as a group or a network. */
+:is(.bb-ui, .bb-engineering) .bb-token { --bb-token-ink: var(--brand-ink); --bb-token-ground: var(--brand-surface-2, var(--brand-primary-tint)); --bb-token-edge: var(--brand-edge, var(--brand-muted)); display: inline-flex; align-items: stretch; max-width: 100%; min-height: 1.6rem; border: 1px solid var(--bb-token-edge); border-radius: 999px; background: var(--bb-token-ground); color: var(--bb-token-ink); font-size: .8rem; font-weight: 550; line-height: 1.25; text-decoration: none; vertical-align: middle; overflow: hidden; }
+:is(.bb-ui, .bb-engineering) .bb-token-name { display: inline-flex; align-items: center; min-width: 0; padding: .15rem .65rem; overflow-wrap: anywhere; }
+:is(.bb-ui, .bb-engineering) .bb-token-count { display: inline-flex; align-items: center; padding: .15rem .6rem .15rem .5rem; border-left: 1px solid var(--bb-token-edge); font-variant-numeric: tabular-nums; font-weight: 700; }
+:is(.bb-ui, .bb-engineering) a.bb-token:hover { border-color: var(--brand-ink); text-decoration: none; }
+:is(.bb-ui, .bb-engineering) .bb-token--weaker { --bb-token-ink: var(--brand-warning-ink, var(--brand-ink)); --bb-token-ground: var(--brand-warning-tint, var(--brand-surface-2)); --bb-token-edge: var(--brand-warning, var(--brand-edge)); }
+:is(.bb-ui, .bb-engineering) .bb-token--danger { --bb-token-ink: var(--brand-danger-ink, var(--brand-ink)); --bb-token-ground: var(--brand-danger-tint, var(--brand-surface-2)); --bb-token-edge: var(--brand-danger, var(--brand-edge)); border-width: 2px; border-radius: var(--bb-control-radius); }
+:is(.bb-ui, .bb-engineering) .bb-token--danger .bb-token-name { gap: .4rem; font-weight: 700; }
+:is(.bb-ui, .bb-engineering) .bb-token--danger .bb-token-name::before { content: ""; flex: none; width: .8rem; height: .8rem; background: var(--brand-danger); clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); }
+:is(.bb-ui, .bb-engineering) .bb-token--off { --bb-token-ink: var(--brand-muted); --bb-token-ground: repeating-linear-gradient(135deg, transparent 0 4px, var(--brand-rule) 4px 5px); --bb-token-edge: var(--brand-edge, var(--brand-muted)); border-style: dashed; background: var(--bb-token-ground); }
+:is(.bb-ui, .bb-engineering) .bb-token--off .bb-token-name { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+:is(.bb-ui, .bb-engineering) .bb-tokens { display: flex; flex-wrap: wrap; gap: var(--bb-space-1) var(--bb-space-2); margin: 0; padding: 0; list-style: none; }
+:is(.bb-ui, .bb-engineering) .bb-tokens > li { margin: 0; padding: 0; }
+
+@media (max-width: 800px) {
+  :is(.bb-ui, .bb-engineering) .bb-field :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { min-height: 44px; }
+  :is(.bb-ui, .bb-engineering) .bb-choice { min-height: 44px; }
+}
+@media (forced-colors: active) {
+  :is(.bb-ui, .bb-engineering) :is(.bb-button--primary, .bb-button--danger) { border: 2px solid ButtonText; }
+  :is(.bb-ui, .bb-engineering) .bb-button:is(:disabled, [aria-disabled="true"]) { border: 1px dashed GrayText; color: GrayText; }
+  :is(.bb-ui, .bb-engineering) .bb-notice { border: 1px solid CanvasText; border-left-width: 4px; }
+  :is(.bb-ui, .bb-engineering) .bb-notice-icon { forced-color-adjust: none; background: CanvasText; color: Canvas; }
+  :is(.bb-ui, .bb-engineering) .bb-error::before { forced-color-adjust: none; background: CanvasText; color: Canvas; }
+  :is(.bb-ui, .bb-engineering) .bb-field :is(input, select, textarea)[aria-invalid="true"] { border: 2px solid Highlight; }
+  :is(.bb-ui, .bb-engineering) .bb-token { border-color: CanvasText; }
+  :is(.bb-ui, .bb-engineering) .bb-token--off { border-style: dashed; color: GrayText; }
+  :is(.bb-ui, .bb-engineering) .bb-token--danger .bb-token-name::before { forced-color-adjust: none; background: CanvasText; }
+}

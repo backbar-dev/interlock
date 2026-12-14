@@ -218,15 +218,15 @@ func TestNetworkAndGuestsOnlyForUser(t *testing.T) {
 	page := c.get("/admin/apps/enquiries", nil).Body.String()
 	admin := page[strings.Index(page, `id="pick-admin"`):]
 	admin = admin[:strings.Index(admin, "</form>")]
-	if strings.Contains(admin, `value="network:rdh"`) || strings.Contains(admin, `value="guests:"`) {
+	if strings.Contains(admin, `value="network:campus"`) || strings.Contains(admin, `value="guests:"`) {
 		t.Error("the Administrator picker offers the network or guests")
 	}
-	form := map[string][]string{"roles": {"user", "admin"}, "r.admin": {"network:rdh"}, "csrf": {csrfOf(t, c, "/admin/apps/enquiries")}}
+	form := map[string][]string{"roles": {"user", "admin"}, "r.admin": {"network:campus"}, "csrf": {csrfOf(t, c, "/admin/apps/enquiries")}}
 	rec := c.postForm("/admin/apps/enquiries/review", form)
 	if body := html.UnescapeString(rec.Body.String()); rec.Code != 400 || !strings.Contains(body, msgNetworkUserOnly) {
 		t.Errorf("giving the admin role to a network = %d, without the refusal", rec.Code)
 	}
-	c.postForm("/admin/apps/enquiries/save", map[string][]string{"c": {"give|admin|network|rdh|0"}, "csrf": {csrfOf(t, c, "/admin/apps/enquiries")}})
+	c.postForm("/admin/apps/enquiries/save", map[string][]string{"c": {"give|admin|network|campus|0"}, "csrf": {csrfOf(t, c, "/admin/apps/enquiries")}})
 	if as, _ := srv.store.ListRoleAssignments(context.Background(), "enquiries"); len(as) != 0 {
 		t.Errorf("the save stored %+v", as)
 	}

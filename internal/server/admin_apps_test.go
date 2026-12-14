@@ -28,7 +28,7 @@ const testAppRolesWithPaths = "enquiries\tuser\tUser\tenquiries.{$DOMAIN}\n" +
 	"canteen\tuser\tUser\tcanteen.{$DOMAIN}\n" +
 	"@path\tcanteen\t*\tuser\n"
 
-// appsAdmin is a server with the manifest above, a network "RDH", two
+// appsAdmin is a server with the manifest above, a network "Campus", two
 // administrators, and a client signed in as the first.
 func appsAdmin(t *testing.T) (*Server, *captureSender, *client) {
 	t.Helper()
@@ -36,14 +36,14 @@ func appsAdmin(t *testing.T) (*Server, *captureSender, *client) {
 	if err := os.WriteFile(path, []byte(testAppRolesWithPaths), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ranges, err := config.ParseNetworkRanges("RDH=10.0.0.0/8")
+	ranges, err := config.ParseNetworkRanges("Campus=10.0.0.0/8")
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv, sender := testServerNoStaff(t, func(c *config.Config) {
 		c.AppRolesFile = path
 		c.NetworkRanges = ranges
-		c.NetworkNames = config.NetworkNamesAsWritten("RDH=10.0.0.0/8")
+		c.NetworkNames = config.NetworkNamesAsWritten("Campus=10.0.0.0/8")
 		c.AdminEmails = []string{"admin@example.com", "boss@example.com"}
 	})
 	c := newClient(t, srv.Handler())
@@ -88,7 +88,7 @@ func TestAppsOverview(t *testing.T) {
 		"Each app's roles, and who holds them.",
 		"Nobody holds the User role in ", ">canteen</a>, so nobody can reach it.",
 		"Nobody holds this role.", "Closed", "Everything else", "/admin/*", "One open to everyone",
-		"Reach, from the most people to the fewest", "Anyone on the RDH network",
+		"Reach, from the most people to the fewest", "Anyone on the Campus network",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("overview lacks %q", want)
@@ -125,12 +125,12 @@ func TestReviewWarnings(t *testing.T) {
 	// giving the user role to a network and to guests opens every other path.
 	page := reviewOf(t, c, "enquiries", url.Values{
 		"roles":  {"user", "admin"},
-		"r.user": {"network:rdh", "guests:"},
+		"r.user": {"network:campus", "guests:"},
 	})
 	for _, want := range []string{
 		"Review the changes",
 		"Nobody will hold Administrator once this is saved, so /admin/* will be closed to everyone.",
-		"Anyone on the RDH network will reach every other path without signing in.",
+		"Anyone on the Campus network will reach every other path without signing in.",
 		"Anyone who confirms an email address will reach every other path.",
 		"Once this is saved, anyone who confirms an email address at enquiries.example.com will be signed in as a guest.",
 		msgSaveNote, "Keep editing", "Save the changes", "Give to", "Take from",
@@ -277,15 +277,15 @@ func TestAppPageListsPeopleGroupsPathsAndOrphans(t *testing.T) {
 	mustAssign(t, srv, store.RoleAssignment{App: "enquiries", Role: "admin", Kind: store.AssignPerson, Ref: "p@example.org", How: store.AssignedByAdmin, CreatedBy: "smithteam@example.com"})
 	mustDomainGroup(t, srv, "staff", "example.com")
 	mustAssign(t, srv, store.RoleAssignment{App: "enquiries", Role: "editor", Kind: store.AssignDomainGroup, Ref: "staff"})
-	mustAssign(t, srv, store.RoleAssignment{App: "enquiries", Role: "user", Kind: store.AssignNetwork, Ref: "rdh"})
+	mustAssign(t, srv, store.RoleAssignment{App: "enquiries", Role: "user", Kind: store.AssignNetwork, Ref: "campus"})
 	body := html.UnescapeString(c.get("/admin/apps/enquiries", nil).Body.String())
 	for _, want := range []string{
 		"User and Administrator", "One path, listed below",
 		"People given a role directly", "p@example.org", "By smithteam, ", "No end date",
-		"Groups and settings", "Anyone on the RDH network, without signing in",
+		"Groups and settings", "Anyone on the Campus network, without signing in",
 		msgLeftoverHeading, msgLeftoverNote, "editor",
 		"Nothing: open to everyone", "Read before signing in", "The Administrator role", "The User role, or any other",
-		`name="r.user" value="network:rdh" checked data-held="1"`,
+		`name="r.user" value="network:campus" checked data-held="1"`,
 		`href="#pick-admin"`, "Give this role",
 	} {
 		if !strings.Contains(body, want) {
@@ -502,5 +502,52 @@ func TestDomainGroupOrganisationName(t *testing.T) {
 	}
 	if audit := html.UnescapeString(c.get("/admin/audit", nil).Body.String()); !strings.Contains(audit, msgOrgAudit) {
 		t.Error("the audit page does not label the change")
+	}
+}
+
+// The Apps list is Label's finder and list. Each reach is Label's instrument,
+// drawn at the level the code works out, and each holder is Label's token.
+func TestAppsListUsesLabel(t *testing.T) {
+	// Standard build only: uses the admin pages, which the demonstration build does not route.
+	standardOnly(t)
+	srv, _, c := appsAdmin(t)
+	mustDomainGroup(t, srv, "staff", "example.com")
+	mustAssign(t, srv, store.RoleAssignment{App: "canteen", Role: "user", Kind: store.AssignNetwork, Ref: srv.networkNames()[0]})
+	mustAssign(t, srv, store.RoleAssignment{App: "canteen", Role: "user", Kind: store.AssignDomainGroup, Ref: "staff"})
+	body := c.get("/admin/apps", nil).Body.String()
+	for _, want := range []string{
+		`<div class="bb-finder">`, `<form class="bb-finder-search" method="get" action="/admin/apps" role="search">`,
+		`<input id="apps-q" type="search" name="q" value=""`, `<table class="bb-list applist">`,
+		`<span class="bb-reach" data-level="5" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="bb-ins-word">Network</span>`,
+		`<span class="bb-reach" data-level="0" aria-hidden="true">`, `<span class="bb-ins-word">Closed</span>`,
+		`<span class="bb-reach" data-level="3" aria-hidden="true">`, `<span class="bb-ins-word">Domain</span>`,
+		`class="bb-token tok bb-token--weaker wide`, `class="bb-token tok`, `<span class="bb-token-name l">`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the Apps page lacks %q", want)
+		}
+	}
+	for _, gone := range []string{`class="meter"`, `<span class="meter">`, `class="toolbar"`, `class="tok wide`, `class="rlist"`} {
+		if strings.Contains(body, gone) {
+			t.Errorf("the Apps page still has %q", gone)
+		}
+	}
+	// The filter still narrows the list, by the same query.
+	narrow := c.get("/admin/apps?q=canteen", nil).Body.String()
+	if !strings.Contains(narrow, `value="canteen"`) || !strings.Contains(narrow, "canteen") {
+		t.Error("the filter does not keep its query")
+	}
+	if n, m := strings.Count(narrow, `<tbody>`), strings.Count(body, `<tbody>`); n != 1 || m < 2 {
+		t.Errorf("the filter shows %d of %d apps, want 1 of at least 2", n, m)
+	}
+	// Every reach on the page is drawn from the step the code gives it.
+	for _, st := range srv.accessSteps() {
+		r := srv.reach(st.Level)
+		if r.Level != st.Level || r.Step.Word != st.Word {
+			t.Errorf("reach(%d) = %+v", st.Level, r)
+		}
+	}
+	if r := srv.reach(0); !r.Closed || r.Level != 0 {
+		t.Errorf("reach(0) = %+v, want closed", r)
 	}
 }

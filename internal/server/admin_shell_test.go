@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -131,39 +132,121 @@ func TestEveryAdminPageIsInTheShell(t *testing.T) {
 	}
 }
 
-// The admin pages' fonts are served from this host, under the admin door,
-// and the admin pages' policy allows fonts from this host only.
-func TestAdminFontsServedFromSelf(t *testing.T) {
+// The admin pages' stylesheets and fonts are the copy of Label, served from
+// this host under the admin door, each with its type and a year's cache at the
+// current version, and the pages' policy names each address exactly.
+func TestAdminLabelServedFromSelf(t *testing.T) {
 	// Standard build only: uses the admin pages, which the demonstration build does not route.
 	standardOnly(t)
 	srv, sender := testServer(t)
 	anon := newClient(t, srv.Handler())
-	if rec := anon.get("/admin/fonts/plus-jakarta-sans-2.071-latin.woff2", nil); rec.Code != http.StatusFound {
-		t.Errorf("a font without a sign-in = %d, want the admin door", rec.Code)
+	css, woff := "text/css; charset=utf-8", "font/woff2"
+	assets := []struct{ path, typ, start string }{
+		{"brands/backbar/brand.css", css, "/* Backbar"},
+		{"brands/fonts/fonts.css", css, "/* Self-hosted fonts"},
+		{"brands/fonts/Figtree-Variable.woff2", woff, "wOF2"},
+		{"brands/fonts/AtkinsonHyperlegibleNext-Variable.woff2", woff, "wOF2"},
+		{"brands/fonts/AtkinsonHyperlegibleNext-Italic-Variable.woff2", woff, "wOF2"},
+		{"ui/common.css", css, "/* Label shared UI"},
+		{"ui/instruments.css", css, "/* Label instruments"},
+		{"ui/controls.css", css, "/* Label controls"},
+		{"ui/finder.css", css, "/* Label finder"},
+	}
+	if rec := anon.get(labelAddr(assets[0].path), nil); rec.Code != http.StatusFound {
+		t.Errorf("a stylesheet without a sign-in = %d, want the admin door", rec.Code)
 	}
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "admin@example.com", nil)
-	for _, f := range []string{"plus-jakarta-sans-2.071-latin.woff2", "bricolage-grotesque-1.001-latin.woff2"} {
-		rec := c.get("/admin/fonts/"+f, nil)
-		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "font/woff2" || !strings.HasPrefix(rec.Body.String(), "wOF2") {
-			t.Errorf("%s = %d %q", f, rec.Code, rec.Header().Get("Content-Type"))
+	for _, a := range assets {
+		rec := c.get(labelAddr(a.path), nil)
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != a.typ || !strings.HasPrefix(rec.Body.String(), a.start) {
+			t.Errorf("%s = %d %q", a.path, rec.Code, rec.Header().Get("Content-Type"))
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "private, max-age=31536000, immutable" {
+			t.Errorf("%s Cache-Control = %q", a.path, got)
+		}
+		if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s is served without nosniff", a.path)
 		}
 	}
-	for _, bad := range []string{"OFL-PlusJakartaSans.txt", "missing.woff2", "..%2fpasskey.js"} {
-		if rec := c.get("/admin/fonts/"+bad, nil); rec.Code != http.StatusNotFound {
+	for _, bad := range []string{
+		labelPrefix + labelVersion + "/brands/fonts/OFL-figtree.txt",
+		labelPrefix + labelVersion + "/VENDOR.md",
+		labelPrefix + labelVersion + "/brands/neutral/brand.css",
+		labelPrefix + labelVersion + "/ui/engineering.css",
+		labelPrefix + labelVersion + "/",
+		labelPrefix + "0000000000000000/ui/common.css",
+		labelPrefix + "ui/common.css",
+	} {
+		if rec := c.get(bad, nil); rec.Code != http.StatusNotFound {
 			t.Errorf("%s = %d, want 404", bad, rec.Code)
 		}
 	}
+	// The retired fonts have no address any longer.
+	if rec := c.get("/admin/fonts/plus-jakarta-sans-2.071-latin.woff2", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("a retired font = %d, want 404", rec.Code)
+	}
+
 	rec := c.get("/admin/", nil)
-	csp := rec.Header().Get("Content-Security-Policy")
-	if !strings.Contains(csp, "font-src 'self'") || !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "script-src https://auth.example.com/admin/search.js;") {
-		t.Errorf("admin CSP = %q", csp)
+	d := cspDirectives(rec.Header().Get("Content-Security-Policy"))
+	var wantStyle, wantFont []string
+	for _, a := range assets {
+		addr := "https://auth.example.com" + labelAddr(a.path)
+		if a.typ == woff {
+			wantFont = append(wantFont, addr)
+		} else {
+			wantStyle = append(wantStyle, addr)
+		}
 	}
-	if !strings.Contains(rec.Body.String(), `url(/admin/fonts/plus-jakarta-sans-2.071-latin.woff2)`) || strings.Contains(rec.Body.String(), "fonts.googleapis") {
-		t.Error("the admin page does not load its fonts from this host")
+	slices.Sort(wantStyle)
+	slices.Sort(wantFont)
+	gotStyle := slices.Clone(d["style-src"])
+	if i := slices.Index(gotStyle, "'unsafe-inline'"); i != 0 {
+		t.Errorf("style-src = %v, want 'unsafe-inline' first, as the site-wide policy has it", d["style-src"])
+	} else {
+		gotStyle = gotStyle[1:]
 	}
-	// The public pages are unchanged: no fonts.
-	if csp := anon.get("/login", nil).Header().Get("Content-Security-Policy"); strings.Contains(csp, "font-src") {
+	gotFont := slices.Clone(d["font-src"])
+	slices.Sort(gotStyle)
+	slices.Sort(gotFont)
+	if !slices.Equal(gotStyle, wantStyle) {
+		t.Errorf("style-src addresses = %v, want %v", gotStyle, wantStyle)
+	}
+	if !slices.Equal(gotFont, wantFont) {
+		t.Errorf("font-src = %v, want %v", gotFont, wantFont)
+	}
+	for _, name := range []string{"style-src", "font-src"} {
+		for _, src := range d[name] {
+			if src == "'self'" || src == "*" || src == "https:" || src == "data:" || strings.HasSuffix(src, "/") {
+				t.Errorf("%s allows %q, which is broader than the exact addresses", name, src)
+			}
+		}
+	}
+	if strings.Count(rec.Header().Get("Content-Security-Policy"), "'unsafe-inline'") != 1 || !strings.Contains(strings.Join(d["default-src"], " "), "'none'") ||
+		!strings.Contains(rec.Header().Get("Content-Security-Policy"), "script-src https://auth.example.com/admin/search.js;") {
+		t.Errorf("admin CSP = %q", rec.Header().Get("Content-Security-Policy"))
+	}
+	body := rec.Body.String()
+	for _, a := range assets[:1] {
+		if !strings.Contains(body, `<link rel="stylesheet" href="`+labelAddr(a.path)+`">`) {
+			t.Errorf("the admin page does not link %s", a.path)
+		}
+	}
+	for _, a := range assets {
+		if strings.HasPrefix(a.path, "ui/") && !strings.Contains(body, `<link rel="stylesheet" href="`+labelAddr(a.path)+`">`) {
+			t.Errorf("the admin page does not link %s", a.path)
+		}
+	}
+	for _, bad := range []string{"fonts.googleapis", "fonts.gstatic", "url(/admin/fonts/", "http://", "<script src=\"http"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("the admin page loads from elsewhere: %q", bad)
+		}
+	}
+	if !strings.Contains(body, `<html lang="en" data-brand-dark>`) || !strings.Contains(body, `<body class="bb-ui">`) {
+		t.Error("the admin page does not carry Label's root")
+	}
+	// The public pages are unchanged: no fonts and no stylesheets from Label.
+	if csp := anon.get("/login", nil).Header().Get("Content-Security-Policy"); strings.Contains(csp, "font-src") || strings.Contains(csp, "/admin/label/") {
 		t.Errorf("login CSP = %q", csp)
 	}
 }

@@ -15,10 +15,10 @@
   .clist .rrow.colhead > div:first-child { padding-left: 0; }
   .clist .rrow.app { grid-template-columns: minmax(0, 1fr) auto; height: 40px; }
   .clist .rrow.app .name { grid-column: 1; }
-  .clist .rrow > div { min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .clist .rrow > div { min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
   .clist .rrow.withdrawn > div:not(:last-child) { opacity: .5; }
-  .clist .loc b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
-  .clist .loc small { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+  .clist .loc b { display: block; font-weight: 500; overflow-wrap: anywhere; }
+  .clist .loc small { display: block; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
   .clist .never { color: var(--off-fg); }
   .legacynote { font-size: 14px; color: var(--muted); margin: 0 0 12px; max-width: 70ch; }
 
@@ -26,7 +26,7 @@
   .cardlayout.reverse { grid-template-columns: minmax(0, 1fr) 300px; }
   .previewcol { display: grid; gap: 8px; min-width: 0; }
   .previewcol.sticky { position: sticky; top: 16px; }
-  .previewcol .caption { font-size: 13px; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .previewcol .caption { font-size: 13px; color: var(--muted); text-align: center; overflow-wrap: anywhere; }
   .previewcol form { display: grid; gap: 8px; margin: 8px 0 0; }
   .previewcol label { margin: 0; }
   .previewcol button { margin: 0; }
@@ -47,8 +47,8 @@
   .cfacts > div { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; align-items: center; min-height: 48px; padding: 0 16px; border-top: 1px solid var(--line); }
   .cfacts > div:first-child { border-top: 0; }
   .cfacts dt { font-size: 13px; color: var(--muted); }
-  .cfacts dd { margin: 0; display: flex; gap: 8px; align-items: center; font-size: 14px; min-width: 0; white-space: nowrap; overflow: hidden; }
-  .cfacts dd > span { overflow: hidden; text-overflow: ellipsis; }
+  .cfacts dd { margin: 0; display: flex; gap: 8px; align-items: center; font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+  .cfacts dd > span { overflow-wrap: anywhere; }
   .acthead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 24px 0 8px; }
   .acthead h2 { margin: 0; }
   .tbl.events .rrow { grid-template-columns: 112px 196px minmax(0, 1fr) 112px; }
@@ -75,11 +75,11 @@
   .choice:has(input:checked) .r { border: 5px solid var(--accent); }
   .choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
   .choice:has(input:disabled) { cursor: not-allowed; opacity: .55; }
-  .choice .cl { display: flex; gap: 8px; align-items: center; min-width: 0; overflow: hidden; }
+  .choice .cl { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; min-width: 0; overflow: hidden; }
   .choice .cl > b { font-size: 14px; font-weight: 600; flex: none; }
-  .choice .cl small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .choice .cl small { flex: 1 1 10rem; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
   .choice .stack { display: grid; min-width: 0; }
-  .choice .stack small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .choice .stack small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
   .choice .stack small.mono { font-size: 12px; }
   .pages { display: none; gap: 8px; }
   .pages.cardroles { margin-top: 16px; }
@@ -92,7 +92,7 @@
   .dchoice input { position: absolute; opacity: 0; width: 1px; height: 1px; }
   .dchoice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
   .dchoice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .dchoice b { display: block; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dchoice b { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
   .dchoice small { display: block; font-size: 12px; color: var(--muted); }
   .dchoice > span { min-width: 0; }
   .formbtns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -104,7 +104,7 @@
   .dtile { display: grid; gap: 4px; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); color: var(--text); text-decoration: none !important; min-width: 0; }
   .dtile:hover { border-color: var(--accent-line); }
   .dtile .dt-art { width: 140px; margin: 0 auto 8px; }
-  .dtile > b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dtile > b { font-size: 14px; overflow-wrap: anywhere; }
   .dtile > small { font-size: 12px; color: var(--muted); }
 
   .presets { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -124,8 +124,9 @@
   label.check input { width: auto; margin: 0; }
   .warnline { margin: 0; min-height: 20px; font-size: 13px; color: var(--off-fg); }
   .seg2 { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--input-border); border-radius: var(--r-sm); overflow: hidden; max-width: 100%; }
-  .seg2 label { position: relative; display: flex; align-items: center; justify-content: center; height: 34px; padding: 0 14px; margin: 0; background: var(--surface); border-left: 1px solid var(--input-border); font-size: 13px; font-weight: 400; cursor: pointer; white-space: nowrap; }
+  .seg2 label { position: relative; display: flex; align-items: center; justify-content: center; height: 34px; padding: 0 14px; margin: 0; background: var(--surface); border-left: 1px solid var(--input-border); font-size: 13px; font-weight: 400; cursor: pointer; text-align: center; }
   .seg2 label:first-child { border-left: 0; }
+  @media (max-width: 520px) { .seg2 { grid-auto-flow: row; } .seg2 label { height: auto; min-height: 34px; padding: 6px 14px; border-left: 0; border-top: 1px solid var(--input-border); } .seg2 label:first-child { border-top: 0; } }
   .seg2 input { position: absolute; opacity: 0; width: 1px; height: 1px; }
   .seg2 label:has(input:checked) { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
   .seg2 label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -159,8 +160,10 @@
     .tbl.events .rrow > div[data-label] { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; align-items: baseline; }
     .tbl.events .rrow > div[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 600; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
     .tbl.events .rrow > div[data-label] > * { justify-self: start; }
-    .clist .rrow.app { grid-template-columns: minmax(0, 1fr) auto; height: 40px; }
-  .clist .rrow.app .name { grid-column: 1; }
+    .clist .rrow.app { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 40px; row-gap: 4px; }
+    .clist .rrow.app > div:first-child { grid-row: auto; }
+    .clist .rrow.app .name { grid-column: 1; }
+    .clist .rrow.app .edit { grid-column: 1; justify-self: start; }
     .clist .rrow.app .host { display: none; }
     .tbl.events .rrow { grid-template-columns: minmax(0, 1fr); }
     .twocol { grid-template-columns: 1fr; }

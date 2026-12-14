@@ -5,17 +5,10 @@
      gateway knows the person. Rows have fixed heights and never wrap. */}}
 {{define "roles_css"}}<style>
   :root {
-    --ink: #314656; --scrim: rgba(14, 27, 44, .45);
-    --wide-bg: #FFF1CC; --wide-fg: #7A4A00; --wide-line: #F5D27A;
-    --card-bg: #fcefee; --card-fg: #8a2b22; --card-line: #f1c7c2;
+    --ink: var(--brand-ink);
+    --wide-bg: var(--brand-warning-tint); --wide-fg: var(--brand-warning-ink); --wide-line: var(--brand-warning);
+    --card-bg: var(--brand-danger-tint); --card-fg: var(--brand-danger-ink); --card-line: var(--brand-danger);
     --rolecol: 232px; --reachcol: 152px;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --ink: #C5D2DE; --scrim: rgba(3, 8, 14, .65);
-      --wide-bg: #3A2F12; --wide-fg: #FFC145; --wide-line: #6B5414;
-      --card-bg: #3A1E26; --card-fg: #FFB4A2; --card-line: #6B3238;
-    }
   }
   .ico { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
   /* The page header: the H1, an optional line under it, and the page's
@@ -27,7 +20,7 @@
   /* The guided Give access flow, from an app's or a group's page. */
   a.givebtn { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 12px; background: var(--highlight); color: var(--on-bright); font-weight: 800; text-decoration: none; }
   a.givebtn:hover { color: var(--on-bright); text-decoration: none; filter: brightness(1.05); }
-  .ptitle .apptile { width: 44px; height: 44px; border-radius: 14px; font-size: 18px; transform: rotate(-4deg); }
+  .ptitle .apptile { width: 44px; height: 44px; border-radius: var(--r-sm); font-size: 18px; }
   .ptitle p.mono { font-size: 13px; }
 
   .attn { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); margin-bottom: 24px; }
@@ -38,14 +31,6 @@
   .attn i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn-fg); flex: none; margin-top: 6px; }
   .attn i.bad { background: var(--off-fg); }
   .attn span { min-width: 0; overflow-wrap: anywhere; }
-  form.toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 0 0 8px; }
-  form.toolbar .btnlink { height: 44px; }
-  form.toolbar { align-items: center; margin-bottom: 16px; }
-  form.toolbar input { height: 44px; padding: 0 14px; font-size: 15px; font-weight: 600; }
-  /* The search box carries the navy lift. */
-  form.toolbar input[type=text] { border: 2px solid var(--lift-line); border-radius: 14px; box-shadow: var(--lift); }
-  form.toolbar input[type=text]:focus { outline: 2px solid var(--accent); outline-offset: 2px; border-color: var(--lift-line); }
-  form.toolbar button { margin: 0; height: 44px; padding: 0 18px; white-space: nowrap; }
   .focus { min-height: 40px; display: flex; align-items: flex-start; gap: 12px; padding: 9px 16px; border-radius: var(--r-sm); font-size: 14px; line-height: 20px; margin-bottom: 16px; }
   .focus.on { background: var(--accent-soft); border: 1px solid var(--accent-line); }
   .focus.off { color: var(--muted); border: 1px dashed var(--border); }
@@ -73,19 +58,19 @@
   .nobody { color: var(--off-fg); font-size: 14px; white-space: nowrap; }
   .cardsonly { flex: none; font-size: 12px; font-weight: 600; color: var(--card-fg); white-space: nowrap; }
 
-  .tok { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 220px; flex: none; padding: 0 9px; border-radius: 8px; border: 1px solid var(--tag-line); background: var(--tag-bg); color: var(--tag-fg); font-size: 13px; font-weight: 400; white-space: nowrap; cursor: pointer; margin: 0; text-decoration: none; }
-  a.tok:hover { text-decoration: none; color: var(--tag-fg); border-color: var(--accent); }
-  a.tok.wide:hover { color: var(--wide-fg); } a.tok.card:hover { color: var(--card-fg); } a.tok.on:hover { color: var(--on-accent); }
-  .tok > span.l { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .tok:not(.bb-token) { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 220px; flex: none; padding: 0 9px; border-radius: 8px; border: 1px solid var(--tag-line); background: var(--tag-bg); color: var(--tag-fg); font-size: 13px; font-weight: 400; white-space: nowrap; cursor: pointer; margin: 0; text-decoration: none; }
+  a.tok:not(.bb-token):hover { text-decoration: none; color: var(--tag-fg); border-color: var(--accent); }
+  a.tok:not(.bb-token).wide:hover { color: var(--wide-fg); } a.tok:not(.bb-token).card:hover { color: var(--card-fg); } a.tok:not(.bb-token).on:hover { color: var(--on-accent); }
+  .tok:not(.bb-token) > span.l { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   /* The one token left in a row too narrow for it shrinks, with an
      ellipsis, rather than being hidden (see rolesScript). */
   .rwho .tok.shrink { flex: 0 1 auto; min-width: 48px; }
-  .tok .n { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); padding-left: 6px; border-left: 1px solid var(--tag-line); line-height: 16px; }
-  .tok.wide { background: var(--wide-bg); color: var(--wide-fg); border-color: var(--wide-line); }
-  .tok.card { background: var(--card-bg); color: var(--card-fg); border-color: var(--card-line); }
-  .tok.card .n { border-color: var(--card-line); color: inherit; }
-  .tok.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-  .tok.on .n { color: var(--on-accent); border-color: currentColor; }
+  .tok:not(.bb-token) .n { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); padding-left: 6px; border-left: 1px solid var(--tag-line); line-height: 16px; }
+  .tok:not(.bb-token).wide { background: var(--wide-bg); color: var(--wide-fg); border-color: var(--wide-line); }
+  .tok:not(.bb-token).card { background: var(--card-bg); color: var(--card-fg); border-color: var(--card-line); }
+  .tok:not(.bb-token).card .n { border-color: var(--card-line); color: inherit; }
+  .tok:not(.bb-token).on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .tok:not(.bb-token).on .n { color: var(--on-accent); border-color: currentColor; }
   .tok.more { color: var(--muted); background: transparent; font: inherit; font-size: 13px; font-weight: 400; line-height: normal; }
   .tok.more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .tok.more[aria-expanded=true] { border-color: var(--accent); color: var(--text); }
@@ -113,14 +98,10 @@
   .tok.padd:has(.tick:not(:checked)) { border-color: var(--input-border); }
   button.tok.proxy { font: inherit; font-size: 13px; line-height: normal; }
 
-  .reach { display: grid; grid-template-columns: 16px minmax(0, 1fr) 40px; gap: 8px; align-items: center; font-size: 13px; color: var(--ink); white-space: nowrap; }
-  .reach .w { overflow: hidden; text-overflow: ellipsis; }
-  .meter { display: grid; grid-template-columns: repeat(6, 5px); gap: 2px; height: 14px; align-items: end; }
-  .meter i { display: block; background: var(--line); border-radius: 1px; }
-  .meter i:nth-child(1) { height: 4px; } .meter i:nth-child(2) { height: 6px; } .meter i:nth-child(3) { height: 8px; }
-  .meter i:nth-child(4) { height: 10px; } .meter i:nth-child(5) { height: 12px; } .meter i:nth-child(6) { height: 14px; }
-  .meter i.f { background: var(--ink); }
-  .reach.closed { color: var(--off-fg); }
+  /* The widest access: Label's reach instrument beside the step's icon and word. */
+  .reach { font-size: 13px; color: var(--ink); white-space: nowrap; min-width: 0; }
+  .reach .bb-ins { max-width: 100%; }
+  .reach.closed .bb-ins { --bb-ins-ink: var(--off-fg); }
 
   .rkey { display: grid; margin-top: 16px; font-size: 13px; color: var(--muted); }
   .rkey > div { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: center; height: 40px; }
@@ -129,9 +110,7 @@
   .rscale { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 12px 16px; margin-top: 16px; }
   .rscale h4 { margin: 0 0 8px; font-size: 13px; }
   .ladder { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-  .ladder > div { display: grid; grid-template-rows: 20px 20px auto; align-content: start; justify-items: start; gap: 2px; font-size: 12px; min-width: 0; }
-  .ladder .reach { grid-template-columns: 16px 40px; }
-  .ladder b { font-weight: 600; color: var(--text); white-space: nowrap; }
+  .ladder > div { display: grid; grid-template-rows: 20px auto; align-content: start; justify-items: start; gap: 2px; font-size: 12px; min-width: 0; }
   .ladder small { color: var(--muted); line-height: 16px; max-width: 100%; }
 
   .meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); margin: 0 0 24px; }
@@ -151,7 +130,10 @@
   p.secnote { font-size: 14px; color: var(--muted); margin: 0 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* A note of more than one sentence wraps rather than being cut short. */
   p.secnote.wrap { white-space: normal; line-height: 20px; }
-  .tbl .rrow > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; min-width: 0; }
+  .tbl .rrow { height: auto; min-height: 48px; padding-block: 8px; }
+  .tbl .rrow > div { overflow-wrap: anywhere; font-size: 14px; min-width: 0; }
+  .tbl .tok:not(.bb-token) { white-space: normal; height: auto; min-height: 28px; padding-block: 3px; }
+  .tbl .tok:not(.bb-token) > span.l { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
   .tbl .rrow.colhead > div { font-size: 12px; padding-left: 0; }
   .tbl.paths .rrow { grid-template-columns: minmax(0, 1fr) minmax(200px, 1.3fr) minmax(0, 1.1fr); }
   .tbl.people .rrow { grid-template-columns: minmax(0, 1.1fr) 120px minmax(0, 1.5fr) 132px 80px; }
@@ -251,17 +233,20 @@
     .ptitle .apptile { width: 38px; height: 38px; font-size: 16px; }
     .ptitle > div { max-width: 100%; }
     .ptitle p { white-space: normal; }
-    form.toolbar { grid-template-columns: 1fr; }
     .meta { grid-template-columns: 1fr; }
     .meta div { border-left: 0; border-top: 1px solid var(--line); }
     .meta div:first-child { border-top: 0; }
-    .rrow { grid-template-columns: minmax(0, 1fr) 132px; grid-template-rows: 32px 32px; height: 80px; padding: 8px 16px; }
+    .rrow { grid-template-columns: minmax(0, 1fr) 132px; grid-template-rows: auto auto; height: auto; min-height: 80px; row-gap: 4px; padding: 8px 16px; }
+    .rrole { white-space: normal; flex-wrap: wrap; overflow-wrap: anywhere; }
+    .rrow .rwho { height: auto; min-height: 28px; }
+    .rwho .tok.shrink:not(.bb-token) { white-space: normal; height: auto; min-height: 28px; padding-block: 3px; max-width: 100%; }
+    .rwho .tok.shrink:not(.bb-token) > span.l { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
     .rrow .rwho { grid-column: 1 / 3; grid-row: 2; }
     .rrow .reach { grid-column: 2; grid-row: 1; }
     .rrole { padding-left: 0; }
     .rrow.colhead { display: none; }
-    .rrow.app { height: 40px; grid-template-rows: 24px; padding: 8px 16px; }
-    .rrow.app .name { grid-column: 1; }
+    .rrow.app { height: auto; min-height: 40px; grid-template-rows: auto; padding: 8px 16px; }
+    .rrow.app .name { grid-column: 1; flex-wrap: wrap; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
     .rrow.app .host { display: none; }
     .tbl .rrow, .tbl.paths .rrow, .tbl.people .rrow, .tbl.ghere .rrow, .tbl.orphans .rrow { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; height: auto; row-gap: 4px; padding: 10px 16px; }
     .tbl .rrow > div:nth-child(n+3) { color: var(--muted); font-size: 13px; }
@@ -275,7 +260,7 @@
     .pop .addperson input[type=email] { grid-column: 1 / -1; }
     .rkey > div { grid-template-columns: 1fr; height: auto; gap: 4px; padding-block: 8px; }
     .rkey > div > span:last-child { white-space: normal; }
-    .ladder { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 12px; }
+    .ladder { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
     .changes { flex-wrap: wrap; }
     p.secnote { white-space: normal; }
   }
@@ -306,7 +291,36 @@
 
 {{define "token"}}{{if .Field}}<label class="tok{{if .Tone}} {{.Tone}}{{end}}{{if .Widest}} widest{{end}}{{if eq .Pending "add"}} padd{{end}}{{if eq .Pending "take"}} pdel{{end}}" title="{{.Title}}"{{if .Level}} data-level="{{.Level}}"{{end}}><input type="checkbox" class="tick" name="{{.Field}}" value="{{.Value}}"{{if .Checked}} checked{{end}} data-held="{{if .Held}}1{{else}}0{{end}}">{{template "ico" .Icon}}<span class="l">{{.Label}}</span>{{if .Count}}<span class="n">{{.Count}}</span>{{end}}<span class="x" aria-hidden="true"></span></label>{{else if .Href}}<a class="tok{{if .Tone}} {{.Tone}}{{end}}{{if .On}} on{{end}}{{if .Widest}} widest{{end}}{{if .Capped}} capped{{end}}" href="{{.Href}}" title="{{.Title}}"{{if .Level}} data-level="{{.Level}}"{{end}}>{{template "ico" .Icon}}<span class="l">{{.Label}}</span>{{if .Count}}<span class="n">{{.Count}}</span>{{end}}</a>{{else}}<span class="tok static{{if .Tone}} {{.Tone}}{{end}}{{if .On}} on{{end}}{{if .Widest}} widest{{end}}{{if .Capped}} capped{{end}}" title="{{.Title}}"{{if .Level}} data-level="{{.Level}}"{{end}}>{{template "ico" .Icon}}<span class="l">{{.Label}}</span>{{if .Count}}<span class="n">{{.Count}}</span>{{end}}</span>{{end}}{{end}}
 
-{{define "reach"}}<div class="reach{{if .Closed}} closed{{end}}" title="{{.Title}}">{{if .Closed}}{{template "ico" "k-none"}}<span class="w">Closed</span>{{else}}{{template "ico" .Step.Icon}}<span class="w">{{.Step.Word}}</span>{{end}}<span class="meter">{{range .Bars}}<i{{if .}} class="f"{{end}}></i>{{end}}</span></div>{{end}}
+{{define "reach"}}<div class="reach{{if .Closed}} closed{{end}}" title="{{.Title}}"><span class="bb-ins{{if .Weaker}} bb-ins--weaker{{end}}">{{if .Closed}}{{template "ico" "k-none"}}{{else}}{{template "ico" .Step.Icon}}{{end}}{{template "reachshape" .Level}}<span class="bb-ins-word">{{if .Closed}}Closed{{else}}{{.Step.Word}}{{end}}</span></span></div>{{end}}
+
+{{/* Label's reach instrument at a step of the access scale, 0 to 6. */}}
+{{define "reachshape"}}<span class="bb-reach" data-level="{{.}}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>{{end}}
+
+{{/* A holder as Label's token, for the Apps page. The classes tok, l and n are
+     the hooks of the row-fitting script, and wide, card, on and widest say which
+     holder the token is. A wide holder admits people who are not identified, so
+     it is the weaker token. */}}
+{{define "apptoken"}}{{if .Href}}<a class="bb-token tok{{if eq .Tone "wide"}} bb-token--weaker wide{{end}}{{if eq .Tone "card"}} bb-token--danger card{{end}}{{if .On}} on{{end}}{{if .Widest}} widest{{end}}{{if .Capped}} capped{{end}}" href="{{.Href}}" title="{{.Title}}"{{if .Level}} data-level="{{.Level}}"{{end}}><span class="bb-token-name l">{{template "ico" .Icon}}<span class="lt">{{.Label}}</span></span>{{if .Count}}<span class="bb-token-count n">{{.Count}}</span>{{end}}</a>{{else}}<span class="bb-token tok static{{if eq .Tone "wide"}} bb-token--weaker wide{{end}}{{if eq .Tone "card"}} bb-token--danger card{{end}}{{if .On}} on{{end}}{{if .Widest}} widest{{end}}{{if .Capped}} capped{{end}}" title="{{.Title}}"{{if .Level}} data-level="{{.Level}}"{{end}}><span class="bb-token-name l">{{template "ico" .Icon}}<span class="lt">{{.Label}}</span></span>{{if .Count}}<span class="bb-token-count n">{{.Count}}</span>{{end}}</span>{{end}}{{end}}
+
+{{/* The Apps page's list: Label's list, with a group of rows for each app. */}}
+{{define "applist"}}<div class="bb-list-wrap" id="roles" role="region" aria-labelledby="apps-h" tabindex="0">
+<table class="bb-list applist">
+  <colgroup><col class="c-role"><col><col class="c-reach"></colgroup>
+  <thead><tr><th scope="col">Role</th><th scope="col">Who holds it</th><th scope="col">Reach</th></tr></thead>
+  {{range .}}
+  <tbody>
+    <tr class="approw"><th scope="rowgroup" colspan="3"><span class="name">{{apptile .Name .Label}}<b>{{.Label}}</b><span class="host">{{.Host}}</span>{{if .Open}}<span class="bydesign" title="{{.Open}}: {{.OpenTitle}}" tabindex="0">{{template "ico" "k-lock"}}<span class="bdt">{{.Open}}</span></span>{{end}}<a class="edit" href="/admin/apps/{{.Name}}">Edit</a></span></th></tr>
+    {{range .Rows}}
+    <tr{{if .Mark}} class="{{.Mark}}"{{end}}{{if .CardsOnly}} data-cardrole{{end}}>
+      <th scope="row" class="rrole" title="{{.Label}}{{if .Paths}}: {{.Paths}}{{end}}"><b>{{.Label}}</b><span class="bb-list-sub{{if .PathsMono}} p{{end}}">{{.Paths}}</span></th>
+      <td data-label="Who holds it"><div class="rwho" data-fit>{{with .CardsOnly}}<span class="cardsonly">{{.}}</span>{{end}}{{range .Tokens}}{{template "apptoken" .}}{{end}}{{if .Tokens}}<button type="button" class="tok more" aria-expanded="false"{{if .More}} title="{{.MoreTitle}}"{{else}} hidden{{end}}>{{.More}}</button>{{end}}{{if and .Nobody (not .NewCardHref)}}<span class="nobody">{{.NobodyText}}</span>{{end}}{{if .NewCardHref}}<a class="tok add" href="{{.NewCardHref}}">{{template "ico" "k-plus"}}<span class="l">{{.NewCardText}}</span></a>{{end}}</div></td>
+      <td class="bb-list-fact" data-label="Reach">{{template "reach" .Reach}}</td>
+    </tr>
+    {{end}}
+  </tbody>
+  {{end}}
+</table>
+</div>{{end}}
 
 {{define "rolelist"}}<div class="rlist" id="roles">
   <div class="rrow colhead"><div>Role</div><div>Who holds it</div><div>Reach</div></div>

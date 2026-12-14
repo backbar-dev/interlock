@@ -38,10 +38,10 @@
   .pv-grow.pv-head { min-height: 36px; font-size: 12px; font-weight: 700; color: var(--muted); }
   .pv-gapp { display: flex; align-items: center; gap: 10px; font-weight: 600; min-width: 0; }
   .pv-gapp .apptile { width: 30px; height: 30px; border-radius: 9px; font-size: 12px; flex: none; }
-  .pv-gapp a { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pv-gapp a { color: var(--text); overflow-wrap: anywhere; }
   .pv-gsrc { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .pv-gsrc .ico { width: 16px; height: 16px; flex: none; }
-  .pv-gsrc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pv-gsrc span { overflow-wrap: anywhere; }
   .pv-miss { color: var(--faint); }
   .pv-gact { text-align: right; }
   .pv-gact form { display: inline; margin: 0; }
@@ -55,7 +55,7 @@
   .pv-plist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
   .pv-plist li { display: flex; align-items: flex-start; gap: 8px; }
   .pv-plist .ico { width: 16px; height: 16px; flex: none; margin-top: 3px; }
-  .pv-below { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; align-items: start; margin-top: 20px; }
+  .pv-below { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 20px; align-items: start; margin-top: 20px; }
   .ico { stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
   /* Lists, sessions, lately and invitations. */

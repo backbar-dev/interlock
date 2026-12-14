@@ -110,7 +110,9 @@ type adminData struct {
 	// The search: the shell's search box and the script that enhances it,
 	// and the results page (admin_search.go).
 	SearchBox searchBox
-	Search    *searchView
+	// Label holds the addresses of the copy of Label (admin_label.go).
+	Label  *labelLinks
+	Search *searchView
 	// The guided Give access flow (admin_give.go). Focus draws the page
 	// without the sidebar, under the flow's own header.
 	Give  *giveView
@@ -437,8 +439,10 @@ func (s *Server) renderAdmin(w http.ResponseWriter, r *http.Request, status int,
 	data.Nav = data.adminNav()
 	data.Tabs, data.TabsLabel = data.adminTabs(page)
 	data.Brand = s.cfg.BrandName
-	// The admin pages are set in fonts served from this host (admin_shell.go),
-	// and every one carries the search box, which search.js enhances.
+	// The admin pages are set in the fonts of the copy of Label served from
+	// this host (admin_label.go), and every one carries the search box, which
+	// search.js enhances.
+	data.Label = adminLabelLinks()
 	data.SearchBox = searchBoxWords
 	data.SearchBox.Src, data.SearchBox.Integrity = searchScriptSrc(), searchScriptIntegrity
 	w.Header().Set("Content-Security-Policy", s.adminCSP(string(data.Script)))

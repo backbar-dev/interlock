@@ -90,7 +90,7 @@ func TestAdminAddMemberRefusesBadEmailWithWarning(t *testing.T) {
 	if members, _ := srv.store.ListGroupMembers(ctx, "team"); len(members) != 0 {
 		t.Errorf("bad email stored: %v", members)
 	}
-	if page := c.get("/admin/groups/team", nil).Body.String(); !strings.Contains(page, `class="notice warn"`) {
+	if page := c.get("/admin/groups/team", nil).Body.String(); !strings.Contains(page, `class="bb-notice bb-notice--danger"`) {
 		t.Error("warning missing")
 	}
 }

@@ -349,13 +349,22 @@ func capFirst(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-// reachView is the widest-access cell.
+// reachView is the widest-access cell. Level is the step on the six-step scale
+// (0 when closed), and the page draws Label's reach instrument from it.
 type reachView struct {
 	Closed bool
 	Step   accessStep
-	Bars   []bool
+	Level  int
+	// Weaker is true for the steps that admit people who are not identified.
+	// It comes from the level of the Guests holder, the lowest step whose
+	// token is drawn amber, so the bars and the tokens always agree.
+	Weaker bool
 	Title  string
 }
+
+// weakerReach reports whether a step admits people who are not identified:
+// the step of the Guests holder and every wider one.
+func weakerReach(level int) bool { return level >= holderLevel[store.AssignGuests] }
 
 // msgNobodyHolds and msgOnlyOtherRoles are the empty user row's wording. The
 // second, approved on 13 November 2026, says that a user role with no holders
@@ -366,30 +375,18 @@ const (
 )
 
 // level is the step a reach cell shows, 0 when closed.
-func (r reachView) level() int {
-	n := 0
-	for _, b := range r.Bars {
-		if b {
-			n++
-		}
-	}
-	return n
-}
+func (r reachView) level() int { return r.Level }
 
 func (s *Server) reach(level int) reachView {
-	bars := make([]bool, 6)
-	for i := range bars {
-		bars[i] = i < level
-	}
 	if level == 0 {
-		return reachView{Closed: true, Bars: bars, Title: "Nobody holds this role."}
+		return reachView{Closed: true, Title: "Nobody holds this role."}
 	}
 	for _, st := range s.accessSteps() {
 		if st.Level == level {
-			return reachView{Step: st, Bars: bars, Title: fmt.Sprintf("Step %d of 6: %s", level, st.Who)}
+			return reachView{Step: st, Level: level, Weaker: weakerReach(level), Title: fmt.Sprintf("Step %d of 6: %s", level, st.Who)}
 		}
 	}
-	return reachView{Bars: bars}
+	return reachView{Level: level, Weaker: weakerReach(level)}
 }
 
 // pathsText is a role's paths as a role row shows them: the patterns, or

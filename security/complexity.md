@@ -24,7 +24,7 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/secretbox` | 1 | 184 | 113 |
 | `internal/session` | 5 | 902 | 515 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (39 of its 111 files, below) | 39 | 11814 | 8051 |
+| `internal/server` (39 of its 112 files, below) | 39 | 11814 | 8051 |
 | **Total** | **74** | **20614** | **13979** |
 
 The files of `internal/server` counted:
@@ -79,11 +79,12 @@ Versions are left out, so that an update changes nothing here.
 
 | | the gateway | tools only | tests only | not built | Total |
 |---|---:|---:|---:|---:|---:|
-| direct | 8 | 0 | 1 | 0 | 9 |
-| indirect | 9 | 0 | 7 | 2 | 18 |
+| direct | 8 | 1 | 1 | 0 | 10 |
+| indirect | 9 | 1 | 7 | 2 | 19 |
 
 | Module | go.mod | Built into |
 |---|---|---|
+| `github.com/backbar-dev/label` | direct | tools only |
 | `github.com/boombuler/barcode` | direct | the gateway |
 | `github.com/fxamacker/cbor/v2` | direct | the gateway |
 | `github.com/go-pdf/fpdf` | direct | the gateway |
@@ -108,6 +109,7 @@ Versions are left out, so that an update changes nothing here.
 | `golang.org/x/crypto` | indirect | tests only |
 | `golang.org/x/sys` | indirect | the gateway |
 | `golang.org/x/text` | indirect | the gateway |
+| `gopkg.in/yaml.v3` | indirect | tools only |
 | `modernc.org/libc` | indirect | the gateway |
 | `modernc.org/mathutil` | indirect | the gateway |
 | `modernc.org/memory` | indirect | the gateway |
@@ -182,7 +184,7 @@ without a method answers every method.
 | public | `GET /admin` | `an inline function` |
 | public | `/` | `s.handleRoot` |
 | admin (behind requireAdmin) | `GET /admin/{$}` | `s.handleAdminHome` |
-| admin (behind requireAdmin) | `GET /admin/fonts/{name}` | `s.handleAdminFont` |
+| admin (behind requireAdmin) | `GET /admin/label/{version}/{path...}` | `s.handleAdminLabel` |
 | admin (behind requireAdmin) | `GET /admin/people` | `s.handleAdminPeople` |
 | admin (behind requireAdmin) | `POST /admin/people/suspend` | `s.handleAdminSuspend` |
 | admin (behind requireAdmin) | `POST /admin/people/restore` | `s.handleAdminRestore` |

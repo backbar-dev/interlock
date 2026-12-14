@@ -1,0 +1,48 @@
+---
+title: How the admin pages take Label
+summary: Which release of Label the admin pages use, how the copy of it is made and served, and how to move to a newer release.
+weight: 12
+lastmod: 2026-12-14
+---
+
+Label is Backbar's shared appearance repository. The admin pages take their colours, typefaces and shared page elements from Label's Backbar pack, so that every Backbar page looks alike.
+
+## What the pages take
+
+The pages take five stylesheets and three font files. The stylesheets are the Backbar pack's `brand.css`, and Label's `common.css`, `instruments.css`, `controls.css` and `finder.css`. The fonts are Figtree for headings and Atkinson Hyperlegible Next, in upright and italic, for text. The pack follows the device into dark mode because the admin pages set `data-brand-dark` on the root element.
+
+Each page sets `bb-ui` on its body, which is the scope that Label's classes work within. Label owns how an element looks, and the gateway owns the words and the meaning. For the instruments, the gateway reads each level from the code that makes the decision, and Label only draws it.
+
+## The pin
+
+The pin is the `github.com/backbar-dev/label` line in `go.mod`, and the module checksum in `go.sum` fixes the bytes. No other file records the release.
+
+The gateway does not import Label. Only the command `cmd/labelcopy` imports it, and the running gateway serves a copy of the files.
+
+## The copy
+
+`go run ./cmd/labelcopy` reads the module and writes the files, unchanged, under `internal/server/static/label`. It also writes `VENDOR.md` there, which gives the release and the SHA-256 of each file. The licence of each font sits beside it.
+
+`scripts/regen.sh` runs the command, and the test `TestCopyMatchesLabel` in `cmd/labelcopy` fails when a file in the copy differs from the module. The test also fails when the copy holds a file that the command does not write.
+
+## How the pages are served
+
+The gateway serves each file of the copy from its own origin, at `/admin/label/<version>/<path>`. The version is the first sixteen hexadecimal digits of a hash of the files, so a new copy has new addresses. At the current version a browser may keep a file for a year. At any other version, and for any file outside the list, the gateway answers with a 404.
+
+The admin pages' Content-Security-Policy names each address exactly. It allows the stylesheets and the three fonts and nothing else from this host, and it adds no `'unsafe-inline'` to the one the site-wide policy already carries for the style elements of pages not yet moved. The pages make no request to another host.
+
+## Moving to a newer release
+
+Run `go get github.com/backbar-dev/label@<version>`, then `go run ./cmd/labelcopy`, then `go test ./cmd/labelcopy ./internal/server`. Commit `go.mod`, `go.sum` and the changed files under `internal/server/static/label` together.
+
+A release that changes a class name or a token needs a look at the pages, because the gateway's own style elements still set a few rules of their own. Rendering the apps list in light and in dark, and at a narrow width, shows most of what a release changes.
+
+## What has moved
+
+The shared frame (the header, the navigation, the page width, headings, links, tables, buttons and the notices after an action) takes its values from the pack's tokens. The sub-tabs and the notices use Label's classes. The Apps list uses Label's finder, list, token and reach instrument. The other admin pages keep their own style elements, which now read the pack's tokens.
+
+## Nothing scrolls sideways
+
+No admin page or region scrolls sideways at any width. A list or table stacks its rows below 800 pixels, each cell after the first carrying the words of its column in `data-label`, and its text wraps. The Apps list does this with Label's own rules. The other tables do it with a local rule, `table.stack`, which reads the width of the wrapper around the table, and the pages that keep fixed rows let their text wrap below 720 pixels. `TestNoSidewaysScroll` reads every template and every embedded stylesheet, and fails on an overflow that scrolls along the line and on a table cell that is set not to wrap.
+
+Reach bars turn amber, through `bb-ins--weaker`, at the steps that admit people who are not identified, and a break-glass card holder is Label's `bb-token--danger`.
