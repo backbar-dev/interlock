@@ -210,18 +210,23 @@ func (s *Server) handleAdminSearchScript(w http.ResponseWriter, r *http.Request)
 func searchScriptSrc() string { return searchScriptPath + "?v=" + searchScriptVersion }
 
 // adminCSP is the admin pages' Content-Security-Policy: the site-wide
-// policy, the self-hosted fonts, and scripts limited to the page's own
+// policy, with the stylesheets and fonts of the copy of Label (admin_label.go)
+// allowed by their exact addresses, and scripts limited to the page's own
 // inline script (by its hash, when it has one) and search.js by its exact
 // address, with the lookup limited to search.json by its exact address.
 // The addresses are on the gateway's own origin (AUTH_PUBLIC_URL, which New
 // refuses to start without); a host path source matches only that path, so
-// the policy never falls back to 'self'.
+// the policy never falls back to 'self'. The site-wide policy already allows
+// the inline style elements of the pages not yet moved onto Label, and
+// this adds nothing to that.
 func (s *Server) adminCSP(inline string) string {
 	script, connect := s.origin+searchScriptPath, s.origin+searchJSONPath
 	if inline != "" {
 		script = scriptHash(inline) + " " + script
 	}
-	return s.csp + "; font-src 'self'; script-src " + script + "; connect-src " + connect
+	styles, fonts := s.labelSources()
+	csp := strings.Replace(s.csp, "style-src 'unsafe-inline'", "style-src 'unsafe-inline' "+styles, 1)
+	return csp + "; font-src " + fonts + "; script-src " + script + "; connect-src " + connect
 }
 
 // searchHref is the results page for q, of one kind or (empty) all.

@@ -1,17 +1,15 @@
 package server
 
 import (
-	"embed"
 	"hash/fnv"
 	"html/template"
-	"net/http"
 	"strings"
 	"unicode"
 )
 
 // The admin shell: the sidebar's six sections and the Settings gear, the
 // sub-tabs of the section shown, the administrator's initials, the app
-// tiles, and the self-hosted fonts the admin pages are set in.
+// tiles, and the fonts the admin pages are set in (admin_label.go).
 
 // Shell wording. Every label here is shown in the sidebar or as a sub-tab.
 const (
@@ -286,29 +284,4 @@ func tileLetters(label string) string {
 		out[i] = unicode.ToLower(out[i])
 	}
 	return string(out)
-}
-
-// The admin pages' fonts, served from this host: the Content-Security-Policy
-// allows fonts from 'self' only, and the gateway makes no request elsewhere.
-// See static/fonts/VENDOR.md for their sources and licences.
-//
-//go:embed static/fonts/*.woff2
-var adminFonts embed.FS
-
-// handleAdminFont serves one of the admin fonts. The files never change
-// under a name (a new version takes a new name), so a browser may keep them.
-func (s *Server) handleAdminFont(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	if !strings.HasSuffix(name, ".woff2") || strings.ContainsAny(name, "/\\") {
-		http.NotFound(w, r)
-		return
-	}
-	b, err := adminFonts.ReadFile("static/fonts/" + name)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", "font/woff2")
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	w.Write(b)
 }

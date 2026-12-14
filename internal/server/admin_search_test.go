@@ -363,7 +363,9 @@ func TestSearchCSP(t *testing.T) {
 		}
 		csp := rec.Header().Get("Content-Security-Policy")
 		d := cspDirectives(csp)
-		if !strings.HasPrefix(csp, srv.csp+"; font-src 'self'; script-src ") || strings.Join(d["default-src"], " ") != "'none'" ||
+		styles, fonts := srv.labelSources()
+		wantPrefix := strings.Replace(srv.csp, "style-src 'unsafe-inline'", "style-src 'unsafe-inline' "+styles, 1) + "; font-src " + fonts + "; script-src "
+		if !strings.HasPrefix(csp, wantPrefix) || strings.Join(d["default-src"], " ") != "'none'" ||
 			strings.Join(d["frame-ancestors"], " ") != "'none'" || strings.Join(d["connect-src"], " ") != "https://auth.example.com/admin/search.json" {
 			t.Errorf("%s CSP = %q", p, csp)
 		}
