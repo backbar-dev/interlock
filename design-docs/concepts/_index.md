@@ -21,7 +21,7 @@ The owner approved the twelve sheets on 14 December 2026. Each sheet says what o
 - [Break-glass card](break-glass-card.md) is a printed code for emergency access to one page.
 - [Team](team.md) is a part of an organisation whose members hold roles of the team's own.
 - [Role and paths](role-and-paths.md) are the permissions an app declares and the pages each one opens.
-- [Standing](standing.md) is stopping one person everywhere with one action, and standing is not built.
+- [Standing](standing.md) is whether one email address is in good standing or has its access suspended.
 - [Sysadmin](sysadmin.md) is the person who runs Interlock.
 - [Sign-in](sign-in.md) is one person signed in on one browser.
 
@@ -31,7 +31,7 @@ The person who runs Interlock is the sysadmin. An app's own role is written with
 
 A person is staff when the person's email domain belongs to a trusted organisation that holds a role across a whole app, or when the person is a sysadmin. Anyone else who holds a role signs in as visiting.
 
-The stages of admission are called stations, and a person passes the stations in order: Badge, Standing, Door, Team and Role. The hospital building is the only picture the sheets use. Standing is not built, and its sheet says so.
+The stages of admission are called stations, and a person passes the stations in order: Badge, Standing, Door, Team and Role. The hospital building is the only picture the sheets use.
 
 ## The layout of a sheet
 

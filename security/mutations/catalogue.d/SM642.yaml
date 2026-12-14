@@ -1,0 +1,15 @@
+# Standing (G102)
+
+- id: SM642
+  control: "The restore guard records a suspension before the row is written."
+  row: G102
+  asvs: V7.4.1
+  file: internal/restoreguard/wrap.go
+  package: ./internal/restoreguard
+  tests:
+    - TestStandingSuspensionIsReplayedAfterARestore
+    - TestStandingWrappedSuspensionIsRecordedLowerCase
+  find: |
+    	return r.simple(ctx, func() error { return r.Store.SuspendAccess(ctx, email, by, at) }, one(KindSuspend, strings.ToLower(email)))
+  replace: |
+    	return r.Store.SuspendAccess(ctx, email, by, at)

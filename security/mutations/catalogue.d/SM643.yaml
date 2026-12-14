@@ -1,0 +1,14 @@
+# Standing (G102)
+
+- id: SM643
+  control: "A replayed suspension ends the address's sessions."
+  row: G102
+  asvs: V7.4.1
+  file: internal/restoreguard/replay.go
+  package: ./internal/restoreguard
+  tests:
+    - TestStandingReplayEndsTheAddressesSessions
+  find: |
+    		return g.endSessionsOf(ctx, a[0])
+  replace: |
+    		return nil

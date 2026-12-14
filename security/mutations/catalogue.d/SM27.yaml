@@ -11,6 +11,6 @@
     - TestCodeSignInRacingSignOutEverywhere
     - TestCutoffTakenUnderTheLock
   find: |
-    	for _, key := range []string{id.Email, everyoneKey} {
+    	for _, key := range []string{id.Email, standingKey(id.Email), everyoneKey} {
   replace: |
     	for _, key := range []string{} {

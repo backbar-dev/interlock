@@ -1,0 +1,16 @@
+# Standing (G102)
+
+- id: SM630
+  control: "An address in the sysadmin list cannot be suspended."
+  row: G102
+  asvs: V8.2.1
+  file: internal/server/standing.go
+  package: ./internal/server
+  tests:
+    - TestStandingSysadminCannotBeSuspended
+  find: |
+    	if s.isSysadminAddress(key) {
+    		s.redirectDone(w, r, personHref(key), "suspend-admin", "")
+  replace: |
+    	if false && s.isSysadminAddress(key) {
+    		s.redirectDone(w, r, personHref(key), "suspend-admin", "")
