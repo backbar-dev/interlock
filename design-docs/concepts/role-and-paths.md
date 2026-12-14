@@ -26,7 +26,7 @@ A role is a named permission that an app declares, along with the role each of i
 ## Limits
 
 - Only the app declares roles and paths. A sysadmin cannot change them.
-- A role only opens its own pages and the User pages. Roles are not a ladder.
+- A role only opens its own pages and the User pages. A senior role does not include the pages of a junior role.
 - A role that the app no longer declares admits nobody, whoever still holds it.
 
 ## Ends when
