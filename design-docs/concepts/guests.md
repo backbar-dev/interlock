@@ -10,7 +10,7 @@ lastmod: 2026-12-14
 
 *A member of the public who gives a name at the front desk.*
 
-## What it is
+## Definition
 
 A guest is anyone who confirms an email address, admitted to an app that a sysadmin has opened to guests.
 
@@ -19,21 +19,21 @@ A guest is anyone who confirms an email address, admitted to an app that a sysad
 - Badge
 - Door
 
-## It can
+## Allowed
 
-- A guest can use the pages that the app gives to its User role.
+- A guest can use the pages that the app gives to the app's User role.
 
-## It can never
+## Never allowed
 
 - Guests never hold a role above User.
 - A role given to guests never admits anyone to an app that needs an approved passkey.
-- A guest's sign-in is never remembered on a device, and it never stays valid for more than 1 hour without use.
+- A guest's sign-in is never remembered on a device, and a guest's sign-in never stays valid for more than 1 hour without use.
 - Interlock never keeps an account record for a guest.
 
-## It ends when
+## Ends when
 
-- Guests are signed out at their next request once no app is open to guests.
-- A guest deletes their own details, which signs the guest out on every device and removes their passkeys and their places on hand-kept lists.
+- Once no app is open to guests, each guest is signed out at the guest's next request.
+- A guest deletes the guest's own details. Deleting the details signs the guest out on every device and removes the guest's passkeys and the guest's places on hand-kept lists.
 
 ## The pages must show
 
@@ -46,8 +46,8 @@ Guests cannot be listed or removed one by one, because Interlock keeps no guest 
 
 ## Today
 
-- Interlock keeps a guest's passkeys and their places on hand-kept lists until the guest deletes them.
-- Taking the guests' role from one app stops guests reaching that app, but no test names that case on its own, so the register does not list it as a rule.
+- Interlock keeps a guest's passkeys and the guest's places on hand-kept lists until the guest deletes the guest's details.
+- Taking the guests' role from one app stops guests reaching that app, but no test covers that case alone, so the register does not list the case as a rule.
 
 ## Evidence
 

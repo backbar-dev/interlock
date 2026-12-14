@@ -10,7 +10,7 @@ lastmod: 2026-12-14
 
 *People already inside the building, whom nobody has identified.*
 
-## What it is
+## Definition
 
 A network is a named range of network addresses whose requests are admitted to an app without signing in.
 
@@ -18,33 +18,33 @@ A network is a named range of network addresses whose requests are admitted to a
 
 - Door
 
-## It can
+## Allowed
 
-- Anyone on the network can use the pages that the app gives to its User role.
+- Anyone on the network can use the pages that the app gives to the app's User role.
 
-## It can never
+## Never allowed
 
 - A network never holds a role above User.
 - A network never identifies anyone, so the app is sent no name.
 - A network is never admitted to an app that needs an approved passkey, or to a page that needs a named person.
 - The addresses of a network are set when the server is deployed, and never on the pages.
 
-## It ends when
+## Ends when
 
 - A sysadmin takes the role from the network.
 
 ## The pages must show
 
 - The amber network token on the app.
-- On a person's page, the words "only while they are on it".
+- On a person's page, words saying that the access holds only while the person is on the network.
 
 ## Easily mistaken
 
-A network includes everything connected to it, which can include guest wifi.
+A network includes every device connected to the network, and those devices can include guest wifi.
 
 ## Today
 
-- A network removed from the server's settings gives nothing, because no address then falls inside it. No test names that case, so the register does not list it as a rule.
+- A network removed from the server's settings gives nothing, because no address then falls inside the network. No test covers that case, so the register does not list the case as a rule.
 
 ## Evidence
 
