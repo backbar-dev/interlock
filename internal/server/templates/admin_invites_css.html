@@ -1,6 +1,6 @@
 {{define "invites_css"}}<style>
   .tbl.invl .rrow { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.1fr) 124px 64px 160px 148px; }
-  .tbl.invl .tok, .who .tok, .choice .tok { max-width: 100%; }
+  .tbl.invl .tok, .who .tok, .bb-choice .tok { max-width: 100%; }
   .tbl.invl .acts { display: flex; gap: 6px; align-items: center; }
   .tbl.invl .invapp { display: flex; gap: 8px; align-items: center; }
   .tbl.invl .invapp .tok { flex: 0 1 auto; min-width: 0; }
@@ -18,18 +18,10 @@
   .fsec textarea { max-width: 520px; min-height: 76px; }
   .fsec input[type=date] { max-width: 220px; height: 38px; padding: 0 10px; border: 1px solid var(--input-border); border-radius: var(--r-sm); background: var(--input-bg); color: var(--text); font: inherit; }
   form.newinvite:has(input[name=access][value=perm]:checked) .untildate { display: none; }
-  .choice.wr { grid-template-columns: 20px minmax(0, 1fr) var(--reachcol); }
-  .choice .cl.inl { display: flex; gap: 8px; align-items: center; overflow: hidden; }
-  .choice .cl.inl small { overflow-wrap: anywhere; }
-  .choice .cl.inl .tok { flex: 0 1 auto; }
-  .choice .cl.inl .tok:not(.bb-token) { white-space: normal; height: auto; min-height: 28px; padding-block: 3px; max-width: 100%; }
-  .choice .cl.inl .tok:not(.bb-token) > span.l { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .bb-choice .tok:not(.bb-token) { white-space: normal; height: auto; min-height: 28px; padding-block: 3px; max-width: 100%; }
+  .bb-choice .tok:not(.bb-token) > span.l { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
   .warnline { margin: 0; font-size: 13px; color: var(--off-fg); }
   @media (max-width: 720px) {
-    .choice.wr { grid-template-columns: 20px minmax(0, 1fr); }
-    .choice.wr .reach { display: none; }
-    .choice .cl.inl { flex-wrap: wrap; row-gap: 2px; }
-    .choice .cl.inl small { flex-basis: 100%; }
     .tbl.checkl .rrow { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; height: auto; row-gap: 4px; padding: 10px 16px; }
   }
   /* Below a wide window the six columns do not fit: each invitation becomes

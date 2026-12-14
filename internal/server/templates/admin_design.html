@@ -23,7 +23,7 @@
       <p class="hint srchint own">Upload a logo used on cards only. PNG, JPEG or SVG, under 2 MB.{{if .HasOwnLogo}} A logo has been uploaded, and a new file replaces it.{{end}}</p>
       <p class="hint srchint none">The card's title is centred in the header.</p>
       <div class="ownfile"><input type="file" name="logo" accept="image/png,image/jpeg,image/svg+xml" aria-label="Logo for cards"></div>
-      <div class="modes">{{range .Modes}}<label class="choice slim"><input type="radio" name="logo_mode" value="{{.Value}}"{{if .Checked}} checked{{end}}><span class="r"></span><span class="stack"><span class="cl"><b>{{.Title}}</b><span class="rec" data-rec="{{.Value}}"{{if not .Rec}} hidden{{end}}>Easiest to read</span></span><small>{{.Detail}}</small></span></label>{{end}}</div>
+      <div class="modes bb-choices">{{range .Modes}}<label class="bb-choice bb-choice--row"><input type="radio" name="logo_mode" value="{{.Value}}"{{if .Checked}} checked{{end}}><span class="bb-choice-main"><b>{{.Title}}</b><span class="rec" data-rec="{{.Value}}"{{if not .Rec}} hidden{{end}}>Easiest to read</span><small class="bb-choice-note">{{.Detail}}</small></span></label>{{end}}</div>
       <p class="warnline" id="logoWarn">{{.LogoWarn}}</p>
     </section>
     <section class="fsec"><h2>Wording</h2>
@@ -32,7 +32,7 @@
       <p class="hint">Each line is a numbered step on the card. The location, the app's name and the line about recording each use are added to every card.</p>
     </section>
     <section class="fsec"><h2>Printed size</h2>
-      {{range .Sizes}}<label class="choice slim"><input type="radio" name="size" value="{{.Value}}" data-caption="{{.Caption}}"{{if .Checked}} checked{{end}}><span class="r"></span><span class="stack"><b>{{.Title}}</b><small>{{.Detail}}</small></span></label>{{end}}
+      <div class="bb-choices">{{range .Sizes}}<label class="bb-choice"><input type="radio" name="size" value="{{.Value}}" data-caption="{{.Caption}}"{{if .Checked}} checked{{end}}><span><b>{{.Title}}</b><small class="bb-choice-note">{{.Detail}}</small></span></label>{{end}}</div>
       <p class="hint">The three sizes share one layout, so the preview is exact at each size.</p>
     </section>
     <div class="savebar"><span>{{.SaveNote}}</span><button type="submit" class="quietbtn" name="preview" value="1" data-nojs>Update the preview</button><a class="btnlink quiet" href="/admin/break/designs">Discard</a><button type="submit">Save the design</button></div>
