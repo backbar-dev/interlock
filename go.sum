@@ -12,6 +12,8 @@ github.com/backbar-dev/label v0.5.1-0.20261214070600-de781110aa61 h1:zT5xBmn+RyV
 github.com/backbar-dev/label v0.5.1-0.20261214070600-de781110aa61/go.mod h1:VpfLYJjn4pPh10iwPmhZRHvtbwgOm3EVAyityEkphAk=
 github.com/backbar-dev/label v0.5.1-0.20261214083655-24bdea8c9e97 h1:9XKaVBOrY59wrYBc/pNS+hjPGZTEKE9VRbt1ir0ncIY=
 github.com/backbar-dev/label v0.5.1-0.20261214083655-24bdea8c9e97/go.mod h1:VpfLYJjn4pPh10iwPmhZRHvtbwgOm3EVAyityEkphAk=
+github.com/backbar-dev/label v0.5.1-0.20261214125053-052245985570 h1:F/LNLyfIgUmoriQh+CdVA0DTOS2+urh5jO+7eDsMiSQ=
+github.com/backbar-dev/label v0.5.1-0.20261214125053-052245985570/go.mod h1:VpfLYJjn4pPh10iwPmhZRHvtbwgOm3EVAyityEkphAk=
 github.com/boombuler/barcode v1.1.0 h1:ChaYjBR63fr4LFyGn8E8nt7dBSt3MiU3zMOZqFvVkHo=
 github.com/boombuler/barcode v1.1.0/go.mod h1:paBWMcWSl3LHKBqUq+rly7CNSldXjb2rDl3JlRe0mD8=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
