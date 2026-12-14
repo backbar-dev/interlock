@@ -1,7 +1,7 @@
 //go:build timing
 
 // The timing probe: regression-mining register CRM-004
-// (vps-base-template docs/assurance/regression-mining/CRM-004.yaml). The
+// (Machine docs/assurance/regression-mining/CRM-004.yaml). The
 // upstream fault, Django CVE-2024-39329, let authentication take measurably
 // less time for some usernames than for others, which showed which existed.
 // G11 sends mail after the response, so the mail relay cannot be timed; this

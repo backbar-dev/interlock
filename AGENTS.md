@@ -1,4 +1,4 @@
-# Working in vps-scaffold-auth
+# Working in Interlock
 
 This repository is the sign-in gateway, called Interlock. The
 [Backbar charter](https://github.com/backbar-dev/machine/blob/main/docs/charter.md)

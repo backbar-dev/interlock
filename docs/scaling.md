@@ -38,7 +38,7 @@ the one before it no longer suffices.
    continuous copy of the database, and starts Interlock on it only when the
    primary is lost. Litestream is the proposed means. It is a ready option
    for Machine, the platform
-   ([vps-base-template](https://github.com/backbar-dev/machine)), and
+   ([Machine](https://github.com/backbar-dev/machine)), and
    is recorded now to be built when the first app arrives for which losing an
    hour of data matters, not before. Restore detection
    ([#191](https://github.com/uppertoe/vps-scaffold-auth/pull/191)) makes a

@@ -1,4 +1,4 @@
-# Self-contained example deployment of vps-scaffold-auth.
+# Self-contained example deployment of Interlock.
 #
 # It runs three services:
 #   - caddy:   reverse proxy that terminates TLS and calls the gateway's

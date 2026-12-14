@@ -1,5 +1,5 @@
 // G11 extended to the whole response: regression-mining register CRM-003
-// (vps-base-template docs/assurance/regression-mining/CRM-003.yaml). The
+// (Machine docs/assurance/regression-mining/CRM-003.yaml). The
 // upstream fault, Django CVE-2024-45231, was a password-reset form whose
 // status differed when sending the email failed. The other G11 tests compare
 // the page, the status and the cookie names on the main path; this one

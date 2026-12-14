@@ -1,8 +1,8 @@
-# vps-scaffold-auth
+# Interlock
 
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/backbar-dev/interlock/badge)](https://scorecard.dev/viewer/?uri=github.com/backbar-dev/interlock)
 
-vps-scaffold-auth is Interlock, the component of Backbar that handles sign-in
+Interlock is the component of Backbar that handles sign-in
 and access. Backbar is a platform that lets small organisations run small, secure and inexpensive apps built largely with AI help;
 [How it fits together](https://github.com/backbar-dev/machine/blob/main/design-docs/how-it-fits-together.md) describes the whole platform. Interlock is a
 sign-in gateway for web apps behind Caddy.
@@ -162,7 +162,7 @@ unless the output goes to a consumer or a file. A shell redirect such as
 For the standalone example with Caddy and a demo app, see
 [`deploy/standalone/`](deploy/standalone/).
 
-The `server-instance-template` ships the wiring under `apps/auth/`
+Theatre ships the wiring under `apps/auth/`
 (`docker-compose.yml`, `auth.caddy`, `.env.example`) — reference copies live in
 [`deploy/`](deploy/). To enable it:
 
