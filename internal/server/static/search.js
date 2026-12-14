@@ -14,11 +14,9 @@
   var script = document.currentScript;
   var words = (script && script.dataset) || {};
   var SVG = "http://www.w3.org/2000/svg";
-  var ICONS = {
-    card: [["rect", { x: "3", y: "5", width: "18", height: "14", rx: "2" }], ["path", { d: "M7 10h4v4H7zM14 10h3M14 14h3" }]],
-    domain: [["circle", { cx: "12", cy: "12", r: "4" }], ["path", { d: "M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" }]],
-    group: [["path", { d: "M4 6h16M4 12h16M4 18h10" }]]
-  };
+  // The symbols a result of a group, domain group or card draws, from the
+  // sheet that the page's frame holds.
+  var ICONS = { card: "bb-sym-card", domain: "bb-sym-organisation", group: "bb-sym-list" };
   var TYPING = /^(text|search|email|url|tel|password|number|date|datetime-local|month|week|time)$/;
   var boxes = 0;
 
@@ -55,19 +53,20 @@
   function icon(item) {
     var kind = String(item.kind || "");
     if (kind === "app") {
-      var tile = /^tile-[0-7]$/.test(item.tile) ? item.tile : "tile-0";
-      return hidden(el("span", "sx-ic apptile " + tile, item.letters || ""));
+      var tile = /^[1-6]$/.test(item.tile) ? item.tile : "1";
+      var t = hidden(el("span", "sx-ic bb-tile", item.letters || ""));
+      t.setAttribute("data-tile", tile);
+      return t;
     }
     if (kind === "person") return hidden(el("span", "sx-ic person", item.letters || ""));
     var k = ICONS.hasOwnProperty(kind) ? kind : "group";
     var span = hidden(el("span", "sx-ic " + k));
     var svg = document.createElementNS(SVG, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    ICONS[k].forEach(function (part) {
-      var c = document.createElementNS(SVG, part[0]);
-      Object.keys(part[1]).forEach(function (a) { c.setAttribute(a, part[1][a]); });
-      svg.appendChild(c);
-    });
+    svg.setAttribute("class", "bb-sym bb-sym--20 bb-sym--alone");
+    svg.setAttribute("aria-hidden", "true");
+    var use = document.createElementNS(SVG, "use");
+    use.setAttribute("href", "#" + ICONS[k]);
+    svg.appendChild(use);
     span.appendChild(svg);
     return span;
   }

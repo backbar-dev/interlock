@@ -288,7 +288,7 @@ func TestDestructiveButtonsAreConfirmed(t *testing.T) {
 			}
 			at := i + j
 			before := src[max(0, at-1200):at]
-			box := max(strings.LastIndex(before, `class="confirmbox`), strings.LastIndex(before, `class="confirmbody"`))
+			box := max(strings.LastIndex(before, `class="confirmbox`), strings.LastIndex(before, `class="confirmbody`))
 			if box < 0 || strings.Contains(before[box:], "</details>") {
 				t.Errorf("%s: a danger button outside the confirmation component, near %q", f, src[max(0, at-120):at])
 			}

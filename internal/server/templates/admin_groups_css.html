@@ -28,7 +28,6 @@
   .apptok { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--tag-line); background: var(--tag-bg); color: var(--tag-fg); font-size: 13px; white-space: nowrap; text-decoration: none; max-width: 100%; }
   .apptok span { overflow-wrap: anywhere; }
   a.apptok:hover { text-decoration: none; border-color: var(--accent); }
-  .apptok svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
   /* Rows inside a section: a domain, a member or an included group, with
      its action at the end. */
   .glist { border-top: 1px solid var(--line); }
@@ -66,5 +65,5 @@
   .gattn div:first-child { border-top: 0; }
   .gattn i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn-fg); flex: none; }
 </style>{{end}}
-{{define "use_icon"}}{{if eq . "list"}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>{{else if eq . "feed"}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h12M13 7l5 5-5 5"/></svg>{{else}}{{template "app_icon"}}{{end}}{{end}}
-{{define "app_icon"}}<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></svg>{{end}}
+{{define "use_icon"}}{{if eq . "list"}}<svg class="bb-sym bb-sym--16 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-list"/></svg>{{else if eq . "feed"}}<svg class="bb-sym bb-sym--16 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-forward"/></svg>{{else}}{{template "app_icon"}}{{end}}{{end}}
+{{define "app_icon"}}<svg class="bb-sym bb-sym--16 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-app"/></svg>{{end}}

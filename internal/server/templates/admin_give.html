@@ -7,15 +7,13 @@
   .fl-in { max-width: 1160px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
   .fl-close { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px 0 8px; margin-left: -8px; border-radius: 12px; color: var(--nav-text); font-weight: 700; text-decoration: none; }
   .fl-close:hover { background: var(--nav-hover); color: var(--nav-strong); text-decoration: none; }
-  .fl-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
   .fl-title { font-family: var(--font-head); font-weight: 800; font-size: 20px; }
   ol.fl-steps { list-style: none; margin: 0 0 0 auto; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; font-weight: 700; }
-  ol.fl-steps li > * { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 999px; background: var(--nav-raised); color: var(--nav-muted); text-decoration: none; }
+  ol.fl-steps li > * { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: var(--brand-radius-s); background: var(--nav-raised); color: var(--nav-muted); text-decoration: none; }
   ol.fl-steps li.done > * { background: var(--teal); color: var(--on-bright); }
   ol.fl-steps li.now > * { background: var(--highlight); color: var(--on-bright); }
   ol.fl-steps a:hover { text-decoration: none; filter: brightness(1.08); }
-  ol.fl-steps svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-  .fl-of { display: none; margin: 0 0 0 auto; font-size: 13px; font-weight: 800; background: var(--highlight); color: var(--on-bright); border-radius: 999px; padding: 5px 12px; }
+  .fl-of { display: none; margin: 0 0 0 auto; font-size: 13px; font-weight: 800; background: var(--highlight); color: var(--on-bright); border-radius: var(--brand-radius-s); padding: 5px 12px; }
   .fl-head :focus-visible { outline-color: var(--highlight); }
   .flow .page { max-width: 1160px; padding: 36px 24px 64px; }
 
@@ -31,7 +29,6 @@
   .fl-ic { width: 38px; height: 38px; border-radius: 11px; flex: none; display: inline-flex; align-items: center; justify-content: center; background: var(--lilac); color: var(--on-bright); font-family: var(--font-head); font-weight: 800; font-size: 14px; }
   .fl-ic.person { border-radius: 50%; background: var(--highlight); }
   .fl-ic.domain_group { background: var(--teal); }
-  .fl-ic svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 
   /* Step 1: three large choices, each its own form. */
   .fl-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -48,8 +45,8 @@
   .fl-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
   .fl-apps a { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; color: var(--text); font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
   .fl-apps a:hover { border-color: var(--input-border); text-decoration: none; color: var(--text); }
-  .fl-apps a[aria-current] { background: var(--lilac-soft); border: 2px solid var(--tile-1); padding: 11px 13px; }
-  .fl-apps .apptile { width: 34px; height: 34px; border-radius: 10px; }
+  .fl-apps a[aria-current] { background: var(--lilac-soft); border: 2px solid var(--brand-accent-2); padding: 11px 13px; }
+  .fl-apps .bb-tile { --bb-tile-size: 34px; }
   fieldset.fl-roles { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   fieldset.fl-roles legend { font-weight: 800; margin: 0 0 10px; padding: 0; }
   label.fl-card { margin: 0; font-size: 15px; font-weight: 500; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px; display: flex; gap: 14px; align-items: flex-start; cursor: pointer; }
@@ -72,7 +69,7 @@
 
   /* What will change: the navy lift. */
   aside.fl-side { flex: 1 1 300px; min-width: 0; background: var(--surface); border: 2px solid var(--lift-line); border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 14px; box-shadow: var(--lift-lg); }
-  .fl-badge { align-self: flex-start; background: var(--highlight); color: var(--on-bright); border-radius: 999px; padding: 4px 12px; font-weight: 800; font-size: 13px; }
+  .fl-badge { align-self: flex-start; background: var(--highlight); color: var(--on-bright); border-radius: var(--brand-radius-s); padding: 4px 12px; font-weight: 800; font-size: 13px; }
   .fl-headline { margin: 0; font-family: var(--font-head); font-size: 22px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
   .fl-lines { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 14px; }
   .fl-warn { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
@@ -108,16 +105,16 @@
 
 {{define "flowhead"}}{{with .Give}}
 <header class="fl-head"><div class="fl-in">
-  <a class="fl-close" href="{{.CloseHref}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>{{.T.Close}}</a>
+  <a class="fl-close" href="{{.CloseHref}}"><svg class="bb-sym bb-sym--16" aria-hidden="true"><use href="#bb-sym-close"/></svg>{{.T.Close}}</a>
   <span class="fl-title">{{.T.Title}}</span>
   <ol class="fl-steps" aria-label="{{.T.StepsLabel}}">
-    {{range .Stepper}}<li class="{{if .Active}}now{{else if .Done}}done{{end}}">{{if and .Href (not .Active)}}<a href="{{.Href}}">{{.N}} {{.Label}}{{if .Done}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg><span class="vh">, {{$.Give.T.StepDone}}</span>{{end}}</a>{{else}}<span{{if .Active}} aria-current="step"{{end}}>{{.N}} {{.Label}}</span>{{end}}</li>{{end}}
+    {{range .Stepper}}<li class="{{if .Active}}now{{else if .Done}}done{{end}}">{{if and .Href (not .Active)}}<a href="{{.Href}}">{{.N}} {{.Label}}{{if .Done}}<svg class="bb-sym bb-sym--16" aria-hidden="true"><use href="#bb-sym-check"/></svg><span class="vh">, {{$.Give.T.StepDone}}</span>{{end}}</a>{{else}}<span{{if .Active}} aria-current="step"{{end}}>{{.N}} {{.Label}}</span>{{end}}</li>{{end}}
   </ol>
   <span class="fl-of" aria-hidden="true">{{.StepOf}}</span>
 </div></header>
 {{end}}{{end}}
 
-{{define "giveicon"}}{{if eq .Kind "person"}}<span class="fl-ic person" aria-hidden="true">{{.Initials}}</span>{{else}}<span class="fl-ic {{.Kind}}" aria-hidden="true"><svg viewBox="0 0 24 24">{{if eq .Kind "domain_group"}}<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>{{else}}<path d="M4 6h16M4 12h16M4 18h10"/>{{end}}</svg></span>{{end}}{{end}}
+{{define "giveicon"}}{{if eq .Kind "person"}}<span class="fl-ic person" aria-hidden="true">{{.Initials}}</span>{{else}}<span class="fl-ic {{.Kind}}" aria-hidden="true">{{if eq .Kind "domain_group"}}<svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-organisation"/></svg>{{else}}<svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-list"/></svg>{{end}}</span>{{end}}{{end}}
 
 {{define "content"}}{{$csrf := .CSRF}}{{with .Give}}{{$g := .}}
 <p class="vh" role="status">{{.StepOf}}</p>
@@ -129,7 +126,7 @@
     <form class="fl-choice{{if .PersonValue}} on{{end}}" method="get" action="/admin/give">
       {{range .Keep}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
       <input type="hidden" name="kind" value="person">
-      <span class="fl-ic person" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>
+      <span class="fl-ic person" aria-hidden="true"><svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-person"/></svg></span>
       <h2>{{.T.Person}}</h2>
       <p>{{.T.PersonDetail}}</p>
       <label for="give-person">{{.T.PersonLabel}}</label>
@@ -139,7 +136,7 @@
     <form class="fl-choice" method="get" action="/admin/give">
       {{range .Keep}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
       <input type="hidden" name="kind" value="list">
-      <span class="fl-ic list" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>
+      <span class="fl-ic list" aria-hidden="true"><svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-list"/></svg></span>
       <h2>{{.T.List}}</h2>
       <p>{{.T.ListDetail}}</p>
       {{if .Lists}}<label for="give-list">{{.T.ListLabel}}</label>
@@ -149,7 +146,7 @@
     <form class="fl-choice" method="get" action="/admin/give">
       {{range .Keep}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
       <input type="hidden" name="kind" value="domain_group">
-      <span class="fl-ic domain_group" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg></span>
+      <span class="fl-ic domain_group" aria-hidden="true"><svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-organisation"/></svg></span>
       <h2>{{.T.Domain}}</h2>
       <p>{{.T.DomainDetail}}</p>
       {{if .Domains}}<label for="give-domain">{{.T.DomainLabel}}</label>

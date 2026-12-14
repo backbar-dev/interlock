@@ -115,11 +115,11 @@ func TestPersonViewShowsTeamsAndGroups(t *testing.T) {
 	loginAs(t, c, sender, "admin@example.com", nil)
 	page := html.UnescapeString(c.get("/admin/people?email=amy%40example.com", nil).Body.String())
 	r := gridFind(t, personGrid(page), "ledger", "The Night handover team")
-	if r.Icon != "k-team" || r.End || r.Cells[3] != msgGridNoEnd {
+	if r.Icon != "bb-sym-team" || r.End || r.Cells[3] != msgGridNoEnd {
 		t.Errorf("the team row = %+v", r)
 	}
 	for _, want := range []string{`<a href="/admin/apps/ledger#team-night" title="ledger">Night handover</a>, as a member`,
-		`<a href="/admin/groups/roster">Roster</a>, kept by hand`, `<symbol id="k-team"`} {
+		`<a href="/admin/groups/roster">Roster</a>, kept by hand`, `<symbol id="bb-sym-team"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %q", want)
 		}

@@ -18,18 +18,18 @@ import (
 // peopleServer is a server where each way of holding a role is used once:
 // staff at example.com (the harness's domain group), a domain group for
 // partner.org on "dom", the list "team" on "lst", the staff-only list
-// "seniors" and a person on "per", guests on "apply", the RDH network on
+// "seniors" and a person on "per", guests on "apply", the Campus network on
 // "net", and "shut", which nothing opens. It returns the server, the mail
 // sender, and an administrator's client.
 func peopleServer(t *testing.T) (*Server, *captureSender, *client) {
 	t.Helper()
-	ranges, err := config.ParseNetworkRanges("RDH=10.0.0.0/8")
+	ranges, err := config.ParseNetworkRanges("Campus=10.0.0.0/8")
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv, sender := guestServerWith(t, func(c *config.Config) {
 		c.NetworkRanges = ranges
-		c.NetworkNames = config.NetworkNamesAsWritten("RDH=10.0.0.0/8")
+		c.NetworkNames = config.NetworkNamesAsWritten("Campus=10.0.0.0/8")
 	})
 	ctx := context.Background()
 	for _, app := range []string{"dom", "lst", "per", "net", "shut"} {
@@ -53,7 +53,7 @@ func peopleServer(t *testing.T) (*Server, *captureSender, *client) {
 	// An Administrator role makes seniors staff only.
 	mustAssign(t, srv, store.RoleAssignment{App: "per", Role: "admin", Kind: store.AssignList, Ref: "seniors"})
 	mustAssign(t, srv, store.RoleAssignment{App: "per", Role: "user", Kind: store.AssignPerson, Ref: "amy@example.com", How: store.AssignedByAdmin, CreatedBy: "admin@example.com", Until: time.Now().Add(60 * 24 * time.Hour)})
-	mustAssign(t, srv, store.RoleAssignment{App: "net", Role: "user", Kind: store.AssignNetwork, Ref: "rdh"})
+	mustAssign(t, srv, store.RoleAssignment{App: "net", Role: "user", Kind: store.AssignNetwork, Ref: "campus"})
 	srv.markGroupsChanged(srv.now())
 	srv.forgetRoles()
 	c := newClient(t, srv.Handler())
@@ -176,10 +176,10 @@ func TestPersonViewGridHasARowForEachSource(t *testing.T) {
 	}
 	rows := personGrid(page)
 	for _, w := range []struct{ app, source, icon string }{
-		{"harness", "Everyone at example.com", "k-domain"},
-		{"lst", "The Team group", "k-list"},
-		{"per", "A grant to amy", "k-person"},
-		{"net", "The RDH network", "k-net"},
+		{"harness", "Everyone at example.com", "bb-sym-organisation"},
+		{"lst", "The Team group", "bb-sym-list"},
+		{"per", "A grant to amy", "bb-sym-person"},
+		{"net", "The Campus network", "bb-sym-network"},
 	} {
 		if r := gridFind(t, rows, w.app, w.source); r.Icon != w.icon {
 			t.Errorf("%s through %q has icon %q, want %q", w.app, w.source, r.Icon, w.icon)
@@ -208,7 +208,7 @@ func TestPersonViewGridHasARowForEachSource(t *testing.T) {
 	// A guest sees the guests' source.
 	page = html.UnescapeString(c.get("/admin/people?email=nobody%40else.org", nil).Body.String())
 	rows = personGrid(page)
-	if r := gridFind(t, rows, "apply", msgWhyGuests); r.Icon != "k-guest" {
+	if r := gridFind(t, rows, "apply", msgWhyGuests); r.Icon != "bb-sym-guests" {
 		t.Errorf("the guests' source has icon %q", r.Icon)
 	}
 	for _, want := range []string{">Guest<", "Guest</dd>", "This person is not on any list.", "This person is not signed in anywhere."} {
@@ -445,7 +445,7 @@ func TestPersonViewIgnoresALegacyNetworkRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.as = append(w.as, store.RoleAssignment{App: "shut", Role: "admin", Kind: store.AssignNetwork, Ref: "rdh"})
+	w.as = append(w.as, store.RoleAssignment{App: "shut", Role: "admin", Kind: store.AssignNetwork, Ref: "campus"})
 	sub, _, _, err := srv.personSubject(ctx, "amy@example.com")
 	if err != nil {
 		t.Fatal(err)

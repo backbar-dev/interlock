@@ -506,7 +506,7 @@ func TestSearchScriptLint(t *testing.T) {
 	// Every href it sets passes safeHref.
 	for _, m := range regexp.MustCompile(`setAttribute\("href", ([^)]*)\)|\.href = ([^;]*);|location\.assign\(([^)]*)\)`).FindAllStringSubmatch(src, -1) {
 		arg := m[1] + m[2] + m[3]
-		if arg != "href" && arg != `"/admin/search"` {
+		if arg != "href" && arg != `"/admin/search"` && arg != `"#" + ICONS[k]` {
 			t.Errorf("search.js sets an address from %q", arg)
 		}
 	}

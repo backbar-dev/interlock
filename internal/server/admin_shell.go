@@ -220,27 +220,27 @@ func initials(email string) string {
 	return strings.ToUpper(string(out))
 }
 
-// appTileTones is the number of app tile colours (tile-0 to tile-7 in
-// admin_base.html). Each pairs a fill with text of 4.5:1 or better.
-const appTileTones = 8
+// appTileTones is the number of app tile colours that Label's pack provides,
+// --brand-tile-1 to --brand-tile-6, chosen with data-tile from 1 to 6.
+const appTileTones = 6
 
-// appTile draws an app's tile: two letters on a colour picked from the
-// app's name, so the same app has the same tile on every page.
+// appTile draws an app's tile as Label's bb-tile: two letters on a colour
+// picked from the app's name, so the same app has the same tile on every page.
 func appTile(name, label string) template.HTML {
 	letters, tone := appTileParts(name, label)
-	return template.HTML(`<span class="apptile tile-` + string(rune('0'+tone)) + `" aria-hidden="true">` +
+	return template.HTML(`<span class="bb-tile" data-tile="` + string(rune('0'+tone)) + `" aria-hidden="true">` +
 		template.HTMLEscapeString(letters) + `</span>`)
 }
 
-// appTileParts are an app tile's two letters and its colour, 0 to
-// appTileTones-1.
+// appTileParts are an app tile's two letters and its colour, 1 to
+// appTileTones.
 func appTileParts(name, label string) (string, int) {
 	h := fnv.New32a()
 	h.Write([]byte(name))
 	if label == "" {
 		label = name
 	}
-	return tileLetters(label), int(h.Sum32() % appTileTones)
+	return tileLetters(label), int(h.Sum32()%appTileTones) + 1
 }
 
 // tileLetters are an app's two letters: the first letters of its first two

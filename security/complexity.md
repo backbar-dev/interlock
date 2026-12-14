@@ -24,8 +24,8 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/secretbox` | 1 | 184 | 113 |
 | `internal/session` | 5 | 902 | 515 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (39 of its 112 files, below) | 39 | 11814 | 8051 |
-| **Total** | **74** | **20614** | **13979** |
+| `internal/server` (39 of its 112 files, below) | 39 | 11817 | 8052 |
+| **Total** | **74** | **20617** | **13980** |
 
 The files of `internal/server` counted:
 
@@ -60,7 +60,7 @@ The files of `internal/server` counted:
 | `route_access.go` | 147 | 114 |
 | `sealed_reseal.go` | 68 | 47 |
 | `seen_browser.go` | 117 | 70 |
-| `server.go` | 425 | 294 |
+| `server.go` | 428 | 295 |
 | `session_legacy.go` | 248 | 136 |
 | `sessions.go` | 499 | 346 |
 | `sessions_end.go` | 345 | 255 |
@@ -121,10 +121,10 @@ without a method answers every method.
 
 | Listener | Routes |
 |---|---:|
-| public | 45 |
+| public | 46 |
 | admin (behind requireAdmin) | 85 |
 | members listener | 2 |
-| **Total** | **142** |
+| **Total** | **143** |
 
 | Listener | Pattern | Handler |
 |---|---|---|
@@ -162,6 +162,7 @@ without a method answers every method.
 | public | `GET /card-logo/{id}` | `s.handleCardLogo` |
 | public | `GET /logo.img` | `s.handleLogo` |
 | public | `GET /favicon.ico` | `s.handleLogo` |
+| public | `GET /icon/{version}/icon.svg` | `s.handleTabIcon` |
 | public | `GET /invite/{token}` | `s.handleInviteLink` |
 | public | `POST /invite/send` | `s.handleInviteSend` |
 | public | `GET /invite/done` | `s.handleInviteDone` |

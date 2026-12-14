@@ -3,7 +3,7 @@ module github.com/backbar-dev/interlock
 go 1.27.5
 
 require (
-	github.com/backbar-dev/label v0.5.1-0.20261214031637-a662084cb1c2
+	github.com/backbar-dev/label v0.5.1-0.20261214063105-6bd97865715c
 	github.com/boombuler/barcode v1.1.0
 	github.com/fxamacker/cbor/v2 v2.10.0
 	github.com/go-pdf/fpdf v0.9.0

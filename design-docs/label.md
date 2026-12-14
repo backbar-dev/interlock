@@ -9,9 +9,23 @@ Label is Backbar's shared appearance repository. The admin pages take their colo
 
 ## What the pages take
 
-The pages take five stylesheets and three font files. The stylesheets are the Backbar pack's `brand.css`, and Label's `common.css`, `instruments.css`, `controls.css` and `finder.css`. The fonts are Figtree for headings and Atkinson Hyperlegible Next, in upright and italic, for text. The pack follows the device into dark mode because the admin pages set `data-brand-dark` on the root element.
+The pages take seven stylesheets and three font files. The stylesheets are the Backbar pack's `brand.css`, and Label's `common.css`, `instruments.css`, `controls.css`, `finder.css`, `symbols.css` and `illustrations.css`, with the pack's scene `palette.css`. The fonts are Figtree for headings and Atkinson Hyperlegible Next, in upright and italic, for text. The pack follows the device into dark mode because the admin pages set `data-brand-dark` on the root element.
 
 Each page sets `bb-ui` on its body, which is the scope that Label's classes work within. Label owns how an element looks, and the gateway owns the words and the meaning. For the instruments, the gateway reads each level from the code that makes the decision, and Label only draws it.
+
+## Symbols, tiles and the tab icon
+
+Every symbol on an admin page comes from Label's sheet, `ui/symbols.svg`, which each page frame writes once straight after the opening `body` tag. A symbol is an `svg` with the class `bb-sym` that holds one `use` element, and no admin template draws a path of its own. `TestSymbolIDsExistInLabelSheet` fails when a template, a script or an icon constant names a symbol that the sheet lacks, and `TestAdminTemplatesDrawNothingOfTheirOwn` fails on an inline drawing.
+
+An app's tile is Label's `bb-tile`, with `data-tile` from 1 to 6 chosen from a hash of the app's name.
+
+The person-facing pages load none of Label's stylesheets. Each carries a small sheet of only the symbols it refers to, drawn from the same file, and a page that refers to none carries no sheet.
+
+When the server sets no logo, the sign-in pages and the admin pages link the pack's `icon.svg` as the tab icon, served from `/icon/<version>/icon.svg` with a year's cache. A logo that the server sets takes its place. The site-wide policy already allows `img-src 'self'`, so the icon needs no new directive.
+
+Five drawings from Label's Backbar pack appear in five places and nowhere else, and each stands on the surface the words stand on, with no frame, tint or card of its own. The empty list of invitations takes `invitation-spot` beside its sentence, the new-card page takes `break-glass-spot` beside its heading, and the passkeys page takes `passkey-setup-spot` beside the setup-code sentence while it offers that field. The suspension confirmation takes `suspended-vignette` beside its text, and the person's page takes `stations-vignette` above the answer. Each is inline, is decoration (`aria-hidden="true" focusable="false"`, which the gateway adds from the copy as Label's accessor does), and is left out of print. The admin policy names `illustrations.css` and the pack's `palette.css` by exact address. The passkeys page loads none of Label's files, so it carries the two stylesheets inline in its own style element, and its policy stays the site-wide one. `TestScenesOnTheirFivePagesOnly`, `TestPasskeySceneOnlyWithSetupCodeField` and `TestDrawingWrappersCarryNoFrame` hold the places and the plain wrappers.
+
+A role or a kind of account is a plain `bb-kind` word, and a holder is Label's flag, `bb-token`. No admin rule has a fully rounded radius, apart from avatars, step markers, radio buttons and status pips, which `TestNoPillsInAdminPages` lists with a reason each.
 
 ## The pin
 
@@ -21,7 +35,7 @@ The gateway does not import Label. Only the command `cmd/labelcopy` imports it, 
 
 ## The copy
 
-`go run ./cmd/labelcopy` reads the module and writes the files, unchanged, under `internal/server/static/label`. It also writes `VENDOR.md` there, which gives the release and the SHA-256 of each file. The licence of each font sits beside it.
+`go run ./cmd/labelcopy` reads the module and writes the files, unchanged, under `internal/server/static/label`. The files include the symbol sheet and the pack's icon, which the gateway embeds and does not serve as files of the copy. It also writes `VENDOR.md` there, which gives the release and the SHA-256 of each file. The licence of each font sits beside it.
 
 `scripts/regen.sh` runs the command, and the test `TestCopyMatchesLabel` in `cmd/labelcopy` fails when a file in the copy differs from the module. The test also fails when the copy holds a file that the command does not write.
 

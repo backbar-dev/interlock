@@ -110,7 +110,7 @@ const rolesScript template.JS = `(function () {
   }
   function icon(id) {
     var ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg"), u = document.createElementNS(ns, "use");
-    s.setAttribute("class", "ico");
+    s.setAttribute("class", "bb-sym bb-sym--16 bb-sym--alone ico");
     s.setAttribute("aria-hidden", "true");
     u.setAttribute("href", "#" + id);
     s.appendChild(u);
@@ -213,7 +213,7 @@ const rolesScript template.JS = `(function () {
       i.checked = true;
       i.setAttribute("data-held", "0");
       t.appendChild(i);
-      t.appendChild(icon("k-person"));
+      t.appendChild(icon("bb-sym-person"));
       t.appendChild(span("l", addr));
       t.title = addr;
       if (day.value) {

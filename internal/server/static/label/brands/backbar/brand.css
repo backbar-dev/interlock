@@ -134,6 +134,18 @@
   --brand-ease-std: cubic-bezier(0.2, 0, 0.38, 0.9);
   --brand-ease-enter: cubic-bezier(0, 0, 0.38, 0.9);
   --brand-ease-exit: cubic-bezier(0.2, 0, 1, 0.9);
+  --brand-tile-1: #065e66;
+  --brand-tile-1-ink: #ffffff;
+  --brand-tile-2: #1e789f;
+  --brand-tile-2-ink: #ffffff;
+  --brand-tile-3: #2f5289;
+  --brand-tile-3-ink: #ffffff;
+  --brand-tile-4: #6a65a6;
+  --brand-tile-4-ink: #ffffff;
+  --brand-tile-5: #664079;
+  --brand-tile-5-ink: #ffffff;
+  --brand-tile-6: #955681;
+  --brand-tile-6-ink: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -190,5 +202,17 @@
     --brand-footer-ink: #e4e8f0;
     --brand-accent-tint: #242c3c;
     --brand-accent-tint-ink: #e4e8f0;
+    --brand-tile-1: #65d0dc;
+    --brand-tile-1-ink: #011a1d;
+    --brand-tile-2: #57a9d2;
+    --brand-tile-2-ink: #001925;
+    --brand-tile-3: #97bffe;
+    --brand-tile-3-ink: #0a1628;
+    --brand-tile-4: #9995da;
+    --brand-tile-4-ink: #151327;
+    --brand-tile-5: #d4abec;
+    --brand-tile-5-ink: #1c1023;
+    --brand-tile-6: #c886b2;
+    --brand-tile-6-ink: #220e1c;
   }
 }

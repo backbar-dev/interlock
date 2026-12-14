@@ -1,0 +1,10 @@
+/* Label scenes. Size, shape and forced-colours rules for the scenes in a pack's illustrations folder.
+   Load after common.css from the same Label pin, then the pack's illustrations/palette.css, which sets the colours.
+   Markup and rules: ILLUSTRATIONS.md.
+   A scene is inline SVG that takes every fill from a --bb-scene-<role> property, with a day colour as the fallback in the file.
+   It shrinks with its container and never grows beyond the width of its viewBox.
+   No inline styles and no scripts. */
+:is(.bb-ui, .bb-engineering) .bb-scene { display: block; max-width: 100%; height: auto; border-radius: var(--bb-control-radius); }
+@media (forced-colors: active) {
+  :is(.bb-ui, .bb-engineering) .bb-scene { forced-color-adjust: none; }
+}

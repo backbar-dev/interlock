@@ -99,7 +99,7 @@ func TestReadersPageRows(t *testing.T) {
 	if strings.Count(page, `<div class="rrow">`) != 3 || strings.Count(page, `<div class="act">`) != 3 {
 		t.Error("not one row of four cells per pair")
 	}
-	if !strings.Contains(page, `<a class="tok" href="/admin/groups/zeds" title="Zed team"><svg class="ico" aria-hidden="true"><use href="#k-list"/></svg><span class="l">Zed team</span><span class="n">1</span></a>`) {
+	if !strings.Contains(page, `<a class="tok" href="/admin/groups/zeds" title="Zed team"><svg class="bb-sym bb-sym--16 bb-sym--alone ico" aria-hidden="true"><use href="#bb-sym-list"/></svg><span class="l">Zed team</span><span class="n">1</span></a>`) {
 		t.Error("the group is not drawn as a token with its kind and size")
 	}
 	if !strings.Contains(page, `<span class="tok static gone" title="This group does not exist yet.">`) {

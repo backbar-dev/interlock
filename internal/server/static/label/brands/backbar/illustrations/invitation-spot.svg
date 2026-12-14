@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 150">
+  <path fill="var(--bb-scene-backdrop, #dfe4d6)" d="M22 34 150 14l34 62-22 58-118 8L8 96z"/>
+  <path fill="var(--bb-scene-cream, #f6f1df)" d="m36 52 96-12 10 62-96 12z"/>
+  <path fill="var(--bb-scene-skirt, #a9bbb0)" d="m36 52 54 30 42-42 2 7-44 44-54-31z"/>
+  <path fill="var(--bb-scene-accent, #f2d14b)" d="m118 70 40-4 6 56-40 4z"/>
+  <path fill="var(--bb-scene-frame, #16283a)" d="M128 74h20v5h-20zM126 104l28-3 1 12-28 3z"/>
+  <path fill="var(--bb-scene-skin, #b9795a)" d="M131 84h14v12h-14z"/>
+</svg>

@@ -10,7 +10,6 @@
     --card-bg: var(--brand-danger-tint); --card-fg: var(--brand-danger-ink); --card-line: var(--brand-danger);
     --rolecol: 232px; --reachcol: 152px;
   }
-  .ico { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
   /* The page header: the H1, an optional line under it, and the page's
      primary action at the top right. */
   .ptitle { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 24px; }
@@ -20,7 +19,7 @@
   /* The guided Give access flow, from an app's or a group's page. */
   a.givebtn { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 12px; background: var(--highlight); color: var(--on-bright); font-weight: 800; text-decoration: none; }
   a.givebtn:hover { color: var(--on-bright); text-decoration: none; filter: brightness(1.05); }
-  .ptitle .apptile { width: 44px; height: 44px; border-radius: var(--r-sm); font-size: 18px; }
+  .ptitle .bb-tile { --bb-tile-size: 44px; }
   .ptitle p.mono { font-size: 13px; }
 
   .attn { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); margin-bottom: 24px; }
@@ -230,7 +229,7 @@
 
   @media (max-width: 720px) {
     .ptitle { flex-direction: column; align-items: flex-start; }
-    .ptitle .apptile { width: 38px; height: 38px; font-size: 16px; }
+    .ptitle .bb-tile { --bb-tile-size: 38px; }
     .ptitle > div { max-width: 100%; }
     .ptitle p { white-space: normal; }
     .meta { grid-template-columns: 1fr; }
@@ -270,28 +269,12 @@
   }
 </style>{{end}}
 
-{{define "role_icons"}}<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="k-domain" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.6 5.7 3.6 9s-1.1 6.3-3.6 9c-2.5-2.7-3.6-5.7-3.6-9S9.5 5.7 12 3z"/></symbol>
-  <symbol id="k-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
-  <symbol id="k-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5c.9-4 3.9-6 7.5-6s6.6 2 7.5 6"/></symbol>
-  <symbol id="k-card" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h4v4H7zM14 10h4M14 14h3"/></symbol>
-  <symbol id="k-net" viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></symbol>
-  <symbol id="k-guest" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></symbol>
-  <symbol id="k-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
-  <symbol id="k-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-  <symbol id="k-app" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></symbol>
-  <symbol id="k-none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></symbol>
-  <symbol id="k-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
-  <symbol id="k-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
-  <symbol id="k-alert" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.5h.01"/></symbol>
-  <symbol id="k-team" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.2 4.2 1.9 4.6 4.9"/></symbol>
-</svg>{{end}}
 
-{{define "ico"}}<svg class="ico" aria-hidden="true"><use href="#{{.}}"/></svg>{{end}}
+{{define "ico"}}<svg class="bb-sym bb-sym--16 bb-sym--alone ico" aria-hidden="true"><use href="#{{.}}"/></svg>{{end}}
 
 {{define "token"}}{{if .Field}}<label class="tok{{if .Tone}} {{.Tone}}{{end}}{{if .Widest}} widest{{end}}{{if eq .Pending "add"}} padd{{end}}{{if eq .Pending "take"}} pdel{{end}}" title="{{.Title}}"{{if .Level}} data-level="{{.Level}}"{{end}}><input type="checkbox" class="tick" name="{{.Field}}" value="{{.Value}}"{{if .Checked}} checked{{end}} data-held="{{if .Held}}1{{else}}0{{end}}">{{template "ico" .Icon}}<span class="l">{{.Label}}</span>{{if .Count}}<span class="n">{{.Count}}</span>{{end}}<span class="x" aria-hidden="true"></span></label>{{else if .Href}}<a class="tok{{if .Tone}} {{.Tone}}{{end}}{{if .On}} on{{end}}{{if .Widest}} widest{{end}}{{if .Capped}} capped{{end}}" href="{{.Href}}" title="{{.Title}}"{{if .Level}} data-level="{{.Level}}"{{end}}>{{template "ico" .Icon}}<span class="l">{{.Label}}</span>{{if .Count}}<span class="n">{{.Count}}</span>{{end}}</a>{{else}}<span class="tok static{{if .Tone}} {{.Tone}}{{end}}{{if .On}} on{{end}}{{if .Widest}} widest{{end}}{{if .Capped}} capped{{end}}" title="{{.Title}}"{{if .Level}} data-level="{{.Level}}"{{end}}>{{template "ico" .Icon}}<span class="l">{{.Label}}</span>{{if .Count}}<span class="n">{{.Count}}</span>{{end}}</span>{{end}}{{end}}
 
-{{define "reach"}}<div class="reach{{if .Closed}} closed{{end}}" title="{{.Title}}"><span class="bb-ins{{if .Weaker}} bb-ins--weaker{{end}}">{{if .Closed}}{{template "ico" "k-none"}}{{else}}{{template "ico" .Step.Icon}}{{end}}{{template "reachshape" .Level}}<span class="bb-ins-word">{{if .Closed}}Closed{{else}}{{.Step.Word}}{{end}}</span></span></div>{{end}}
+{{define "reach"}}<div class="reach{{if .Closed}} closed{{end}}" title="{{.Title}}"><span class="bb-ins{{if .Weaker}} bb-ins--weaker{{end}}">{{if .Closed}}{{template "ico" "bb-sym-blocked"}}{{else}}{{template "ico" .Step.Icon}}{{end}}{{template "reachshape" .Level}}<span class="bb-ins-word">{{if .Closed}}Closed{{else}}{{.Step.Word}}{{end}}</span></span></div>{{end}}
 
 {{/* Label's reach instrument at a step of the access scale, 0 to 6. */}}
 {{define "reachshape"}}<span class="bb-reach" data-level="{{.}}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>{{end}}
@@ -309,11 +292,11 @@
   <thead><tr><th scope="col">Role</th><th scope="col">Who holds it</th><th scope="col">Reach</th></tr></thead>
   {{range .}}
   <tbody>
-    <tr class="approw"><th scope="rowgroup" colspan="3"><span class="name">{{apptile .Name .Label}}<b>{{.Label}}</b><span class="host">{{.Host}}</span>{{if .Open}}<span class="bydesign" title="{{.Open}}: {{.OpenTitle}}" tabindex="0">{{template "ico" "k-lock"}}<span class="bdt">{{.Open}}</span></span>{{end}}<a class="edit" href="/admin/apps/{{.Name}}">Edit</a></span></th></tr>
+    <tr class="approw"><th scope="rowgroup" colspan="3"><span class="name">{{apptile .Name .Label}}<b>{{.Label}}</b><span class="host">{{.Host}}</span>{{if .Open}}<span class="bydesign" title="{{.Open}}: {{.OpenTitle}}" tabindex="0">{{template "ico" "bb-sym-lock"}}<span class="bdt">{{.Open}}</span></span>{{end}}<a class="edit" href="/admin/apps/{{.Name}}">Edit</a></span></th></tr>
     {{range .Rows}}
     <tr{{if .Mark}} class="{{.Mark}}"{{end}}{{if .CardsOnly}} data-cardrole{{end}}>
       <th scope="row" class="rrole" title="{{.Label}}{{if .Paths}}: {{.Paths}}{{end}}"><b>{{.Label}}</b><span class="bb-list-sub{{if .PathsMono}} p{{end}}">{{.Paths}}</span></th>
-      <td data-label="Who holds it"><div class="rwho" data-fit>{{with .CardsOnly}}<span class="cardsonly">{{.}}</span>{{end}}{{range .Tokens}}{{template "apptoken" .}}{{end}}{{if .Tokens}}<button type="button" class="tok more" aria-expanded="false"{{if .More}} title="{{.MoreTitle}}"{{else}} hidden{{end}}>{{.More}}</button>{{end}}{{if and .Nobody (not .NewCardHref)}}<span class="nobody">{{.NobodyText}}</span>{{end}}{{if .NewCardHref}}<a class="tok add" href="{{.NewCardHref}}">{{template "ico" "k-plus"}}<span class="l">{{.NewCardText}}</span></a>{{end}}</div></td>
+      <td data-label="Who holds it"><div class="rwho" data-fit>{{with .CardsOnly}}<span class="cardsonly">{{.}}</span>{{end}}{{range .Tokens}}{{template "apptoken" .}}{{end}}{{if .Tokens}}<button type="button" class="tok more" aria-expanded="false"{{if .More}} title="{{.MoreTitle}}"{{else}} hidden{{end}}>{{.More}}</button>{{end}}{{if and .Nobody (not .NewCardHref)}}<span class="nobody">{{.NobodyText}}</span>{{end}}{{if .NewCardHref}}<a class="tok add" href="{{.NewCardHref}}">{{template "ico" "bb-sym-add"}}<span class="l">{{.NewCardText}}</span></a>{{end}}</div></td>
       <td class="bb-list-fact" data-label="Reach">{{template "reach" .Reach}}</td>
     </tr>
     {{end}}
@@ -325,11 +308,11 @@
 {{define "rolelist"}}<div class="rlist" id="roles">
   <div class="rrow colhead"><div>Role</div><div>Who holds it</div><div>Reach</div></div>
   {{range .}}
-  {{if not .Editable}}<div class="rrow app"><div class="name">{{apptile .Name .Label}}<b>{{.Label}}</b><span class="host">{{.Host}}</span>{{if .Open}}<span class="bydesign" title="{{.Open}}: {{.OpenTitle}}" tabindex="0">{{template "ico" "k-lock"}}<span class="bdt">{{.Open}}</span></span>{{end}}</div><a class="edit" href="/admin/apps/{{.Name}}">Edit</a></div>{{end}}
+  {{if not .Editable}}<div class="rrow app"><div class="name">{{apptile .Name .Label}}<b>{{.Label}}</b><span class="host">{{.Host}}</span>{{if .Open}}<span class="bydesign" title="{{.Open}}: {{.OpenTitle}}" tabindex="0">{{template "ico" "bb-sym-lock"}}<span class="bdt">{{.Open}}</span></span>{{end}}</div><a class="edit" href="/admin/apps/{{.Name}}">Edit</a></div>{{end}}
   {{range .Rows}}
   <div class="rrow{{if .Mark}} {{.Mark}}{{end}}"{{if .Editable}} data-role="{{.Role}}"{{end}}{{if .CardsOnly}} data-cardrole{{end}}>
     <div class="rrole" title="{{.Label}}{{if .Paths}}: {{.Paths}}{{end}}"><b>{{.Label}}</b><span{{if .PathsMono}} class="p"{{end}}>{{.Paths}}</span></div>
-    <div class="rwho" data-fit>{{with .CardsOnly}}<span class="cardsonly">{{.}}</span>{{end}}{{range .Tokens}}{{template "token" .}}{{end}}{{if .Tokens}}<button type="button" class="tok more" aria-expanded="false"{{if .More}} title="{{.MoreTitle}}"{{else}} hidden{{end}}>{{.More}}</button>{{end}}{{if and .Nobody (not .Editable) (not .NewCardHref)}}<span class="nobody">{{.NobodyText}}</span>{{end}}{{if .NewCardHref}}<a class="tok add" href="{{.NewCardHref}}">{{template "ico" "k-plus"}}<span class="l">{{.NewCardText}}</span></a>{{end}}{{if .Editable}}<a class="tok add" href="#{{.PickID}}" title="{{.AddTitle}}">{{template "ico" "k-plus"}}<span class="l">{{.AddText}}</span></a>{{end}}</div>
+    <div class="rwho" data-fit>{{with .CardsOnly}}<span class="cardsonly">{{.}}</span>{{end}}{{range .Tokens}}{{template "token" .}}{{end}}{{if .Tokens}}<button type="button" class="tok more" aria-expanded="false"{{if .More}} title="{{.MoreTitle}}"{{else}} hidden{{end}}>{{.More}}</button>{{end}}{{if and .Nobody (not .Editable) (not .NewCardHref)}}<span class="nobody">{{.NobodyText}}</span>{{end}}{{if .NewCardHref}}<a class="tok add" href="{{.NewCardHref}}">{{template "ico" "bb-sym-add"}}<span class="l">{{.NewCardText}}</span></a>{{end}}{{if .Editable}}<a class="tok add" href="#{{.PickID}}" title="{{.AddTitle}}">{{template "ico" "bb-sym-add"}}<span class="l">{{.AddText}}</span></a>{{end}}</div>
     {{template "reach" .Reach}}
   </div>
   {{end}}

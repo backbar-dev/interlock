@@ -69,9 +69,9 @@
 
 {{if ne .Kind "domain"}}
 <dl class="facts">
-  <div><dt>Members</dt><dd>{{if .NotYetCreated}}<span class="pill tag" title="The feed has not answered yet. The group is created by its first successful sync.">not created yet</span>{{else}}{{len .Members}}{{end}}</dd></div>
+  <div><dt>Members</dt><dd>{{if .NotYetCreated}}<span class="bb-kind bb-kind--quiet" title="The feed has not answered yet. The group is created by its first successful sync.">not created yet</span>{{else}}{{len .Members}}{{end}}</dd></div>
   <div><dt>Membership</dt><dd>{{if .Feed}}Filled from a feed{{else}}Kept by hand{{end}}</dd></div>
-  <div><dt>Used by</dt>{{if or .UsedBy .Uses}}<dd>{{if .UsedBy}}<div>{{.UsedBy}}</div>{{end}}{{range .Uses}}<div>{{if .Href}}<a href="{{.Href}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</div>{{end}}</dd>{{else if .NotUsed}}<dd><span class="pill tag" title="{{$.GroupsText.NotUsedTitle}}">Not used by any app</span></dd>{{else}}<dd class="none">No roles</dd>{{end}}</div>
+  <div><dt>Used by</dt>{{if or .UsedBy .Uses}}<dd>{{if .UsedBy}}<div>{{.UsedBy}}</div>{{end}}{{range .Uses}}<div>{{if .Href}}<a href="{{.Href}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</div>{{end}}</dd>{{else if .NotUsed}}<dd><span class="bb-kind bb-kind--quiet" title="{{$.GroupsText.NotUsedTitle}}">Not used by any app</span></dd>{{else}}<dd class="none">No roles</dd>{{end}}</div>
   <div><dt>Included in</dt>{{if .IncludedInRefs}}<dd>{{range $i, $g := .IncludedInRefs}}{{if $i}}, {{end}}<a href="/admin/groups/{{$g.Name}}">{{$g.Label}}</a>{{end}}</dd>{{else}}<dd class="none">No other group</dd>{{end}}</div>
 </dl>
 {{end}}
@@ -136,13 +136,13 @@
   {{if .Members}}
   {{if .Feed}}
   <ul class="addresses">
-    {{range .Members}}<li>{{template "who" .Email}}{{if .AddedFrom}} <span class="pill tag" title="The roster holds this person as {{.AddedFrom}}. The feed also lists this form of the address, because a renumbered account is often renamed back.">added from {{.AddedFrom}}</span>{{end}}{{if .Guest}} <span class="pill guest" title="The gateway does not count this address as staff. The person can sign in only as a guest, and this membership admits them to every app guarded by this group.">not staff</span>{{end}}</li>{{end}}
+    {{range .Members}}<li>{{template "who" .Email}}{{if .AddedFrom}} <span class="bb-kind bb-kind--quiet" title="The roster holds this person as {{.AddedFrom}}. The feed also lists this form of the address, because a renumbered account is often renamed back.">added from {{.AddedFrom}}</span>{{end}}{{if .Guest}} <span class="bb-kind bb-kind--quiet" title="The gateway does not count this address as staff. The person can sign in only as a guest, and this membership admits them to every app guarded by this group.">not staff</span>{{end}}</li>{{end}}
   </ul>
   {{else}}
   {{$display := .Display}}
   <div class="glist">
     {{range .Members}}
-    <div class="grow"><span>{{template "who" .Email}}{{if .Guest}} <span class="pill guest" title="The gateway does not count this address as staff. The person can sign in only as a guest, and this membership admits them to every app guarded by this group.">not staff</span>{{end}}</span>
+    <div class="grow"><span>{{template "who" .Email}}{{if .Guest}} <span class="bb-kind bb-kind--quiet" title="The gateway does not count this address as staff. The person can sign in only as a guest, and this membership admits them to every app guarded by this group.">not staff</span>{{end}}</span>
       <form class="inline" method="post" action="/admin/groups/{{$group}}/members/delete">
         <input type="hidden" name="csrf" value="{{$csrf}}">
         <input type="hidden" name="email" value="{{.Email}}">

@@ -151,6 +151,9 @@ func TestAdminLabelServedFromSelf(t *testing.T) {
 		{"ui/instruments.css", css, "/* Label instruments"},
 		{"ui/controls.css", css, "/* Label controls"},
 		{"ui/finder.css", css, "/* Label finder"},
+		{"ui/symbols.css", css, "/* Label symbols"},
+		{"ui/illustrations.css", css, "/* Label scenes"},
+		{"brands/backbar/illustrations/palette.css", css, "/* Scene palette"},
 	}
 	if rec := anon.get(labelAddr(assets[0].path), nil); rec.Code != http.StatusFound {
 		t.Errorf("a stylesheet without a sign-in = %d, want the admin door", rec.Code)
@@ -237,6 +240,8 @@ func TestAdminLabelServedFromSelf(t *testing.T) {
 			t.Errorf("the admin page does not link %s", a.path)
 		}
 	}
+	// Label's sheet names the SVG namespace, which loads nothing.
+	body = strings.ReplaceAll(body, `xmlns="http://www.w3.org/2000/svg"`, "")
 	for _, bad := range []string{"fonts.googleapis", "fonts.gstatic", "url(/admin/fonts/", "http://", "<script src=\"http"} {
 		if strings.Contains(body, bad) {
 			t.Errorf("the admin page loads from elsewhere: %q", bad)

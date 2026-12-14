@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 30 900 260">
+  <path fill="var(--bb-scene-backdrop, #dfe4d6)" d="M24 70 866 44l22 170H10z"/>
+  <path fill="var(--bb-scene-backdrop-2, #b9c8bd)" d="M10 214h878l-30 66H44z"/>
+  <path fill="var(--bb-scene-accent, #f2d14b)" d="M30 258h840v8H30z"/>
+  <path fill="var(--bb-scene-frame, #16283a)" d="M82 250h24v24H82zM262 250h24v24h-24zM442 250h24v24h-24zM622 250h24v24h-24zM802 250h24v24h-24z"/>
+  <path fill="var(--bb-scene-cream, #f6f1df)" d="M88 256h12v12H88zM268 256h12v12h-12zM448 256h12v12h-12zM628 256h12v12h-12zM808 256h12v12h-12z"/>
+  <path fill="var(--bb-scene-frame, #16283a)" d="m60 150 22 2 4 62-14 0-4-38-6 38-16 0z"/>
+  <path fill="var(--bb-scene-cream, #f6f1df)" d="m54 92 30-2 8 20 2 44-40 2-4-44z"/>
+  <path fill="var(--bb-scene-cloth, #2e6f73)" d="m54 92 12-1 2 64-14 1-4-44z"/>
+  <path fill="var(--bb-scene-skin, #b9795a)" d="m60 64 20-4 8 14-2 14-12 4-12-6z"/>
+  <path fill="var(--bb-scene-hair, #2a2030)" d="m56 68 6-14 18-4 10 8-2 8-16-2-8 12-4 12-6-6z"/>
+  <path fill="var(--bb-scene-cream, #f6f1df)" d="m84 104 30 14-4 12-30-12z"/>
+  <path fill="var(--bb-scene-accent, #f2d14b)" d="m110 106 18 2-2 22-18-2z"/>
+  <path fill="var(--bb-scene-frame, #16283a)" d="M136 96h18v34h-18z"/>
+  <path fill="var(--bb-scene-signal, #c44a3a)" d="M141 102h8v7h-8z"/>
+  <path fill="var(--bb-scene-frame, #16283a)" d="M226 120h16v94h-16zM314 150h12v64h-12z"/>
+  <path fill="var(--bb-scene-signal, #c44a3a)" d="M240 132h26v12h-26zM292 132h26v12h-26z"/>
+  <path fill="var(--bb-scene-cream, #f6f1df)" d="M266 132h26v12h-26z"/>
+  <path fill="var(--bb-scene-accent, #f2d14b)" d="M228 106h12v12h-12z"/>
+  <path fill="var(--bb-scene-frame, #16283a)" d="M404 60h100v154H404z"/>
+  <path fill="var(--bb-scene-open, #0b1220)" d="M414 70h80v144h-80z"/>
+  <path fill="var(--bb-scene-door, #23435a)" d="M414 70l52 10v134h-52z"/>
+  <path fill="var(--bb-scene-pane, #2f5871)" d="M422 86l36 6v40l-36-3z"/>
+  <path fill="var(--bb-scene-accent, #f2d14b)" opacity="var(--bb-scene-spill, 0)" d="M466 214h28l40 86H430z"/>
+  <path fill="var(--bb-scene-frame, #16283a)" d="M514 120h14v26h-14z"/>
+  <path fill="var(--bb-scene-frame, #16283a)" d="M570 70h130v110H570z"/>
+  <path fill="var(--bb-scene-pane, #2f5871)" d="M580 80h110v90H580z"/>
+  <path fill="var(--bb-scene-cloth, #2e6f73)" d="m598 126 24-2 4 46h-30z"/>
+  <path fill="var(--bb-scene-skin-shade, #9c6248)" d="m602 104 14-2 4 12-4 10-12 0z"/>
+  <path fill="var(--bb-scene-hair, #2a2030)" d="m600 106 4-8 12-2 6 6-18 4z"/>
+  <path fill="var(--bb-scene-cream, #f6f1df)" d="m646 128 24 0 4 42h-32z"/>
+  <path fill="var(--bb-scene-skin, #b9795a)" d="m650 106 14-2 4 12-4 10-12 0z"/>
+  <path fill="var(--bb-scene-hair, #2a2030)" d="m648 108 4-8 14 0 4 8-10-2z"/>
+  <path fill="var(--bb-scene-leather, #8a5a36)" d="M590 150h90v10h-90z"/>
+  <path fill="var(--bb-scene-frame, #16283a)" d="M760 84h120v130H760z"/>
+  <path fill="var(--bb-scene-door, #23435a)" d="M768 92h32v114h-32zM840 92h32v114h-32z"/>
+  <path fill="var(--bb-scene-deep, #0b1220)" d="M804 92h32v114h-32z"/>
+  <path fill="var(--bb-scene-pane, #2f5871)" d="M804 92l-18 10v104l18 0z"/>
+  <path fill="var(--bb-scene-cream, #f6f1df)" d="M776 104h16v6h-16zM848 104h16v6h-16z"/>
+  <path fill="var(--bb-scene-accent, #f2d14b)" d="M812 140h16v22h-16z"/>
+</svg>

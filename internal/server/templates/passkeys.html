@@ -13,9 +13,9 @@
   <span class="name">{{.Name}}</span>
   {{template "pk-device-icon" .Computer}}
   <span class="fact">{{.Kind}}</span>
-  <svg class="fact-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg>
+  <svg class="fact-icon" aria-hidden="true" width="16" height="16"><use href="#bb-sym-calendar"/></svg>
   <span class="fact">Added {{.Added}}</span>
-  <svg class="fact-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+  <svg class="fact-icon" aria-hidden="true" width="16" height="16"><use href="#bb-sym-clock"/></svg>
   <span class="fact">{{.Used}}</span>
   <form method="post" action="/passkeys/{{.ID}}/remove">
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -33,7 +33,7 @@
 {{if .Error}}<div class="err" role="alert">{{.Error}}</div>{{end}}
 <form method="post" action="/passkeys/setup-code" autocomplete="off">
   <input type="hidden" name="csrf" value="{{$.CSRF}}">
-  <label for="setup-code">{{.Label}}</label>
+  <div class="pk-lead">{{$.Scene}}<label for="setup-code">{{.Label}}</label></div>
   <input id="setup-code" name="code" type="text" autocapitalize="characters" spellcheck="false" required>
   <button type="submit" class="quiet">{{.Button}}</button>
 </form>
