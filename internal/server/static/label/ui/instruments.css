@@ -1,0 +1,105 @@
+/* Label instruments. Five small shapes that show state, each beside a word.
+   Load after common.css from the same Label pin. Markup and rules: INSTRUMENTS.md.
+   A filled shape is an amount, never good or bad. bb-ins--weaker, with a word,
+   marks a state weaker than the default. No inline styles and no scripts. */
+:is(.bb-ui, .bb-engineering) .bb-ins { --bb-ins-ink: var(--brand-ink); --bb-ins-rule: var(--brand-edge, var(--brand-muted)); --bb-ins-empty: var(--brand-rule); display: inline-flex; align-items: center; gap: var(--bb-space-2); color: var(--bb-ins-ink); font-size: .8125rem; line-height: 1.3; vertical-align: middle; }
+:is(.bb-ui, .bb-engineering) .bb-ins--weaker { --bb-ins-ink: var(--brand-warning-ink, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-ins-word { font-weight: 550; font-variant-numeric: tabular-nums; }
+:is(.bb-ui, .bb-engineering) .bb-ins > svg { width: 16px; height: 16px; flex: none; }
+:is(.bb-ui, .bb-engineering) :is(.bb-reach, .bb-proof, .bb-path, .bb-share, .bb-time) { flex: none; }
+:is(.bb-ui, .bb-engineering) :is(.bb-reach, .bb-proof, .bb-path, .bb-share) > i { display: block; font-style: normal; }
+/* Reach: how many people can get in. Six rising bars, data-level 0 to 6. */
+:is(.bb-ui, .bb-engineering) .bb-reach { display: inline-grid; grid-template-columns: repeat(6, 5px); gap: 2px; height: 14px; align-items: end; }
+:is(.bb-ui, .bb-engineering) .bb-reach > i { background: var(--bb-ins-empty); border-radius: 1px; }
+:is(.bb-ui, .bb-engineering) .bb-reach > i:nth-child(1) { height: 4px; }
+:is(.bb-ui, .bb-engineering) .bb-reach > i:nth-child(2) { height: 6px; }
+:is(.bb-ui, .bb-engineering) .bb-reach > i:nth-child(3) { height: 8px; }
+:is(.bb-ui, .bb-engineering) .bb-reach > i:nth-child(4) { height: 10px; }
+:is(.bb-ui, .bb-engineering) .bb-reach > i:nth-child(5) { height: 12px; }
+:is(.bb-ui, .bb-engineering) .bb-reach > i:nth-child(6) { height: 14px; }
+:is(.bb-ui, .bb-engineering) .bb-reach[data-level="1"] > i:nth-child(-n+1) { background: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-reach[data-level="2"] > i:nth-child(-n+2) { background: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-reach[data-level="3"] > i:nth-child(-n+3) { background: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-reach[data-level="4"] > i:nth-child(-n+4) { background: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-reach[data-level="5"] > i:nth-child(-n+5) { background: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-reach[data-level="6"] > i:nth-child(-n+6) { background: var(--bb-ins-ink); }
+/* Proof: how strongly a person must prove who they are. Three round pips, data-level 0 to 3.
+   data-need marks, with a dashed ring, proof that is needed and not yet held. */
+:is(.bb-ui, .bb-engineering) .bb-proof { display: inline-flex; gap: 3px; align-items: center; }
+:is(.bb-ui, .bb-engineering) .bb-proof > i { width: 9px; height: 9px; border-radius: 50%; border: 1.6px solid var(--bb-ins-rule); }
+:is(.bb-ui, .bb-engineering) .bb-proof[data-need="1"] > i:nth-child(-n+1) { border-style: dashed; border-color: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-proof[data-need="2"] > i:nth-child(-n+2) { border-style: dashed; border-color: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-proof[data-need="3"] > i:nth-child(-n+3) { border-style: dashed; border-color: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-proof[data-level="1"] > i:nth-child(-n+1) { background: var(--bb-ins-ink); border-style: solid; border-color: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-proof[data-level="2"] > i:nth-child(-n+2) { background: var(--bb-ins-ink); border-style: solid; border-color: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-proof[data-level="3"] > i:nth-child(-n+3) { background: var(--bb-ins-ink); border-style: solid; border-color: var(--bb-ins-ink); }
+/* Path: how far this gets, and where it stops. Up to six joined stations.
+   data-passed counts the stations passed; data-stop names the station where the path stops. */
+:is(.bb-ui, .bb-engineering) .bb-path { display: inline-flex; align-items: center; }
+:is(.bb-ui, .bb-engineering) .bb-path > i { position: relative; width: 14px; height: 14px; border-radius: 50%; border: 1.6px solid var(--bb-ins-rule); background: var(--brand-surface); }
+:is(.bb-ui, .bb-engineering) .bb-path > i + i { margin-left: 14px; }
+:is(.bb-ui, .bb-engineering) .bb-path > i + i::before { content: ""; position: absolute; right: 100%; top: 50%; width: 14px; height: 2px; margin: -1px 1.6px 0 0; background: var(--bb-ins-empty); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="1"] > i:nth-child(-n+1) { background: var(--brand-ink); border-color: var(--brand-ink); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="1"] > i:nth-child(-n+1)::after { content: ""; position: absolute; left: 2.5px; top: 3px; width: 6px; height: 3px; border-left: 1.6px solid var(--brand-surface); border-bottom: 1.6px solid var(--brand-surface); transform: rotate(-45deg); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="1"] > i:nth-child(-n+1) + i::before { background: var(--brand-ink); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="2"] > i:nth-child(-n+2) { background: var(--brand-ink); border-color: var(--brand-ink); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="2"] > i:nth-child(-n+2)::after { content: ""; position: absolute; left: 2.5px; top: 3px; width: 6px; height: 3px; border-left: 1.6px solid var(--brand-surface); border-bottom: 1.6px solid var(--brand-surface); transform: rotate(-45deg); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="2"] > i:nth-child(-n+2) + i::before { background: var(--brand-ink); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="3"] > i:nth-child(-n+3) { background: var(--brand-ink); border-color: var(--brand-ink); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="3"] > i:nth-child(-n+3)::after { content: ""; position: absolute; left: 2.5px; top: 3px; width: 6px; height: 3px; border-left: 1.6px solid var(--brand-surface); border-bottom: 1.6px solid var(--brand-surface); transform: rotate(-45deg); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="3"] > i:nth-child(-n+3) + i::before { background: var(--brand-ink); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="4"] > i:nth-child(-n+4) { background: var(--brand-ink); border-color: var(--brand-ink); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="4"] > i:nth-child(-n+4)::after { content: ""; position: absolute; left: 2.5px; top: 3px; width: 6px; height: 3px; border-left: 1.6px solid var(--brand-surface); border-bottom: 1.6px solid var(--brand-surface); transform: rotate(-45deg); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="4"] > i:nth-child(-n+4) + i::before { background: var(--brand-ink); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="5"] > i:nth-child(-n+5) { background: var(--brand-ink); border-color: var(--brand-ink); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="5"] > i:nth-child(-n+5)::after { content: ""; position: absolute; left: 2.5px; top: 3px; width: 6px; height: 3px; border-left: 1.6px solid var(--brand-surface); border-bottom: 1.6px solid var(--brand-surface); transform: rotate(-45deg); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="5"] > i:nth-child(-n+5) + i::before { background: var(--brand-ink); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="6"] > i:nth-child(-n+6) { background: var(--brand-ink); border-color: var(--brand-ink); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="6"] > i:nth-child(-n+6)::after { content: ""; position: absolute; left: 2.5px; top: 3px; width: 6px; height: 3px; border-left: 1.6px solid var(--brand-surface); border-bottom: 1.6px solid var(--brand-surface); transform: rotate(-45deg); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-passed="6"] > i:nth-child(-n+6) + i::before { background: var(--brand-ink); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-stop="1"] > i:nth-child(1) { border-radius: 3px; background: var(--brand-highlight); border-color: var(--brand-warning-ink, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-stop="1"] > i:nth-child(1)::after { content: ""; position: absolute; left: 2.5px; top: 4.5px; width: 6px; height: 2px; border: 0; transform: none; background: var(--brand-on-highlight, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-stop="2"] > i:nth-child(2) { border-radius: 3px; background: var(--brand-highlight); border-color: var(--brand-warning-ink, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-stop="2"] > i:nth-child(2)::after { content: ""; position: absolute; left: 2.5px; top: 4.5px; width: 6px; height: 2px; border: 0; transform: none; background: var(--brand-on-highlight, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-stop="3"] > i:nth-child(3) { border-radius: 3px; background: var(--brand-highlight); border-color: var(--brand-warning-ink, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-stop="3"] > i:nth-child(3)::after { content: ""; position: absolute; left: 2.5px; top: 4.5px; width: 6px; height: 2px; border: 0; transform: none; background: var(--brand-on-highlight, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-stop="4"] > i:nth-child(4) { border-radius: 3px; background: var(--brand-highlight); border-color: var(--brand-warning-ink, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-stop="4"] > i:nth-child(4)::after { content: ""; position: absolute; left: 2.5px; top: 4.5px; width: 6px; height: 2px; border: 0; transform: none; background: var(--brand-on-highlight, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-stop="5"] > i:nth-child(5) { border-radius: 3px; background: var(--brand-highlight); border-color: var(--brand-warning-ink, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-stop="5"] > i:nth-child(5)::after { content: ""; position: absolute; left: 2.5px; top: 4.5px; width: 6px; height: 2px; border: 0; transform: none; background: var(--brand-on-highlight, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-stop="6"] > i:nth-child(6) { border-radius: 3px; background: var(--brand-highlight); border-color: var(--brand-warning-ink, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-path[data-stop="6"] > i:nth-child(6)::after { content: ""; position: absolute; left: 2.5px; top: 4.5px; width: 6px; height: 2px; border: 0; transform: none; background: var(--brand-on-highlight, var(--brand-ink)); }
+/* Share: how many of them are ready. One block each, up to twelve; data-have counts the filled blocks.
+   Above twelve, the app draws twelve blocks in proportion. */
+:is(.bb-ui, .bb-engineering) .bb-share { display: inline-flex; gap: 2px; align-items: center; }
+:is(.bb-ui, .bb-engineering) .bb-share > i { width: 8px; height: 14px; border-radius: 2px; border: 1.6px solid var(--bb-ins-rule); }
+:is(.bb-ui, .bb-engineering) .bb-share[data-have="1"] > i:nth-child(-n+1) { background: var(--bb-ins-ink); border-color: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-share[data-have="2"] > i:nth-child(-n+2) { background: var(--bb-ins-ink); border-color: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-share[data-have="3"] > i:nth-child(-n+3) { background: var(--bb-ins-ink); border-color: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-share[data-have="4"] > i:nth-child(-n+4) { background: var(--bb-ins-ink); border-color: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-share[data-have="5"] > i:nth-child(-n+5) { background: var(--bb-ins-ink); border-color: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-share[data-have="6"] > i:nth-child(-n+6) { background: var(--bb-ins-ink); border-color: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-share[data-have="7"] > i:nth-child(-n+7) { background: var(--bb-ins-ink); border-color: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-share[data-have="8"] > i:nth-child(-n+8) { background: var(--bb-ins-ink); border-color: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-share[data-have="9"] > i:nth-child(-n+9) { background: var(--bb-ins-ink); border-color: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-share[data-have="10"] > i:nth-child(-n+10) { background: var(--bb-ins-ink); border-color: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-share[data-have="11"] > i:nth-child(-n+11) { background: var(--bb-ins-ink); border-color: var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-share[data-have="12"] > i:nth-child(-n+12) { background: var(--bb-ins-ink); border-color: var(--bb-ins-ink); }
+/* Time: how long is left. A disc that empties; data-twelfths 0 to 12 is the part left. */
+:is(.bb-ui, .bb-engineering) .bb-time { width: 16px; height: 16px; border-radius: 50%; border: 1.6px solid var(--bb-ins-ink); }
+:is(.bb-ui, .bb-engineering) .bb-time[data-twelfths="1"] { background: conic-gradient(var(--bb-ins-ink) 8%, transparent 0); }
+:is(.bb-ui, .bb-engineering) .bb-time[data-twelfths="2"] { background: conic-gradient(var(--bb-ins-ink) 17%, transparent 0); }
+:is(.bb-ui, .bb-engineering) .bb-time[data-twelfths="3"] { background: conic-gradient(var(--bb-ins-ink) 25%, transparent 0); }
+:is(.bb-ui, .bb-engineering) .bb-time[data-twelfths="4"] { background: conic-gradient(var(--bb-ins-ink) 33%, transparent 0); }
+:is(.bb-ui, .bb-engineering) .bb-time[data-twelfths="5"] { background: conic-gradient(var(--bb-ins-ink) 42%, transparent 0); }
+:is(.bb-ui, .bb-engineering) .bb-time[data-twelfths="6"] { background: conic-gradient(var(--bb-ins-ink) 50%, transparent 0); }
+:is(.bb-ui, .bb-engineering) .bb-time[data-twelfths="7"] { background: conic-gradient(var(--bb-ins-ink) 58%, transparent 0); }
+:is(.bb-ui, .bb-engineering) .bb-time[data-twelfths="8"] { background: conic-gradient(var(--bb-ins-ink) 67%, transparent 0); }
+:is(.bb-ui, .bb-engineering) .bb-time[data-twelfths="9"] { background: conic-gradient(var(--bb-ins-ink) 75%, transparent 0); }
+:is(.bb-ui, .bb-engineering) .bb-time[data-twelfths="10"] { background: conic-gradient(var(--bb-ins-ink) 83%, transparent 0); }
+:is(.bb-ui, .bb-engineering) .bb-time[data-twelfths="11"] { background: conic-gradient(var(--bb-ins-ink) 92%, transparent 0); }
+:is(.bb-ui, .bb-engineering) .bb-time[data-twelfths="12"] { background: conic-gradient(var(--bb-ins-ink) 100%, transparent 0); }
+@media (forced-colors: active) {
+  :is(.bb-ui, .bb-engineering) .bb-ins { --bb-ins-ink: CanvasText; --bb-ins-rule: CanvasText; --bb-ins-empty: GrayText; }
+  :is(.bb-ui, .bb-engineering) :is(.bb-reach, .bb-proof, .bb-path, .bb-share, .bb-time), :is(.bb-ui, .bb-engineering) :is(.bb-reach, .bb-proof, .bb-path, .bb-share) > i { forced-color-adjust: none; }
+}

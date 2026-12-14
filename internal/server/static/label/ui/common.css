@@ -1,0 +1,31 @@
+/* Label shared UI. Opt in with bb-ui, or through bb-engineering.
+   Load after app CSS and before engineering.css. No global reset or pack identity. */
+:is(.bb-ui, .bb-engineering) {
+  --bb-radius: var(--brand-radius-l, 12px);
+  --bb-control-radius: var(--brand-radius-m, 6px);
+  --bb-space-1: .25rem;
+  --bb-space-2: .5rem;
+  --bb-space-3: .75rem;
+  --bb-space-4: 1rem;
+  --bb-space-5: 1.5rem;
+  --bb-space-6: 2rem;
+}
+:is(.bb-ui, .bb-engineering) *, :is(.bb-ui, .bb-engineering) *::before, :is(.bb-ui, .bb-engineering) *::after { box-sizing: border-box; }
+:is(.bb-ui, .bb-engineering) :focus-visible { outline: 3px solid var(--brand-focus, var(--brand-highlight)); outline-offset: 3px; }
+:is(.bb-ui, .bb-engineering) .bb-button { display: inline-flex; justify-content: center; align-items: center; gap: .45rem; min-height: 40px; padding: .5rem .85rem; border: 1px solid var(--brand-rule); border-radius: var(--bb-control-radius); background: var(--brand-surface); color: var(--brand-ink); font: inherit; font-size: .82rem; font-weight: 550; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; text-decoration: none; box-shadow: none; }
+:is(.bb-ui, .bb-engineering) .bb-button svg { width: 16px; height: 16px; }
+:is(.bb-ui, .bb-engineering) .bb-button:hover { background: var(--brand-primary-tint); text-decoration: none; }
+:is(.bb-ui, .bb-engineering) .bb-tabs { display: flex; flex-wrap: wrap; list-style: none; margin: 0 0 var(--bb-space-5); padding: 0; gap: var(--bb-space-2) var(--bb-space-5); border-bottom: 1px solid var(--brand-rule); }
+:is(.bb-ui, .bb-engineering) .bb-tabs li { margin: 0; padding: 0; }
+:is(.bb-ui, .bb-engineering) .bb-tabs a { min-height: 44px; display: inline-flex; align-items: center; margin: 0; padding: var(--bb-space-2) 0; font-size: .85rem; font-weight: 550; color: var(--brand-muted); text-decoration: none; border-bottom: 2px solid transparent; }
+:is(.bb-ui, .bb-engineering) .bb-tabs a[aria-current="page"] { color: var(--brand-ink); border-bottom-color: var(--brand-focus, var(--brand-highlight)); }
+:is(.bb-ui, .bb-engineering) .bb-tabs a:hover { color: var(--brand-ink); text-decoration: none; }
+@media (max-width: 800px) {
+  :is(.bb-ui, .bb-engineering) .bb-button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.bb-ui, .bb-engineering) *, :is(.bb-ui, .bb-engineering) *::before, :is(.bb-ui, .bb-engineering) *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+@media (forced-colors: active) {
+  :is(.bb-ui, .bb-engineering) .bb-tabs a[aria-current="page"] { border-bottom-color: Highlight; }
+}

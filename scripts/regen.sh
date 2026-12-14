@@ -4,6 +4,7 @@
 #   docs/security-assumptions.md (its tables)  from docs/assumptions/
 #   security/asvs/report.md                    from security/asvs/register.yaml
 #   security/complexity.md                     from the source
+#   internal/server/static/label/              from the Label release in go.mod
 #
 # A merge conflict in a generated file, or in the tables of the assumptions
 # page, is resolved by running this and then adding the files; Git's markers
@@ -19,5 +20,6 @@ cd "$ROOT"
 
 go run ./cmd/assumptions
 go test -count=1 ./security/asvs -run '^TestReportIsCurrent$' -update >/dev/null
+go run ./cmd/labelcopy
 go run ./cmd/seccomplexity
 echo "regen: generated files are current"

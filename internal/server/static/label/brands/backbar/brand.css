@@ -1,0 +1,194 @@
+/* Backbar, a version 2 pack. Generated from brand.yaml by
+   go run github.com/backbar-dev/label/cmd/packgen; do not edit.
+   The contract check fails when the two disagree.
+
+   Pairs, WCAG ratio and APCA Lc (light / dark):
+   ink          on ground           15.25 Lc  98 / 15.23 Lc  92
+   ink          on surface          16.51 Lc 103 / 14.03 Lc  91
+   ink          on surface-2        14.95 Lc  97 / 12.52 Lc  90
+   muted        on ground            5.33 Lc  73 /  8.08 Lc  56
+   muted        on surface           5.77 Lc  79 /  7.44 Lc  55
+   muted        on surface-2         5.22 Lc  72 /  6.64 Lc  54
+   ink          on primary-tint     14.43 Lc  94 / 11.40 Lc  89
+   muted        on primary-tint      5.04 Lc  70 /  6.05 Lc  52
+   link         on surface          18.72 Lc 105 /  8.62 Lc  62
+   link         on ground           17.29 Lc 100 /  9.36 Lc  63
+   link         on primary-tint     16.37 Lc  96 /  7.00 Lc  59
+   on-primary   on primary          18.72 Lc 107 /  9.05 Lc  64
+   on-highlight on highlight        11.00 Lc  78 /  9.05 Lc  64
+   on-band      on band             18.72 Lc 107 / 12.51 Lc  90
+   on-footer    on footer           14.95 Lc  97 / 14.03 Lc  91
+   success-ink  on success-tint      9.27 Lc  86 / 10.49 Lc  80
+   warning-ink  on warning-tint      9.62 Lc  86 / 10.40 Lc  79
+   danger-ink   on danger-tint       9.86 Lc  86 / 10.35 Lc  78
+   danger-ink   on surface          11.33 Lc  96 / 11.73 Lc  80
+   on-danger    on danger            6.54 Lc  86 /  8.09 Lc  58
+   on-accent-1  on accent-1          5.30 Lc  81 /  9.31 Lc  66
+   on-accent-2  on accent-2          5.37 Lc  82 /  9.38 Lc  66
+   on-accent-3  on accent-3          5.45 Lc  81 /  8.79 Lc  62
+   ink          on highlight-tint   14.46 Lc  94 / 11.34 Lc  88
+   ink          on accent-1-tint    14.62 Lc  95 / 11.20 Lc  88
+   ink          on accent-2-tint    14.63 Lc  95 / 11.13 Lc  88
+   ink          on accent-3-tint    14.36 Lc  94 / 11.57 Lc  89
+   edge         on surface           3.37        /  3.40
+   edge         on ground            3.12        /  3.69
+   focus        on ground           15.25        / 15.23
+   focus        on surface          16.51        / 14.03
+   primary      on ground           17.29        /  9.36
+   danger       on surface           6.54        /  7.61
+   success      on surface           5.32        /  8.39
+   warning      on surface           4.44        /  7.86
+   signal-highlight on ground            3.12        / 12.47
+   signal-highlight on surface           3.37        / 11.48
+   signal-highlight on surface-2         3.05        / 10.25
+   signal-accent-1 on ground            3.24        / 10.35
+   signal-accent-1 on surface           3.51        /  9.53
+   signal-accent-1 on surface-2         3.18        /  8.51
+   signal-accent-2 on ground            3.14        / 11.11
+   signal-accent-2 on surface           3.40        / 10.23
+   signal-accent-2 on surface-2         3.08        /  9.13
+   signal-accent-3 on ground            3.20        /  7.35
+   signal-accent-3 on surface           3.46        /  6.77
+   signal-accent-3 on surface-2         3.14        /  6.04
+   The edge strip (light / dark):
+   the edge strip on its region                3.14 /  3.64
+   ink            on the edge strip's region  15.14 / 12.82
+   muted          on the edge strip's region   5.29 /  6.80
+*/
+@import url("../fonts/fonts.css");
+
+:root {
+  --brand-font-body: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --brand-font-heading: "Figtree", var(--brand-font-body);
+  --brand-ground: #f4f6f9;
+  --brand-surface: #ffffff;
+  --brand-surface-2: #eff4fc;
+  --brand-ink: #1a1f29;
+  --brand-primary-tint: #e9f0fe;
+  --brand-highlight-tint: #f7f0d6;
+  --brand-accent-1-tint: #d6f7fe;
+  --brand-accent-2-tint: #e0f7e5;
+  --brand-accent-3-tint: #feebe8;
+  --brand-muted: #606672;
+  --brand-rule: #d6dbe3;
+  --brand-edge: #868c99;
+  --brand-primary: #0b1220;
+  --brand-on-primary: #ffffff;
+  --brand-highlight: #f2d14b;
+  --brand-on-highlight: #1a1f29;
+  --brand-accent-1: #157685;
+  --brand-on-accent-1: #ffffff;
+  --brand-accent-2: #057b3e;
+  --brand-on-accent-2: #ffffff;
+  --brand-accent-3: #bc3d33;
+  --brand-on-accent-3: #ffffff;
+  --brand-primary-deep: #000006;
+  --brand-link: #0b1220;
+  --brand-success: #1f7a4d;
+  --brand-success-ink: #024a2a;
+  --brand-success-tint: #def8e7;
+  --brand-warning: #a86a00;
+  --brand-warning-ink: #563505;
+  --brand-warning-tint: #feedda;
+  --brand-danger: #b3261e;
+  --brand-danger-ink: #642720;
+  --brand-danger-tint: #feebe8;
+  --brand-on-danger: #ffffff;
+  --brand-band: #0b1220;
+  --brand-on-band: #ffffff;
+  --brand-footer: #eff4fc;
+  --brand-on-footer: #1a1f29;
+  --brand-signal-highlight: #a48a15;
+  --brand-signal-accent-1: #1b96a9;
+  --brand-signal-accent-2: #0fa054;
+  --brand-signal-accent-3: #e36053;
+  --brand-focus: #1a1f29;
+  --brand-focus-halo: #f2d14b;
+  --brand-shadow: #1a1f29;
+  --brand-accent: #0b1220;
+  --brand-accent-ink: #ffffff;
+  --brand-band-ink: #ffffff;
+  --brand-band-deep: #000006;
+  --brand-footer-ink: #1a1f29;
+  --brand-accent-tint: #e9f0fe;
+  --brand-accent-tint-ink: #1a1f29;
+  --brand-line: linear-gradient(90deg, #0b1220, #0b1220);
+  --brand-motif: none;
+  --brand-hero-wash: none;
+  --brand-text-xs: 0.75rem;
+  --brand-text-sm: 0.875rem;
+  --brand-text-body: 1rem;
+  --brand-text-lg: 1.125rem;
+  --brand-text-xl: 1.375rem;
+  --brand-heading-weight: 700;
+  --brand-heading-tracking: -0.03em;
+  --brand-radius-s: 2px;
+  --brand-radius-m: 6px;
+  --brand-radius-l: 10px;
+  --brand-border: 1px;
+  --brand-control-h: 40px;
+  --brand-row-pad: 12px;
+  --brand-dur-fast: 110ms;
+  --brand-dur-med: 150ms;
+  --brand-dur-slow: 240ms;
+  --brand-ease-std: cubic-bezier(0.2, 0, 0.38, 0.9);
+  --brand-ease-enter: cubic-bezier(0, 0, 0.38, 0.9);
+  --brand-ease-exit: cubic-bezier(0.2, 0, 1, 0.9);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-brand-dark] {
+    --brand-ground: #0a1222;
+    --brand-surface: #121b2c;
+    --brand-surface-2: #1a2538;
+    --brand-ink: #e4e8f0;
+    --brand-primary-tint: #242c3c;
+    --brand-highlight-tint: #332c0f;
+    --brand-accent-1-tint: #093239;
+    --brand-accent-2-tint: #193321;
+    --brand-accent-3-tint: #40231f;
+    --brand-muted: #99abce;
+    --brand-rule: #283449;
+    --brand-edge: #5e6f8f;
+    --brand-primary: #adb8cc;
+    --brand-on-primary: #0f1624;
+    --brand-highlight: #cdb760;
+    --brand-on-highlight: #1c1600;
+    --brand-accent-1: #52cae0;
+    --brand-on-accent-1: #011a1f;
+    --brand-accent-2: #7fcc95;
+    --brand-on-accent-2: #061b0d;
+    --brand-accent-3: #f69c8f;
+    --brand-on-accent-3: #250e0b;
+    --brand-primary-deep: #717b8d;
+    --brand-link: #adb8cc;
+    --brand-success: #72c695;
+    --brand-success-ink: #b8e4c8;
+    --brand-success-tint: #0e2e1d;
+    --brand-warning: #e4a250;
+    --brand-warning-ink: #f2d1ad;
+    --brand-warning-tint: #372208;
+    --brand-danger: #f98f81;
+    --brand-danger-ink: #fdc9c1;
+    --brand-danger-tint: #3c1d19;
+    --brand-on-danger: #250e0b;
+    --brand-band: #1d2534;
+    --brand-on-band: #e4e8f0;
+    --brand-footer: #121b2c;
+    --brand-on-footer: #e4e8f0;
+    --brand-signal-highlight: #f2d14b;
+    --brand-signal-accent-1: #4fd1e8;
+    --brand-signal-accent-2: #5be08a;
+    --brand-signal-accent-3: #ff7a6b;
+    --brand-focus: #e4e8f0;
+    --brand-focus-halo: #cdb760;
+    --brand-shadow: #01030b;
+    --brand-accent: #adb8cc;
+    --brand-accent-ink: #0f1624;
+    --brand-band-ink: #e4e8f0;
+    --brand-band-deep: #1d2534;
+    --brand-footer-ink: #e4e8f0;
+    --brand-accent-tint: #242c3c;
+    --brand-accent-tint-ink: #e4e8f0;
+  }
+}
