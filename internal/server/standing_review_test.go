@@ -373,7 +373,7 @@ func TestStandingNormalisesTheAddress(t *testing.T) {
 		t.Error("suspending a +tagged form did not suspend the mailbox")
 	}
 	stRestore(t, admin, stAmy)
-	for _, bad := range []string{"amy", "amy@", "amy@localhost", "amy@[10.0.0.1]", "am​y@example.com", ""} {
+	for _, bad := range []string{"amy", "amy@", "amy@localhost", "amy@[10.0.0.1]", "am\u200by@example.com", ""} {
 		stPost(t, admin, "suspend", bad)
 	}
 	if list, _ := srv.store.ListSuspended(context.Background()); len(list) != 0 {
