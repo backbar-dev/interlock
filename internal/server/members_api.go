@@ -258,8 +258,26 @@ func (s *Server) handleGroupMembers(w http.ResponseWriter, r *http.Request) {
 		membersError(w, http.StatusServiceUnavailable, "the members cannot be read just now")
 		return
 	}
+	// An address whose access is suspended is not given to the app, in any
+	// tagged form. The suspensions are read from the store at each read,
+	// and a list that cannot be read is not answered, since an app would
+	// take a list with the address in it as true. An app that read the
+	// list earlier keeps its own copy, which the gateway cannot recall.
+	suspended, err := s.store.ListSuspended(r.Context())
+	if err != nil {
+		slog.Error("members: reading the suspensions", "app", reader.app, "group", logValue(group), "err", logErr(err))
+		membersError(w, http.StatusServiceUnavailable, "the members cannot be read just now")
+		return
+	}
+	held := make(map[string]bool, len(suspended))
+	for _, x := range suspended {
+		held[standingKey(x.Email)] = true
+	}
 	members := make([]string, 0, len(all))
 	for _, e := range all {
+		if held[standingKey(e)] && !s.isSysadminAddress(e) {
+			continue
+		}
 		if s.known(r.Context(), e) {
 			members = append(members, e)
 		}

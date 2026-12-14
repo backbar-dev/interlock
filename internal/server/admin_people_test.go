@@ -267,7 +267,7 @@ func TestPersonActionsUseTheExistingHandlers(t *testing.T) {
 	srv.forgetRoles()
 
 	page := c.get("/admin/people?email=amy%40example.com", nil).Body.String()
-	allowed := regexp.MustCompile(`^/admin/(apps/[a-z]+/review|groups/[a-z-]+/members|sessions/end|sessions/end-one)$`)
+	allowed := regexp.MustCompile(`^/admin/(apps/[a-z]+/review|groups/[a-z-]+/members|sessions/end|sessions/end-one|people/suspend|people/restore)$`)
 	forms := formRe.FindAllStringSubmatch(page, -1)
 	if len(forms) < 4 {
 		t.Fatalf("only %d forms on the person view", len(forms))

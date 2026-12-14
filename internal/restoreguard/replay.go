@@ -11,7 +11,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/backbar-dev/interlock/internal/authz"
 	"github.com/backbar-dev/interlock/internal/logsafe"
+	"github.com/backbar-dev/interlock/internal/session"
 	"github.com/backbar-dev/interlock/internal/store"
 )
 
@@ -22,6 +24,7 @@ type Replayed struct {
 	Failed         int // entries that could not be made again
 	CardsLost      int // cards withdrawn because their replacement was lost
 	Authenticators int // authenticators removed again
+	Suspensions    int // suspensions made again
 }
 
 // Replay makes each entry's removal again, in order, on the database
@@ -73,7 +76,7 @@ func RegisterReplay(kind string, args int, fn func(ctx context.Context, db DB, a
 	}
 	switch kind {
 	case KindPasskey, KindCard, KindCardReplaced, KindAuthenticator, KindMember, KindSync, KindGroup,
-		KindInclude, KindDomain, KindRole, KindRoleUntil, KindReader, KindGuest, KindCheckpoint, KindVoid,
+		KindInclude, KindDomain, KindRole, KindRoleUntil, KindReader, KindGuest, KindSuspend, KindCheckpoint, KindVoid,
 		KindTeam, KindTeamMember, KindTeamRole, KindTeamCreated, "":
 		panic("restoreguard: " + kind + " is a built-in kind")
 	}
@@ -95,6 +98,23 @@ var legacyKinds = map[string]string{
 	"workspace-role":    KindTeamRole,
 }
 
+// endSessionsOf deletes the sessions of an address, in any tagged form, from
+// the database. A restore signs everyone out all the same; this keeps the
+// replay of a suspension true by itself.
+func (g *Guard) endSessionsOf(ctx context.Context, key string) error {
+	rows, err := g.db.ListSessions(ctx, time.Unix(0, 0))
+	if err != nil {
+		return err
+	}
+	var ids []int64
+	for _, x := range rows {
+		if x.Kind != session.KindBreakGlass && authz.BaseAddress(x.Email) == key {
+			ids = append(ids, x.ID)
+		}
+	}
+	return g.db.DeleteSessions(ctx, ids)
+}
+
 func (g *Guard) replayOne(ctx context.Context, e Entry, out *Replayed) error {
 	db := g.db
 	if k, ok := legacyKinds[e.Kind]; ok {
@@ -109,7 +129,7 @@ func (g *Guard) replayOne(ctx context.Context, e Entry, out *Replayed) error {
 	want := map[string]int{
 		KindPasskey: 1, KindCard: 1, KindCardReplaced: 1, KindAuthenticator: 2, KindMember: 2,
 		KindGroup: 1, KindInclude: 2, KindDomain: 2, KindRole: 4, KindRoleUntil: 5, KindReader: 2,
-		KindTeam: 2, KindTeamRole: 4, KindTeamCreated: 2,
+		KindTeam: 2, KindTeamRole: 4, KindTeamCreated: 2, KindSuspend: 1,
 	}
 	n, known := want[e.Kind]
 	var bad bool
@@ -220,6 +240,18 @@ func (g *Guard) replayOne(ctx context.Context, e Entry, out *Replayed) error {
 		lists := a[1:]
 		_, err := db.DeleteGuestAccount(ctx, a[0], func(g string) bool { return !slices.Contains(lists, g) })
 		return err
+	case KindSuspend:
+		// The row is written again, and the address's sessions end. An
+		// address already suspended in the restored database counts too:
+		// the entry was recorded, and the row holds.
+		if err := db.SuspendAccess(ctx, a[0], ActorRestoreDetected, time.Unix(e.At, 0)); err != nil {
+			return err
+		}
+		if err := g.endSessionsOf(ctx, a[0]); err != nil {
+			return err
+		}
+		out.Suspensions++
+		return nil
 	case KindTeamCreated:
 		return db.ReserveTeamID(ctx, a[0], a[1], time.Unix(e.At, 0))
 	case KindTeam:

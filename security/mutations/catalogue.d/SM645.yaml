@@ -1,0 +1,14 @@
+# Standing (G102)
+
+- id: SM645
+  control: "Restoring updates the role data in memory in the same step as the row."
+  row: G102
+  asvs: V8.2.1
+  file: internal/server/standing.go
+  package: ./internal/server
+  tests:
+    - TestStandingRestoreReachesAdmissionAtOnce
+  find: |
+    		s.setSuspendedInMemory(key, false)
+  replace: |
+    		_ = key

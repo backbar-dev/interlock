@@ -224,6 +224,30 @@ func DomainOf(email string) string {
 	return email[at+1:]
 }
 
+// BaseAddress is the form in which the standing of an address is stored and
+// compared: trimmed, in lower case, and with any +tag removed from the local
+// part, so that amy+work@example.com and amy@example.com are one mailbox. An
+// address with no "@" (a break-glass label, a key such as "everyone") is
+// only trimmed and lowered, and the tag of an address whose local part would
+// be empty without it ("+tag@example.com") is left alone, and a second tag
+// after it is removed ("+a+b@example.com" is "+a@example.com").
+func BaseAddress(email string) string {
+	email = strings.ToLower(strings.TrimSpace(email))
+	at := strings.LastIndex(email, "@")
+	if at < 0 {
+		return email
+	}
+	local := email[:at]
+	// The tag begins at the first "+" after the first character, so a local
+	// part that begins with "+" keeps that character.
+	if len(local) > 1 {
+		if plus := strings.Index(local[1:], "+"); plus >= 0 {
+			local = local[:plus+1]
+		}
+	}
+	return local + email[at:]
+}
+
 // DomainIn reports whether email's domain is in list, a comma/space-separated
 // list of domains. An address with no domain never is.
 func DomainIn(email, list string) bool {

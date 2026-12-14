@@ -1,0 +1,14 @@
+# Standing (G102)
+
+- id: SM649
+  control: "The notice that an administrator removed passkeys is not sent to a suspended address."
+  row: G102
+  asvs: V8.2.1
+  file: internal/server/passkeys_page.go
+  package: ./internal/server
+  tests:
+    - TestStandingHoldsBackThePasskeysRemovedNotice
+  find: |
+    			if held, err := st.Suspended(ctx, standingKey(to)); err != nil || held {
+  replace: |
+    			if held, err := st.Suspended(ctx, standingKey(to)); err != nil && held {

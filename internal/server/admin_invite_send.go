@@ -102,6 +102,7 @@ func (s *Server) planInvites(world *rolesWorld, f inviteForm) (*invitePlan, stri
 			row.Says, row.LeftOut = msgCheckInvalid, true
 		case waiting[e]:
 			row.Says, row.LeftOut = msgCheckWaiting, true
+		case s.standingRefusesInvite(&row, e):
 		default:
 			if via, holds := s.holdsRole(world, a, role, e); holds {
 				row.LeftOut = true
@@ -264,18 +265,21 @@ func (s *Server) sendInvitations(invs []store.Invitation, tokens []string) {
 	for i, v := range invs {
 		msgs[i] = inviteMail{inv: v, msg: s.invitationEmail(v, tokens[i])}
 	}
+	// The store and the sender are taken here, on the request, as the notice
+	// for a new browser takes them.
+	st, sender := s.store, s.sender
 	s.sendNotice(fmt.Sprintf("%d invitations", len(msgs)), func(ctx context.Context) error {
 		failed := 0
 		for _, m := range msgs {
-			if err := s.sender.Send(ctx, m.msg); err != nil {
+			if err := sender.Send(ctx, m.msg); err != nil {
 				failed++
 				slog.Error("send invitation", "email", logValue(m.inv.Email), "err", logErr(err))
-				if err := s.store.MarkInvitationUndelivered(context.Background(), m.inv.ID, m.inv.TokenHash); err != nil {
+				if err := st.MarkInvitationUndelivered(context.Background(), m.inv.ID, m.inv.TokenHash); err != nil {
 					slog.Error("record undelivered invitation", "email", logValue(m.inv.Email), "err", logErr(err))
 				}
 				continue
 			}
-			if err := s.store.MarkInvitationDelivered(context.Background(), m.inv.ID, m.inv.TokenHash); err != nil {
+			if err := st.MarkInvitationDelivered(context.Background(), m.inv.ID, m.inv.TokenHash); err != nil {
 				slog.Error("record delivered invitation", "email", logValue(m.inv.Email), "err", logErr(err))
 			}
 		}
@@ -351,6 +355,16 @@ func (s *Server) handleAdminInviteResend(w http.ResponseWriter, r *http.Request)
 	// it is not sent again.
 	if s.appRoles.CardRole(v.App, v.Role) {
 		s.redirectDone(w, r, inviteBack(r), "invite-card-role", "")
+		return
+	}
+	// An invitation is not sent again to an address whose access is
+	// suspended, nor when the standing cannot be read. Nothing changes, so
+	// the old link stays as it was.
+	if held, err := s.suspendedNow(r.Context(), v.Email); err != nil || held {
+		if err != nil {
+			slog.Error("standing: reading it before an invitation is sent again", "email", logValue(v.Email), "err", logErr(err))
+		}
+		s.redirectDone(w, r, inviteBack(r), "invite-suspended", "")
 		return
 	}
 	token, err := breakglass.GenerateToken()

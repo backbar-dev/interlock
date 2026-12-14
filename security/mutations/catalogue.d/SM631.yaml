@@ -1,0 +1,14 @@
+# Standing (G102)
+
+- id: SM631
+  control: "A +tag is removed from an address before its standing is stored or compared, so a tagged form of a suspended mailbox is the same address."
+  row: G102
+  asvs: V8.2.1
+  file: internal/authz/authz.go
+  package: ./internal/authz
+  tests:
+    - TestBaseAddress
+  find: |
+    		if plus := strings.Index(local[1:], "+"); plus >= 0 {
+  replace: |
+    		if plus := strings.Index(local[1:], "+"); plus >= 0 && false {

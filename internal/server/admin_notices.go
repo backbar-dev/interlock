@@ -33,6 +33,9 @@ var adminNotices = map[string]string{
 	"session-ended":   "The session has ended.",
 	"sessions-ended":  "The person has been signed out on every device.",
 	"everyone-ended":  "Everyone except you has been signed out.",
+	// Standing (standing.go).
+	"access-suspended": msgNoticeSuspended,
+	"access-restored":  msgNoticeRestored,
 	// Your sessions (own_sessions.go), which also uses session-ended.
 	"own-others-ended": msgOwnOthersEnded,
 	// Admin 2FA (admin_totp.go).
@@ -45,6 +48,10 @@ var adminNotices = map[string]string{
 // the error style.
 var adminWarnings = map[string]string{
 	"session-gone":        "The session had already ended, so nothing has changed.",
+	"suspend-failed":      msgWarnSuspendFailed,
+	"restore-failed":      msgWarnRestoreFailed,
+	"suspend-admin":       msgWarnSuspendAdmin,
+	"suspend-address":     msgWarnSuspendAddress,
 	"own-others-gone":     msgOwnOthersGone,
 	"own-this-browser":    msgOwnThisBrowser,
 	"card-design-refused": "The card's design has not been changed. Choose a design from the list, and note that a withdrawn card keeps its design.",

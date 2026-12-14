@@ -348,13 +348,26 @@ func (s *Server) removeUnused(ctx context.Context, now time.Time, gs []reviewGra
 // notice sent but not recorded is sent again the next day, which is the
 // safer error. It reports whether the notice is recorded.
 func (s *Server) sendUnusedNotice(ctx context.Context, g reviewGrant, now time.Time) bool {
-	msg := s.unusedNoticeEmail(g.a, g.start, g.removeOn, now)
-	sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	err := s.sender.Send(sendCtx, msg)
-	cancel()
+	// An address whose access is suspended is sent no notice: it would
+	// invite a sign-in that is refused. The notice is recorded as if sent,
+	// so the removal follows at the usual time. A standing that cannot be
+	// read sends nothing and records nothing, and the next run tries again.
+	held, err := s.suspendedNow(ctx, g.a.Ref)
 	if err != nil {
-		slog.Error("access review: sending a notice", "email", logValue(g.a.Ref), "err", logErr(err))
+		slog.Error("access review: reading the standing before a notice", "email", logValue(g.a.Ref), "err", logErr(err))
 		return false
+	}
+	if held {
+		slog.Info("access review: a notice is held back, because access for the address is suspended", "email", logValue(g.a.Ref))
+	} else {
+		msg := s.unusedNoticeEmail(g.a, g.start, g.removeOn, now)
+		sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		err = s.sender.Send(sendCtx, msg)
+		cancel()
+		if err != nil {
+			slog.Error("access review: sending a notice", "email", logValue(g.a.Ref), "err", logErr(err))
+			return false
+		}
 	}
 	if _, err := s.store.MarkUnusedNotice(ctx, store.UnusedNotice{App: g.a.App, Role: g.a.Role, Ref: g.a.Ref, Basis: g.start, SentAt: now}); err != nil {
 		slog.Error("access review: recording a notice", "email", logValue(g.a.Ref), "err", logErr(err))

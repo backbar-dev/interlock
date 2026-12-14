@@ -19,6 +19,7 @@ The gateway keeps everything in one database file. It holds no passwords.
 | Break-glass scans | The card, network address, browser and time of each scan | Access to the admin pages | Indefinitely |
 | Passkeys | Each passkey's public key, account ID, label, and the dates it was added and last used | Nothing further is needed, since a public key cannot sign anyone in | Until removed |
 | Groups | Each domain group's domains and organisation name, and each list's members and any feed it is filled from | Access to the admin pages | Until removed |
+| Suspensions | Each email address whose access is suspended (with any +tag removed), the sysadmin who suspended it and when | Access to the admin pages | Until a sysadmin restores access |
 | Sessions | Each session's address, kind, lists, admin step, the passkey or card behind it, when it signed in, was renewed and was last used, its expiry, a summary of the browser, and a hash of its cookie's token | The hash, from which the cookie cannot be rebuilt | Until the session ends, and at most an hour past its expiry |
 | Sign-in log | Address, network address, browser, step and outcome of each attempt | Access to the admin pages | One year |
 | Access log | Address, tool and hour, one row for each combination | Access to the admin pages | One year |
@@ -52,7 +53,8 @@ only a hash of each session's token.
 The database file belongs in the server's own backups, encrypted and kept off
 the server. The restore guard's volume does not: the gateway keeps there a
 generation that it compares with the database's at each start, and a record
-of every removal of a passkey, card, authenticator, role or list membership.
+of every removal of a passkey, card, authenticator, role or list membership,
+and of every suspension of an address's access.
 When the gateway finds that its database has been restored from a backup, it
 signs everyone out, cancels every code and open invitation, repeats the
 removals made since the backup, and emails the administrators. The record's

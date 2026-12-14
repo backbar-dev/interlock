@@ -200,6 +200,7 @@ func New(cfg *config.Config, st store.Store, sender email.Sender) (*Server, erro
 	}
 	s.logWhoSignsIn(context.Background())
 	s.warnCardRoleAssignments(context.Background(), logPrintf)
+	s.warnSuspendedAdmins(context.Background(), logPrintf)
 	s.logFirstCode(context.Background())
 	s.warnPlainWebhookAtStart(context.Background())
 	s.logRetiredSettings(logPrintf)

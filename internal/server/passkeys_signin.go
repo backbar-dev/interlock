@@ -93,6 +93,10 @@ func (s *Server) handlePasskeyLogin(w http.ResponseWriter, r *http.Request) {
 	if err := s.store.TouchPasskey(r.Context(), pk.ID, count, now); err != nil {
 		slog.Error("touch passkey", "id", pk.ID, "err", logErr(err))
 	}
+	// Standing is read straight after proof, before anything is granted.
+	if !s.standingAfterProof(w, r, pk.Email, rd, store.AuthEventPasskey) {
+		return
+	}
 	// The role comes from the current policy, exactly as for an email code
 	// to the same destination (loginRole). A passkey is never a way in for an
 	// address that may no longer sign in, and makes a guest only where an

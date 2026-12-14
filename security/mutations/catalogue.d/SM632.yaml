@@ -1,0 +1,15 @@
+# Standing (G102)
+
+- id: SM632
+  control: "Every check of standing compares the address in its stored form."
+  row: G102
+  asvs: V8.2.1
+  file: internal/server/standing.go
+  package: ./internal/server
+  tests:
+    - TestStandingTaggedAddressRefusedAfterProof
+    - TestStandingNormalisesTheAddress
+  find: |
+    func standingKey(email string) string { return authz.BaseAddress(email) }
+  replace: |
+    func standingKey(email string) string { _ = authz.BaseAddress; return email }

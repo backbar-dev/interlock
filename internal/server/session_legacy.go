@@ -175,7 +175,9 @@ func (s *Server) convertLegacy(r *http.Request, value, token string, now time.Ti
 	// A passkey removed before its removal wrote a cutoff (early November
 	// 2026) ended its sessions only at renewal; its old cookies are refused
 	// here.
-	if err := s.grantStillValid(r.Context(), session.Identity{Email: id.Email, PK: id.PK}); errors.Is(err, errGrantGone) {
+	// An address whose access is suspended is refused here too (errSuspended),
+	// before the old cookie becomes a session.
+	if err := s.grantStillValid(r.Context(), session.Identity{Email: id.Email, PK: id.PK, Kind: id.Kind}); errors.Is(err, errGrantGone) || errors.Is(err, errSuspended) {
 		return refuse()
 	} else if err != nil {
 		slog.Error("session conversion", "err", logErr(err))
@@ -221,6 +223,13 @@ func legacyEnded(id *session.Identity, cut map[string]int64, maxAge time.Duratio
 	if id.Kind != session.KindBreakGlass {
 		if at, ok := cut[id.Email]; ok && id.Email != groupsKey && auth <= at {
 			return true
+		}
+		// A suspension writes its cutoff under the address without any
+		// +tag (standing.go).
+		if key := standingKey(id.Email); key != id.Email {
+			if at, ok := cut[key]; ok && key != groupsKey && auth <= at {
+				return true
+			}
 		}
 	}
 	if id.PK != 0 {

@@ -1,0 +1,20 @@
+# Standing (G102)
+
+- id: SM625
+  control: "Admission refuses a person's own sign-in of a suspended address at the Standing step, whatever role, list, domain group, guests grant or network would admit it."
+  row: G102
+  asvs: V8.2.1
+  file: internal/policy/policy.go
+  package: ./internal/policy
+  tests:
+    - TestStandingRefusesEveryPersonKind
+    - TestStandingDoesNotFallThroughToTheNetwork
+    - TestStandingComesBeforeTheGuardChecks
+  find: |
+    	if personKind(rd.Kind) && rd.Suspended {
+    		return d.refuse(DeniedSuspended, ReasonSuspended)
+    	}
+  replace: |
+    	if false && personKind(rd.Kind) && rd.Suspended {
+    		return d.refuse(DeniedSuspended, ReasonSuspended)
+    	}

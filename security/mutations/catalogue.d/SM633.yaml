@@ -1,0 +1,15 @@
+# Standing (G102)
+
+- id: SM633
+  control: "Admission reads the standing of a person's session from the role data in memory."
+  row: G102
+  asvs: V8.2.1
+  file: internal/server/admission.go
+  package: ./internal/server
+  tests:
+    - TestStandingAdmissionRefusesASessionThatSurvived
+    - TestStandingRoleDataFollowsTheRowAtOnce
+  find: |
+    		rd.Suspended = standingCheckable(id.Kind) && s.suspendedInRoleData(st, id.Email)
+  replace: |
+    		rd.Suspended = false

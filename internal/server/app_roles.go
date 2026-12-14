@@ -79,6 +79,10 @@ type roleState struct {
 	// team are the team grants of the @team apps, their members and the
 	// roles each member holds in each (teams.go).
 	team roles.Teams
+	// suspended are the addresses whose access is suspended, in the form
+	// standingKey gives (standing.go). It is updated in memory when a
+	// suspension or restore is written.
+	suspended map[string]bool
 }
 
 func roleKey(app, role string) string { return app + "\x00" + role }
@@ -254,7 +258,16 @@ func (s *Server) roleDataAt(ctx context.Context, now time.Time) roleState {
 		slog.Error("app roles: reading teams", "err", logErr(err))
 		return s.roleCache.state
 	}
-	st := roleState{assignments: as, domains: domains, cards: cards, invited: invited, invitedRoles: invitedRoles, team: team}
+	susp, err := s.store.ListSuspended(ctx)
+	if err != nil {
+		slog.Error("app roles: reading suspensions", "err", logErr(err))
+		return s.roleCache.state
+	}
+	suspended := make(map[string]bool, len(susp))
+	for _, x := range susp {
+		suspended[standingKey(x.Email)] = true
+	}
+	st := roleState{assignments: as, domains: domains, cards: cards, invited: invited, invitedRoles: invitedRoles, team: team, suspended: suspended}
 	// A domain group's grant in a @team app gives nothing, so it makes
 	// nobody staff.
 	st.staff, st.staffOrder, st.domainRank = staffFromGroups(groups, domains, as, s.appRoles.AppWide)

@@ -181,7 +181,7 @@ func (s *Server) handleTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// The session gains the admin tier under a new token (grantAdminStep).
 	// If it has been ended while the code was checked, no new session starts.
-	if err := s.grantAdminStep(w, r, id, now); errors.Is(err, errGrantGone) {
+	if err := s.grantAdminStep(w, r, id, now); errors.Is(err, errGrantGone) || errors.Is(err, errSuspended) {
 		s.sessions.ClearSession(w)
 		http.Redirect(w, r, s.loginURL(s.stepUpURL(rd)), http.StatusFound)
 		return

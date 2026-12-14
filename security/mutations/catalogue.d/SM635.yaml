@@ -1,0 +1,17 @@
+# Standing (G102)
+
+- id: SM635
+  control: "A session of a suspended address that survived is ended when admission refuses it."
+  row: G102
+  asvs: V7.4.1
+  file: internal/server/admission.go
+  package: ./internal/server
+  tests:
+    - TestStandingAdmissionRefusesASessionThatSurvived
+  find: |
+    		s.endThisSession(w, r, id)
+    		s.markIfEnded(w, r, now)
+    		s.redirectToLogin(w, r)
+  replace: |
+    		s.markIfEnded(w, r, now)
+    		s.redirectToLogin(w, r)

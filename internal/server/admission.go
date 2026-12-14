@@ -46,6 +46,10 @@ func (s *Server) decisionInput(r *http.Request, id *session.Identity, renewed bo
 		// Only a session started with a verified passkey carries the
 		// mark; the policy reads it for a person's own sign-in alone.
 		rd.VerifiedPasskey = id.PK != 0 && id.PKV
+		// Standing is read from the role data in memory, which the write
+		// of a suspension updates under the lock (standing.go). The policy
+		// reads it for a person's own sign-in alone.
+		rd.Suspended = standingCheckable(id.Kind) && s.suspendedInRoleData(st, id.Email)
 		switch id.Kind {
 		case "":
 			rd.Kind = policy.Staff
@@ -155,6 +159,15 @@ func (s *Server) carryOut(w http.ResponseWriter, r *http.Request, id *session.Id
 		s.redirectToDeniedPerson(w, r)
 	case policy.DeniedPasskey:
 		s.redirectToDeniedPasskey(w, r)
+	case policy.DeniedSuspended:
+		// A session of a suspended address should not exist (suspending
+		// ends it), so one seen here is a fault such as a restored
+		// database. It is ended, the sites are asked to delete what they
+		// saved for it, and the request goes to sign in, where the person
+		// is told only after proving the address.
+		s.endThisSession(w, r, id)
+		s.markIfEnded(w, r, now)
+		s.redirectToLogin(w, r)
 	default:
 		s.redirectToDenied(w, r)
 	}

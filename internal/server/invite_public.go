@@ -331,8 +331,21 @@ func (s *Server) renderInviteCodeError(w http.ResponseWriter, r *http.Request, s
 
 // acceptInvite accepts the invitation the code step names, after a correct
 // code for email. A failure is logged and leaves the sign-in to go ahead as
-// any other would; the done page then shows the invitation's state.
+// any other would; the done page then shows the invitation's state. An
+// address whose access is suspended accepts nothing.
 func (s *Server) acceptInvite(r *http.Request, id int64, emailAddr string, now time.Time) {
+	// The standing is read again under the lock a suspension takes to write
+	// its row, so that a suspension that lands after the first check, made
+	// straight after proof, still stops the invitation being accepted. An
+	// address that cannot be read is not accepted.
+	s.live.write.Lock()
+	defer s.live.write.Unlock()
+	if on, err := s.suspendedNow(r.Context(), emailAddr); err != nil || on {
+		if err != nil {
+			slog.Error("accept invitation: reading the suspension", "id", id, "email", logValue(emailAddr), "err", logErr(err))
+		}
+		return
+	}
 	v, ok, err := s.store.GetInvitation(r.Context(), id)
 	if err != nil || !ok {
 		slog.Warn("accept invitation: not found", "id", id, "email", logValue(emailAddr), "err", logErr(err))

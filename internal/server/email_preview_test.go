@@ -71,7 +71,7 @@ func emailSamples(t *testing.T) []emailSample {
 	// A restore with the ledger reaching back, and one without it.
 	add("restore-detected", srv.restoreEmail(admin,
 		restoreguard.Verdict{Restored: true, Known: true, BackupAt: now.Add(-50 * time.Minute)}, time.Time{},
-		store.Voided{Codes: 2, Invitations: 1}, restoreguard.Replayed{Entries: 4, CardsLost: 1, Authenticators: 1}, now))
+		store.Voided{Codes: 2, Invitations: 1}, restoreguard.Replayed{Entries: 4, CardsLost: 1, Authenticators: 1, Suspensions: 2}, now))
 	add("restore-detected-rebuilt", srv.restoreEmail(admin,
 		restoreguard.Verdict{Restored: true, Known: true, Partial: true, ReachesTo: now.Add(-20 * time.Minute), BackupAt: now.Add(-70 * time.Minute)}, time.Time{},
 		store.Voided{}, restoreguard.Replayed{Entries: 2, UpTo: 2}, now))
@@ -102,6 +102,8 @@ func emailSamples(t *testing.T) []emailSample {
 	change("totp-enrol", fmt.Sprintf(msgTOTPEnrolSubject, "boss@example.com"), fmt.Sprintf(msgTOTPEnrolLineOwn, "boss@example.com"))
 	change("totp-replace", fmt.Sprintf(msgTOTPReplaceSubject, "boss@example.com"), fmt.Sprintf(msgTOTPReplaceLine, "boss@example.com"))
 	change("totp-remove", fmt.Sprintf(msgTOTPRemoveSubject, "boss@example.com"), fmt.Sprintf(msgTOTPRemoveLine, "boss@example.com"))
+	change("standing-suspend", fmt.Sprintf(msgStandingSubjectOn, who), fmt.Sprintf(msgStandingLineOn, who))
+	change("standing-restore", fmt.Sprintf(msgStandingSubjectOff, who), fmt.Sprintf(msgStandingLineOff, who))
 	change("reader", fmt.Sprintf(msgReaderSubject, "Coordinators"), fmt.Sprintf(msgReaderApproveLine, "enquiries", "coordinators"))
 	change("reader-clear", msgReaderClearSubject, fmt.Sprintf(msgReaderClearLine, "enquiries", "coordinators"))
 	for i, m := range srv.reminderEmails(store.RoleAssignment{App: "enquiries", Role: "admin", Kind: store.AssignPerson, Ref: who, Until: now.Add(5 * 24 * time.Hour), CreatedBy: admin}) {
@@ -281,7 +283,7 @@ var sampledChangeSubjects = map[string]bool{
 	"msgChangeSubject": true, "msgTeamChangeSubject": true, "msgCardCreatedSubj": true, "msgCardWithdrawSub": true, "msgCardReplaceSubj": true,
 	"msgDomainSubject": true, "msgDesignSubject": true, "msgAddressFormSubject": true, "msgSessSubjectOne": true,
 	"msgSessSubjectPerson": true, "msgSessSubjectAll": true, "msgTOTPCodeSubject": true, "msgTOTPEnrolSubject": true, "msgPkCodesSubject": true,
-	"msgTOTPReplaceSubject": true, "msgTOTPRemoveSubject": true, "msgReaderSubject": true, "msgReaderClearSubject": true,
+	"msgTOTPReplaceSubject": true, "msgTOTPRemoveSubject": true, "msgReaderSubject": true, "msgReaderClearSubject": true, "msgStandingSubjectOn": true, "msgStandingSubjectOff": true,
 }
 
 // Every function in the package that builds an email, and every subject the

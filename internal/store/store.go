@@ -424,6 +424,8 @@ type Store interface {
 	TeamStore
 	// PasskeySetupStore holds the passkey setup codes (passkey_setup.go).
 	PasskeySetupStore
+	// StandingStore holds the suspensions of access (standing.go).
+	StandingStore
 
 	// Close releases underlying resources.
 	Close() error

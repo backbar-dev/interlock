@@ -365,7 +365,7 @@ func (s *Server) handleAdminTOTPOwnConfirm(w http.ResponseWriter, r *http.Reques
 		s.emailOtherAdmins(id.Email, fmt.Sprintf(msgTOTPEnrolSubject, id.Email), []string{fmt.Sprintf(msgTOTPEnrolLineOwn, id.Email)})
 	}
 	s.notifyAuthenticatorSetUp(id.Email, now)
-	if err := s.grantAdminStep(w, r, id, now); errors.Is(err, errGrantGone) {
+	if err := s.grantAdminStep(w, r, id, now); errors.Is(err, errGrantGone) || errors.Is(err, errSuspended) {
 		s.sessions.ClearSession(w)
 		http.Redirect(w, r, s.loginURL(s.cfg.PublicURL+"/admin/totp"), http.StatusFound)
 		return

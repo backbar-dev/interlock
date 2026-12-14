@@ -80,6 +80,14 @@ func (s *Server) sendReminders(ctx context.Context) {
 		if _, declared := app.Roles[a.Role]; !declared || app.CardRole(a.Role) {
 			continue
 		}
+		// The standing is read before the reminder is recorded, so that a
+		// standing that cannot be read leaves the reminder unrecorded and
+		// the next run tries again.
+		held, err := s.suspendedNow(ctx, a.Ref)
+		if err != nil {
+			slog.Error("reminders: reading the standing", "email", logValue(a.Ref), "err", logErr(err))
+			continue
+		}
 		first, err := s.store.MarkReminderSent(ctx, a.App, a.Role, a.Ref, a.Until, now)
 		if err != nil {
 			slog.Error("reminders: recording the reminder", "email", logValue(a.Ref), "err", logErr(err))
@@ -88,7 +96,13 @@ func (s *Server) sendReminders(ctx context.Context) {
 		if !first {
 			continue
 		}
+		// The person's own reminder is held back while access for the
+		// address is suspended, and is recorded as sent. The copy to the
+		// administrator who gave the role is still sent.
 		for _, m := range s.reminderEmails(a) {
+			if held && m.To == a.Ref {
+				continue
+			}
 			msg := m
 			s.sendNotice("reminder to "+msg.To, func(ctx context.Context) error { return s.sender.Send(ctx, msg) })
 		}
