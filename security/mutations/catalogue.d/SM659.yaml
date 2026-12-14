@@ -1,0 +1,19 @@
+# Standing (G102)
+
+- id: SM659
+  control: "A suspension is counted as made again only once its sessions have ended."
+  row: G102
+  asvs: V7.4.1
+  file: internal/restoreguard/replay.go
+  package: ./internal/restoreguard
+  tests:
+    - TestStandingReplayCountsOnlyWhatEndedItsSessions
+  find: |
+    		if err := g.endSessionsOf(ctx, a[0]); err != nil {
+    			return err
+    		}
+    		out.Suspensions++
+    		return nil
+  replace: |
+    		out.Suspensions++
+    		return g.endSessionsOf(ctx, a[0])

@@ -16,6 +16,9 @@ func TestBaseAddress(t *testing.T) {
 		"breakglass:Ward 4":            "breakglass:ward 4",
 		"everyone":                     "everyone",
 		"first.last+x@sub.example.com": "first.last@sub.example.com",
+		"+a+b@example.com":             "+a@example.com",
+		"+@example.com":                "+@example.com",
+		"++a@example.com":              "+@example.com",
 		"":                             "",
 	} {
 		if got := BaseAddress(in); got != want {

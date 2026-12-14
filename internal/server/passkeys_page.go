@@ -367,7 +367,18 @@ const (
 // removal the person did not ask for is noticed.
 func (s *Server) notifyPasskeysRemovedByAdmin(to string, now time.Time) {
 	msg := s.passkeysRemovedByAdminEmail(to, now)
-	s.sendNotice("passkeys removed notice to "+to, func(ctx context.Context) error { return s.sender.Send(ctx, msg) })
+	// The store, the sender and the sysadmin check are taken here, on the
+	// request. Nothing is sent to an address whose access is suspended, or
+	// whose standing cannot be read.
+	st, sender, sysadmin := s.store, s.sender, s.isSysadminAddress(to)
+	s.sendNotice("passkeys removed notice to "+to, func(ctx context.Context) error {
+		if !sysadmin {
+			if held, err := st.Suspended(ctx, standingKey(to)); err != nil || held {
+				return err
+			}
+		}
+		return sender.Send(ctx, msg)
+	})
 }
 
 func (s *Server) passkeysRemovedByAdminEmail(to string, now time.Time) email.Message {

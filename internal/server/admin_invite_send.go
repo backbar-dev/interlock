@@ -357,6 +357,16 @@ func (s *Server) handleAdminInviteResend(w http.ResponseWriter, r *http.Request)
 		s.redirectDone(w, r, inviteBack(r), "invite-card-role", "")
 		return
 	}
+	// An invitation is not sent again to an address whose access is
+	// suspended, nor when the standing cannot be read. Nothing changes, so
+	// the old link stays as it was.
+	if held, err := s.suspendedNow(r.Context(), v.Email); err != nil || held {
+		if err != nil {
+			slog.Error("standing: reading it before an invitation is sent again", "email", logValue(v.Email), "err", logErr(err))
+		}
+		s.redirectDone(w, r, inviteBack(r), "invite-suspended", "")
+		return
+	}
 	token, err := breakglass.GenerateToken()
 	if err != nil {
 		s.adminError(w, r)

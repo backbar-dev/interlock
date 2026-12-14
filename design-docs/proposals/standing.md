@@ -95,11 +95,12 @@ what the address still holds.
 
 ## Mail to a suspended address
 
-Interlock holds back reminders, the access review's notice, team notices and
-the new-browser notice. Interlock refuses a new invitation to a suspended
-address on the page that checks the invitation. The access review still
-removes unused access on time, and the summary to sysadmins names what was
-removed without a notice.
+Interlock holds back reminders, the access review's notice, team notices,
+the notice that a sysadmin removed passkeys and the new-browser notice.
+Interlock leaves a suspended address out of the page that checks an
+invitation, and refuses to send an invitation to it again. The access review
+still removes unused access on time, and the admin audit records each removal
+under the access review's name, as for any address.
 
 ## What a suspension does not do
 

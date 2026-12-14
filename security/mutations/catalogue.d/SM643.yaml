@@ -9,6 +9,10 @@
   tests:
     - TestStandingReplayEndsTheAddressesSessions
   find: |
-    		return g.endSessionsOf(ctx, a[0])
+    		if err := g.endSessionsOf(ctx, a[0]); err != nil {
+    			return err
+    		}
   replace: |
-    		return nil
+    		if err := error(nil); err != nil {
+    			return err
+    		}

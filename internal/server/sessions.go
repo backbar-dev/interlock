@@ -225,6 +225,16 @@ func (s *Server) readSession(r *http.Request, now time.Time) (*session.Identity,
 	if err != nil || x == nil || x.Kind == session.KindSmoke {
 		return nil, false
 	}
+	// A session of a suspended address is refused here, as admission refuses
+	// it, so the gateway's own pages hold the rule by construction. The
+	// session is ended; a failure to end it still refuses the request.
+	if standingCheckable(x.Kind) && s.suspendedInRoleData(s.roleData(r.Context()), x.Email) {
+		id := identityOf(x)
+		if err := s.endOwnSession(r, id); err != nil {
+			slog.Error("end session", "email", logValue(x.Email), "err", logErr(err))
+		}
+		return nil, false
+	}
 	return identityOf(x), true
 }
 

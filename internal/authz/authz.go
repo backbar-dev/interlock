@@ -229,7 +229,8 @@ func DomainOf(email string) string {
 // part, so that amy+work@example.com and amy@example.com are one mailbox. An
 // address with no "@" (a break-glass label, a key such as "everyone") is
 // only trimmed and lowered, and the tag of an address whose local part would
-// be empty without it ("+tag@example.com") is left alone.
+// be empty without it ("+tag@example.com") is left alone, and a second tag
+// after it is removed ("+a+b@example.com" is "+a@example.com").
 func BaseAddress(email string) string {
 	email = strings.ToLower(strings.TrimSpace(email))
 	at := strings.LastIndex(email, "@")
@@ -237,8 +238,12 @@ func BaseAddress(email string) string {
 		return email
 	}
 	local := email[:at]
-	if plus := strings.Index(local, "+"); plus > 0 {
-		local = local[:plus]
+	// The tag begins at the first "+" after the first character, so a local
+	// part that begins with "+" keeps that character.
+	if len(local) > 1 {
+		if plus := strings.Index(local[1:], "+"); plus >= 0 {
+			local = local[:plus+1]
+		}
 	}
 	return local + email[at:]
 }

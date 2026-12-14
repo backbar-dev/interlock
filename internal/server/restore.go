@@ -161,6 +161,13 @@ func (s *Server) restoreParas(v restoreguard.Verdict, backupAt time.Time, voided
 	if rep.Suspensions > 0 {
 		p = append(p, fmt.Sprintf(restoreguard.MsgEmailSuspensions, inWords(rep.Suspensions, "address", "addresses")))
 	}
+	// A restoration of access is never repeated, so the report says what
+	// the restored database holds whether or not a suspension was replayed.
+	if held, err := s.store.ListSuspended(context.Background()); err != nil {
+		slog.Error("restore report: reading the suspensions", "err", logErr(err))
+	} else if len(held) > 0 {
+		p = append(p, fmt.Sprintf(restoreguard.MsgEmailSuspensionsHeld, inWords(len(held), "suspension", "suspensions")))
+	}
 	if rep.Failed > 0 {
 		p = append(p, fmt.Sprintf(restoreguard.MsgEmailReplayFailed, inWords(rep.Failed, "removal", "removals")))
 	}

@@ -31,8 +31,10 @@ const (
 	MsgEmailCardsLost = "The gateway has withdrawn %s that had been replaced since the backup, because the restore lost each new code. If a card is still needed, create a new one on the Cards page."
 	// %s: "one authenticator" or "two authenticators".
 	MsgEmailAuthenticators = "The gateway has removed %s again. If an administrator replaced their authenticator since the backup, they need to set it up again with a new setup code."
+	// %s: "one address" or "two addresses".
+	MsgEmailSuspensions = "The gateway has suspended access again for %s, as the record kept outside the backups shows."
 	// %s: "one suspension" or "two suspensions".
-	MsgEmailSuspensions = "The gateway has suspended access again for %s, as the record kept outside the backups shows. The gateway does not repeat a restoration of access, so an address restored since the backup can be suspended again."
+	MsgEmailSuspensionsHeld = "The restored backup holds %s. If an administrator restored access for an address after the backup was taken, that address is suspended again, and access can be restored again on the person's page."
 	// %s: "one removal" or "two removals".
 	MsgEmailReplayFailed = "The gateway could not repeat %s. The gateway's log names each removal that needs to be made again by hand."
 )

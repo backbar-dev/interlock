@@ -247,8 +247,11 @@ func (g *Guard) replayOne(ctx context.Context, e Entry, out *Replayed) error {
 		if err := db.SuspendAccess(ctx, a[0], ActorRestoreDetected, time.Unix(e.At, 0)); err != nil {
 			return err
 		}
+		if err := g.endSessionsOf(ctx, a[0]); err != nil {
+			return err
+		}
 		out.Suspensions++
-		return g.endSessionsOf(ctx, a[0])
+		return nil
 	case KindTeamCreated:
 		return db.ReserveTeamID(ctx, a[0], a[1], time.Unix(e.At, 0))
 	case KindTeam:

@@ -9,6 +9,6 @@
   tests:
     - TestBaseAddress
   find: |
-    	if plus := strings.Index(local, "+"); plus > 0 {
+    		if plus := strings.Index(local[1:], "+"); plus >= 0 {
   replace: |
-    	if plus := strings.Index(local, "+"); plus > 0 && false {
+    		if plus := strings.Index(local[1:], "+"); plus >= 0 && false {

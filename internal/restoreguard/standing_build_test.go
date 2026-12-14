@@ -2,6 +2,7 @@ package restoreguard
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -63,5 +64,25 @@ func TestStandingWrappedSuspensionIsRecordedLowerCase(t *testing.T) {
 	_, entries := e.start()
 	if len(entries) != 1 || entries[0].Kind != KindSuspend || len(entries[0].Args) != 1 || entries[0].Args[0] != "amy@example.com" {
 		t.Fatalf("entries = %+v, want one suspension of amy@example.com", entries)
+	}
+}
+
+// failingDelete is a store whose session deletion fails.
+type failingDelete struct{ DB }
+
+func (failingDelete) DeleteSessions(context.Context, []int64) error {
+	return errors.New("cannot delete")
+}
+
+// A suspension whose sessions could not be ended is counted as failed, and
+// not as made again, though the row was written.
+func TestStandingReplayCountsOnlyWhatEndedItsSessions(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.start()
+	g := Open(e.dir, failingDelete{e.st}, e.now)
+	rep := g.Replay(ctx, []Entry{{Kind: KindSuspend, Args: []string{"amy@example.com"}, At: time.Now().Unix()}})
+	if rep.Failed != 1 || rep.Suspensions != 0 {
+		t.Errorf("replay = %+v, want one failure and no suspension made again", rep)
 	}
 }

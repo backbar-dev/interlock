@@ -27,8 +27,8 @@ Standing is whether one email address is in good standing or has its access susp
 
 ## Limits
 
-- A suspension only stops one address, in every tagged form, and does not stop the same person at another address.
-- A suspension does not stop a break-glass card or a listed network.
+- A suspension only stops one address, including any tagged form. The person's other addresses still work.
+- A suspended person can still use a break-glass card or a listed network.
 - A suspension is never applied to a sysadmin's address.
 - A suspension keeps the roles, list memberships, team memberships, passkeys, end dates and open invitations that the address holds.
 - A suspension is only shown to a person who has proved the address.
@@ -53,8 +53,9 @@ The access review and end dates carry on during a suspension, so restoring acces
 
 ## Today
 
-- The People list does not yet filter by standing.
-- The path instrument does not yet stop at Standing for a suspended address.
+- The People list has no filter by standing yet.
+- The path instrument has no stop at Standing for a suspended address yet.
+- The access review's summary to sysadmins has no line yet for access removed without a notice, because the person was suspended.
 - An app that read a list's members before a suspension keeps its own copy, which Interlock cannot recall.
 - A request already being answered when a suspension is saved finishes, and a signed note already issued runs out by itself.
 - The sheet's words for the pages are drafts that the owner has yet to approve, apart from the four on the buttons and the standing.
@@ -65,14 +66,14 @@ The access review and end dates carry on during a suspension, so restoring acces
 status built
 can 1: code internal/server/standing.go handleAdminSuspend; code internal/store/standing.go SuspendAccess; test TestStandingUnknownAddressCanBeSuspended; test TestStandingSuspendRestoreRoundTrip
 can 2: code internal/server/standing.go handleAdminRestore; code internal/store/standing.go RestoreAccess; test TestStandingRestoreReturnsWhatWasHeld
-can 3: code internal/server/sessions_end.go grantStillValid; code internal/policy/policy.go Decide; code internal/server/admission.go carryOut; test TestStandingSuspendEndsEverySession; test TestStandingStopsStaffMembersAndGuests; test TestStandingRefusesEveryPersonKind; test TestStandingAdmissionRefusesASessionThatSurvived
+can 3: code internal/server/sessions.go readSession; code internal/server/sessions_end.go grantStillValid; test TestStandingOwnPagesRefuseASuspendedSession; test TestStandingUnreadableRefusesTheGrantCheck; code internal/policy/policy.go Decide; code internal/server/admission.go carryOut; test TestStandingSuspendEndsEverySession; test TestStandingStopsStaffMembersAndGuests; test TestStandingRefusesEveryPersonKind; test TestStandingAdmissionRefusesASessionThatSurvived
 can 4: code internal/server/members_api.go handleGroupMembers; test TestStandingMemberReadersOmitTheAddress
-never 1: code internal/authz/authz.go BaseAddress; code internal/server/standing.go standingKey; test TestBaseAddress; test TestStandingNormalisesTheAddress; test TestStandingTaggedAddressRefusedAfterProof
+never 1: code internal/authz/authz.go BaseAddress; code internal/server/standing.go standingKey; test TestBaseAddress; test TestStandingFormRefusesALocalPartThatBeginsWithAPlus; test TestStandingNormalisesTheAddress; test TestStandingTaggedAddressRefusedAfterProof
 never 2: code internal/policy/policy.go Decide; test TestStandingDoesNotChangeACardOrANetwork
 never 3: code internal/server/standing.go isSysadminAddress; test TestStandingSysadminCannotBeSuspended; test TestStandingSettingsWinForASysadmin
 never 4: code internal/store/standing.go SuspendAccess; test TestStandingKeepsEverythingHeld; test TestStandingSurvivesGuestDeletion
 never 5: code internal/server/standing.go standingAfterProof; test TestStandingCodeSignInRefusedOnlyAfterProof; test TestStandingPasskeySignInRefusedOnlyAfterProof
-never 6: code internal/server/reminders.go sendReminders; code internal/server/access_review.go sendUnusedNotice; code internal/server/team_review.go sendTeamNotice; code internal/server/new_browser.go notifyNewBrowser; code internal/server/admin_invite_send.go planInvites; test TestStandingHoldsBackTheReminder; test TestStandingHoldsBackTheAccessReviewNotice; test TestStandingHoldsBackTheTeamNotice; test TestStandingHoldsBackTheNewBrowserNotice; test TestStandingNoInvitationToASuspendedAddress
+never 6: code internal/server/reminders.go sendReminders; code internal/server/access_review.go sendUnusedNotice; code internal/server/team_review.go sendTeamNotice; code internal/server/new_browser.go notifyNewBrowser; code internal/server/admin_invite_send.go planInvites; code internal/server/admin_invite_send.go handleAdminInviteResend; code internal/server/passkeys_page.go notifyPasskeysRemovedByAdmin; test TestStandingNoResendToASuspendedAddress; test TestStandingHoldsBackThePasskeysRemovedNotice; test TestStandingReminderIsLeftForTheNextRunWhenUnreadable; test TestStandingHoldsBackTheReminder; test TestStandingHoldsBackTheAccessReviewNotice; test TestStandingHoldsBackTheTeamNotice; test TestStandingHoldsBackTheNewBrowserNotice; test TestStandingNoInvitationToASuspendedAddress
 never 7: code internal/store/standing.go Suspended; test TestStandingIsNotSweptAway; test TestStandingRestoreReturnsWhatWasHeld
 ends 1: code internal/server/standing.go handleAdminRestore; test TestStandingRestoreReturnsWhatWasHeld
 ends 2: code internal/server/standing.go isSysadminAddress; code internal/server/standing.go warnSuspendedAdmins; test TestStandingSettingsWinForASysadmin; test TestStandingStartUpWarnsOfASuspendedSysadmin

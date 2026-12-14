@@ -1,0 +1,16 @@
+# Standing (G102)
+
+- id: SM656
+  control: "A local part that begins with a plus keeps that character, and the tag begins at the first plus after it."
+  row: G102
+  asvs: V8.2.1
+  file: internal/authz/authz.go
+  package: ./internal/authz
+  tests:
+    - TestBaseAddress
+  find: |
+    		if plus := strings.Index(local[1:], "+"); plus >= 0 {
+    			local = local[:plus+1]
+  replace: |
+    		if plus := strings.Index(local, "+"); plus >= 0 {
+    			local = local[:plus+1]

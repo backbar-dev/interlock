@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/backbar-dev/interlock/internal/authz"
 	"github.com/backbar-dev/interlock/internal/session"
@@ -57,6 +58,8 @@ const (
 	msgStandingLineOff    = "Restored access for %s"
 	// The invitation check's rows (admin_invite_send.go), in the form of the
 	// rows beside them.
+	// Shown when an invitation is not sent again to a suspended address.
+	msgInviteSuspended     = "The invitation has not been sent again, because access for this address is suspended."
 	msgCheckSuspended      = "Left out, because access for this address is suspended."
 	msgCheckStandingUnread = "Left out, because the standing of this address could not be read."
 )
@@ -187,7 +190,9 @@ func (s *Server) handleAdminSuspend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key, ok := postedAddress(r)
-	if !ok {
+	// A local part that begins with "+" is not suspended: its tag could not
+	// be told from the address.
+	if !ok || strings.HasPrefix(key, "+") {
 		s.redirectDone(w, r, peoplePath, "suspend-address", "")
 		return
 	}
