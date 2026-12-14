@@ -363,6 +363,25 @@
   .confirm > summary.rm:hover { background: none; text-decoration: underline; }
   .confirm[open] > summary:not(.rm) { background: var(--danger-soft); }
   .confirmbox, .confirm .confirmbody { margin-top: 10px; padding: 14px 16px; border: 1px solid var(--off-line); border-radius: 12px; background: var(--danger-soft); color: var(--text); text-align: left; white-space: normal; }
+  /* Scenes from Label: decoration beside words, never wider than the panel, left out of print. */
+  .scenebox { max-width: 300px; }
+  .scenebox-wide { max-width: 720px; margin: 0 0 20px; }
+  .pv-acts details.confirm:has(.withscene) { flex: 1 1 100%; }
+  .stations { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); text-align: center; font-size: 13px; font-weight: 700; color: var(--muted); }
+  .stations li { min-width: 0; overflow-wrap: anywhere; }
+  .confirm .confirmbody.withscene { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 240px); gap: 0 16px; grid-template-areas: "text scene" "form scene"; align-items: start; }
+  .withscene .cs-text { grid-area: text; }
+  .withscene .cs-scene { grid-area: scene; }
+  .withscene .cs-form { grid-area: form; }
+  .rrow.empty.withscene { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+  .rrow.empty.withscene .scenebox { width: 100%; max-width: 300px; }
+  .ptitle .scenebox { margin-top: 12px; max-width: 260px; }
+  @media (max-width: 720px) {
+    .confirm .confirmbody.withscene { grid-template-columns: minmax(0, 1fr); grid-template-areas: "text" "scene" "form"; }
+    .withscene .cs-scene { margin-bottom: 12px; max-width: 280px; }
+    .stations { font-size: 11px; }
+  }
+  @media print { .scenebox { display: none; } }
   .confirmbox button.danger, .confirm .confirmbody button.danger { background: var(--danger); border-color: var(--danger); color: var(--on-accent); }
   .confirmbox p, .confirm .confirmbody p { min-height: 0; margin: 0 0 12px; font-size: 14px; color: var(--text); white-space: normal; }
   .confirmbox .acts, .confirm .confirmbody .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }

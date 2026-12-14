@@ -152,6 +152,8 @@ func TestAdminLabelServedFromSelf(t *testing.T) {
 		{"ui/controls.css", css, "/* Label controls"},
 		{"ui/finder.css", css, "/* Label finder"},
 		{"ui/symbols.css", css, "/* Label symbols"},
+		{"ui/illustrations.css", css, "/* Label scenes"},
+		{"brands/backbar/illustrations/palette.css", css, "/* Scene palette"},
 	}
 	if rec := anon.get(labelAddr(assets[0].path), nil); rec.Code != http.StatusFound {
 		t.Errorf("a stylesheet without a sign-in = %d, want the admin door", rec.Code)

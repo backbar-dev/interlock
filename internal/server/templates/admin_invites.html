@@ -28,7 +28,7 @@
   <div class="rrow confirmrow"><div class="confirmbox"><p>{{$.Invites.ConfirmText}}</p><div class="acts"><form method="post" action="/admin/invitations/{{.ID}}/{{$.Invites.ConfirmAction}}"><input type="hidden" name="csrf" value="{{$csrf}}"><button type="submit"{{if eq $.Invites.ConfirmAction "withdraw"}} class="danger"{{end}}>{{$.Invites.ConfirmButton}}</button></form><a class="btnlink quiet" href="/admin/invitations#inv-{{.ID}}">{{$.Invites.Keep}}</a></div></div></div>
   {{end}}
   {{else}}
-  <div class="rrow empty"><div class="muted">{{.Empty}}</div></div>
+  <div class="rrow empty withscene"><div class="scenebox">{{scene "invitation"}}</div><div class="muted">{{.Empty}}</div></div>
   {{end}}
 </div>
 {{end}}

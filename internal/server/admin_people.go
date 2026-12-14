@@ -64,6 +64,12 @@ const (
 	msgPersonSessHd  = "Signed in on"
 	msgPersonLately  = "Lately"
 	msgPersonInvites = "Invitations"
+	// The five stops of a person's check, under the scene above the answer.
+	// DRAFTS awaiting the owner's approval. The other two stops use the words
+	// "Standing" and "Role" that the page already has.
+	msgStationBadge = "Badge"
+	msgStationDoor  = "Door"
+	msgStationTeam  = "Team"
 	// The facts under the address.
 	msgPersonSignsInAs   = "Credentialed as"
 	msgPersonLastSignIn  = "Last sign-in"
@@ -156,6 +162,7 @@ type peopleText struct {
 	End, NoEnd, NotUsed                           string
 	App, Role, Held, Until, LastUsed              string
 	Lists, Teams, NoTeams, StaffOnly, NoLists     string
+	Stations                                      []string
 	AddToList, Roster, ByHand, AsMember, Through  string
 	StaffOnlyTitle                                string
 	SignedInOn, NotSignedIn                       string
@@ -169,6 +176,7 @@ var peopleWords = peopleText{
 	End: msgPersonEnd, NoEnd: msgGridNoEnd, NotUsed: msgGridNotUsed,
 	App: msgGridApp, Role: msgGridRole, Held: msgGridHeld, Until: msgGridUntil, LastUsed: msgGridLastUsed,
 	Lists: msgPersonListsHd, Roster: msgGroupRoster, ByHand: msgGroupByHand, AsMember: msgTeamMember, Through: msgThrough, Teams: msgPersonTeamsHd, NoTeams: msgNoTeams, StaffOnly: msgPersonStaffOnly, StaffOnlyTitle: msgPersonStaffOnlyT, NoLists: msgPersonNoLists, AddToList: msgPersonAddToList,
+	Stations:   []string{msgStationBadge, msgStandingLabel, msgStationDoor, msgStationTeam, msgGridRole},
 	SignedInOn: msgPersonSessHd, NotSignedIn: msgPersonNotSignedIn,
 	Lately: msgPersonLately, NothingLately: msgPersonNothingLate, AccessLog: msgPersonAccessLog, AuditLog: msgPersonAuditLog,
 	Invitations: msgPersonInvites, SeeInvites: msgPersonSeeInvites,

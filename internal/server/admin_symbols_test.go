@@ -246,8 +246,7 @@ func TestSymbolSheetInFrames(t *testing.T) {
 	}
 }
 
-// The policies change only by the one stylesheet address that the symbols'
-// sizes need: nothing else in the admin policy or the site-wide policy moves.
+// The policies change only by the three exact stylesheet addresses that the symbols and the scenes need (symbols.css, illustrations.css and the pack's palette.css): nothing else in the admin policy or the site-wide policy moves.
 func TestPoliciesUnchangedBeyondSymbolsCSS(t *testing.T) {
 	standardOnly(t)
 	srv, _ := testServer(t)
@@ -257,11 +256,14 @@ func TestPoliciesUnchangedBeyondSymbolsCSS(t *testing.T) {
 		t.Errorf("the site-wide policy = %q", site)
 	}
 	got := srv.adminCSP("")
-	sym := srv.origin + labelAddr("ui/symbols.css")
-	if strings.Count(got, sym) != 1 {
-		t.Fatalf("the admin policy does not name %s once", sym)
+	before := got
+	for _, p := range []string{"ui/symbols.css", "ui/illustrations.css", "brands/backbar/illustrations/palette.css"} {
+		addr := srv.origin + labelAddr(p)
+		if strings.Count(got, addr) != 1 {
+			t.Fatalf("the admin policy does not name %s once", addr)
+		}
+		before = strings.Replace(before, " "+addr, "", 1)
 	}
-	before := strings.Replace(got, " "+sym, "", 1)
 	var styles []string
 	for _, p := range []string{"brands/backbar/brand.css", "ui/common.css", "ui/instruments.css", "ui/controls.css", "ui/finder.css", "brands/fonts/fonts.css"} {
 		styles = append(styles, srv.origin+labelAddr(p))
@@ -273,7 +275,7 @@ func TestPoliciesUnchangedBeyondSymbolsCSS(t *testing.T) {
 	wantBefore := strings.Replace(site, "style-src 'unsafe-inline'", "style-src 'unsafe-inline' "+strings.Join(styles, " "), 1) +
 		"; font-src " + strings.Join(fonts, " ") + "; script-src " + srv.origin + searchScriptPath + "; connect-src " + srv.origin + searchJSONPath
 	if before != wantBefore {
-		t.Errorf("the admin policy differs beyond symbols.css:\n got  %s\n want %s", before, wantBefore)
+		t.Errorf("the admin policy differs beyond the three stylesheets:\n got  %s\n want %s", before, wantBefore)
 	}
 }
 

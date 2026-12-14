@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400">
+<path fill="var(--bb-scene-paper, #e9ecdf)" d="M0 0h600v400H0z"/>
+  <path fill="var(--bb-scene-wall, #dfe4d6)" d="M0 0h600v290H0z"/>
+  <path fill="var(--bb-scene-wall-2, #d2dacb)" d="M0 34l600-12v20L0 54z"/>
+  <path fill="var(--bb-scene-floor, #b9c8bd)" d="M0 290h600v110H0z"/>
+  <path fill="var(--bb-scene-skirt, #a9bbb0)" d="M0 290h600v10H0z"/>
+  <path fill="var(--bb-scene-sheen, #c6d3c8)" d="m40 400 70-100h60L120 400z"/>
+  <!-- doorway at the left, lit at night -->
+  <path fill="var(--bb-scene-frame, #16283a)" d="M30 84h96v216H30z"/>
+  <path fill="var(--bb-scene-open, #0b1220)" d="M40 94h76v206H40z"/>
+  <path fill="var(--bb-scene-door, #23435a)" d="M40 94l44 10v196H40z"/>
+  <path fill="var(--bb-scene-accent, #f2d14b)" opacity="var(--bb-scene-spill, 0)" d="M84 300h32l60 100H50z"/>
+  <!-- pigeonholes: a cabinet of slots, one holding the letter -->
+  <path fill="var(--bb-scene-frame, #16283a)" d="M190 70h250v196H190z"/>
+  <path fill="var(--bb-scene-door, #23435a)" d="M190 62h250v12H190z"/>
+  <path fill="var(--bb-scene-deep, #0b1220)" d="M202 84h68v50h-68zM282 84h68v50h-68zM362 84h68v50h-68zM202 146h68v50h-68zM362 146h68v50h-68zM202 208h68v48h-68zM282 208h68v48h-68zM362 208h68v48h-68z"/>
+  <path fill="var(--bb-scene-pane, #2f5871)" d="M282 146h68v50h-68z"/>
+  <path fill="var(--bb-scene-cream, #f6f1df)" d="m210 112 40-6 4 28h-44zM372 228l44 4v24h-44zM294 104l36 2v28h-36z" opacity=".55"/>
+  <!-- the letter, leaning out of its slot -->
+  <path fill="var(--bb-scene-cream, #f6f1df)" d="m276 150 84-10 8 58-84 10z"/>
+  <path fill="var(--bb-scene-skirt, #a9bbb0)" d="m276 150 46 26 38-36 2 6-40 40-46-28z"/>
+  <path fill="var(--bb-scene-accent, #f2d14b)" d="m314 184 12-2 2 12-12 2z"/>
+  <!-- legs and a counter under the cabinet -->
+  <path fill="var(--bb-scene-leather, #8a5a36)" d="M176 266h278v16H176z"/>
+  <path fill="var(--bb-scene-leather-2, #6d4528)" d="M190 282h14v70h-14zM426 282h14v70h-14z"/>
+  <!-- hook board with the named pass on its lanyard -->
+  <path fill="var(--bb-scene-door, #23435a)" d="M478 96h96v14h-96z"/>
+  <path fill="var(--bb-scene-frame, #16283a)" d="M496 104h6v12h-6zM524 104h6v12h-6zM552 104h6v12h-6z"/>
+  <path fill="none" stroke="var(--bb-scene-rope, #8c2f2a)" stroke-width="5" stroke-linejoin="round" d="m520 110-18 76h40z"/>
+  <path fill="var(--bb-scene-accent, #f2d14b)" d="m494 182 56-4 6 84-58 4z"/>
+  <path fill="var(--bb-scene-frame, #16283a)" d="M510 190h26v7h-26z"/>
+  <path fill="var(--bb-scene-skin, #b9795a)" d="m512 208 22-2 2 20-22 2z"/>
+  <path fill="var(--bb-scene-hair, #2a2030)" d="m510 204 26-4 2 8-28 4z"/>
+  <path fill="var(--bb-scene-frame, #16283a)" d="m506 234 34-2 2 20-34 2z"/>
+  <path fill="var(--bb-scene-cream, #f6f1df)" d="M556 118h5v40h-5z" opacity=".5"/>
+</svg>

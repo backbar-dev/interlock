@@ -9,7 +9,7 @@ Label is Backbar's shared appearance repository. The admin pages take their colo
 
 ## What the pages take
 
-The pages take six stylesheets and three font files. The stylesheets are the Backbar pack's `brand.css`, and Label's `common.css`, `instruments.css`, `controls.css`, `finder.css` and `symbols.css`. The fonts are Figtree for headings and Atkinson Hyperlegible Next, in upright and italic, for text. The pack follows the device into dark mode because the admin pages set `data-brand-dark` on the root element.
+The pages take seven stylesheets and three font files. The stylesheets are the Backbar pack's `brand.css`, and Label's `common.css`, `instruments.css`, `controls.css`, `finder.css`, `symbols.css` and `illustrations.css`, with the pack's scene `palette.css`. The fonts are Figtree for headings and Atkinson Hyperlegible Next, in upright and italic, for text. The pack follows the device into dark mode because the admin pages set `data-brand-dark` on the root element.
 
 Each page sets `bb-ui` on its body, which is the scope that Label's classes work within. Label owns how an element looks, and the gateway owns the words and the meaning. For the instruments, the gateway reads each level from the code that makes the decision, and Label only draws it.
 
@@ -22,6 +22,8 @@ An app's tile is Label's `bb-tile`, with `data-tile` from 1 to 6 chosen from a h
 The person-facing pages load none of Label's stylesheets. Each carries a small sheet of only the symbols it refers to, drawn from the same file, and a page that refers to none carries no sheet.
 
 When the server sets no logo, the sign-in pages and the admin pages link the pack's `icon.svg` as the tab icon, served from `/icon/<version>/icon.svg` with a year's cache. A logo that the server sets takes its place. The site-wide policy already allows `img-src 'self'`, so the icon needs no new directive.
+
+Five scenes from Label's Backbar pack appear in five places and nowhere else. The suspension confirmation shows `suspended`, the empty list of invitations shows `invitation`, the new-card page shows `break-glass`, the person's page shows `stations` above the answer, and the passkeys page shows `passkey-setup` while it offers the setup-code field. Each is inline, is decoration (`aria-hidden="true" focusable="false"`, which the gateway adds from the copy as Label's accessor does), and is left out of print. The admin policy names `illustrations.css` and the pack's `palette.css` by exact address. The passkeys page loads none of Label's files, so it carries the two stylesheets inline in its own style element, and its policy stays the site-wide one. `TestScenesOnTheirFivePagesOnly` and `TestPasskeySceneOnlyWithSetupCodeField` hold the places.
 
 A role or a kind of account is a plain `bb-kind` word, and a holder is Label's flag, `bb-token`. No admin rule has a fully rounded radius, apart from avatars, step markers, radio buttons and status pips, which `TestNoPillsInAdminPages` lists with a reason each.
 
@@ -41,7 +43,7 @@ The gateway does not import Label. Only the command `cmd/labelcopy` imports it, 
 
 The gateway serves each file of the copy from its own origin, at `/admin/label/<version>/<path>`. The version is the first sixteen hexadecimal digits of a hash of the files, so a new copy has new addresses. At the current version a browser may keep a file for a year. At any other version, and for any file outside the list, the gateway answers with a 404.
 
-The admin pages' Content-Security-Policy names each address exactly. It allows the six stylesheets and the three fonts and nothing else from this host, and it adds no `'unsafe-inline'` to the one the site-wide policy already carries for the style elements of pages not yet moved. The pages make no request to another host.
+The admin pages' Content-Security-Policy names each address exactly. It allows the stylesheets and the three fonts and nothing else from this host, and it adds no `'unsafe-inline'` to the one the site-wide policy already carries for the style elements of pages not yet moved. The pages make no request to another host.
 
 ## Moving to a newer release
 

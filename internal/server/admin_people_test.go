@@ -18,18 +18,18 @@ import (
 // peopleServer is a server where each way of holding a role is used once:
 // staff at example.com (the harness's domain group), a domain group for
 // partner.org on "dom", the list "team" on "lst", the staff-only list
-// "seniors" and a person on "per", guests on "apply", the RDH network on
+// "seniors" and a person on "per", guests on "apply", the Campus network on
 // "net", and "shut", which nothing opens. It returns the server, the mail
 // sender, and an administrator's client.
 func peopleServer(t *testing.T) (*Server, *captureSender, *client) {
 	t.Helper()
-	ranges, err := config.ParseNetworkRanges("RDH=10.0.0.0/8")
+	ranges, err := config.ParseNetworkRanges("Campus=10.0.0.0/8")
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv, sender := guestServerWith(t, func(c *config.Config) {
 		c.NetworkRanges = ranges
-		c.NetworkNames = config.NetworkNamesAsWritten("RDH=10.0.0.0/8")
+		c.NetworkNames = config.NetworkNamesAsWritten("Campus=10.0.0.0/8")
 	})
 	ctx := context.Background()
 	for _, app := range []string{"dom", "lst", "per", "net", "shut"} {
@@ -179,7 +179,7 @@ func TestPersonViewGridHasARowForEachSource(t *testing.T) {
 		{"harness", "Everyone at example.com", "bb-sym-organisation"},
 		{"lst", "The Team group", "bb-sym-list"},
 		{"per", "A grant to amy", "bb-sym-person"},
-		{"net", "The RDH network", "bb-sym-network"},
+		{"net", "The Campus network", "bb-sym-network"},
 	} {
 		if r := gridFind(t, rows, w.app, w.source); r.Icon != w.icon {
 			t.Errorf("%s through %q has icon %q, want %q", w.app, w.source, r.Icon, w.icon)

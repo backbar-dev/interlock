@@ -29,6 +29,11 @@ type pageData struct {
 	// TabIcon is the address of the Backbar pack's square icon, which the
 	// page links as its icon when the server sets no logo.
 	TabIcon string
+	// Scene and SceneCSS are a scene for a person-facing page and the
+	// stylesheets that draw it (personScene); both are empty on a page with
+	// no scene.
+	Scene    template.HTML
+	SceneCSS template.CSS
 	// Symbols is where the frame holds the few of Label's symbols that the
 	// page draws (withPersonSymbols).
 	Symbols template.HTML
@@ -257,6 +262,11 @@ func (s *Server) render(w http.ResponseWriter, status int, page string, data pag
 		return
 	}
 	data.Symbols = symbolPlaceholder
+	// The passkeys page shows what a setup code does only while it offers the
+	// setup-code field.
+	if page == "passkeys" && data.Passkey != nil && data.Passkey.Setup != nil && data.Passkey.Setup.Form {
+		data.Scene, data.SceneCSS = personScene("passkey-setup")
+	}
 	data.CodePlaceholder = strings.Repeat("0", s.cfg.OTPLength)
 	// Surface the global branding logo on the public auth pages when set.
 	if data.LogoURL == "" {

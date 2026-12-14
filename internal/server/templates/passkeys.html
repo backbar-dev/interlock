@@ -31,6 +31,7 @@
 {{if .Ready}}<div class="ok">{{.Ready}}</div>{{end}}
 {{if .Form}}
 {{if .Error}}<div class="err" role="alert">{{.Error}}</div>{{end}}
+{{$.Scene}}
 <form method="post" action="/passkeys/setup-code" autocomplete="off">
   <input type="hidden" name="csrf" value="{{$.CSRF}}">
   <label for="setup-code">{{.Label}}</label>

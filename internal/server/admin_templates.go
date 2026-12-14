@@ -381,6 +381,7 @@ func (s *Server) toAdminEventViews(w *rolesWorld, es []store.AdminEvent) []admin
 func loadAdminTemplates() (pages, error) {
 	funcs := template.FuncMap{
 		"apptile": appTile,
+		"scene":   labelScene,
 		// isaddr reports whether a value is a whole address, which the
 		// "who" template links to the person.
 		"isaddr": plainAddress,

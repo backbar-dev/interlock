@@ -56,7 +56,7 @@
 
 /* Token. A small labelled pill that names a holder, such as a group or a network. */
 :is(.bb-ui, .bb-engineering) .bb-token { --bb-token-ink: var(--brand-ink); --bb-token-ground: var(--brand-surface-2, var(--brand-primary-tint)); --bb-token-edge: var(--brand-edge, var(--brand-muted)); display: inline-flex; align-items: stretch; max-width: 100%; min-height: 1.6rem; border: 0; border-left: 4px solid var(--bb-token-edge); border-radius: 0; background: var(--bb-token-ground); color: var(--bb-token-ink); font-size: .8rem; font-weight: 550; line-height: 1.25; text-decoration: none; vertical-align: middle; overflow: hidden; }
-:is(.bb-ui, .bb-engineering) .bb-token-name { display: inline-flex; align-items: center; min-width: 0; padding: .15rem .65rem; overflow-wrap: anywhere; }
+:is(.bb-ui, .bb-engineering) .bb-token-name { display: inline-flex; align-items: center; gap: .4rem; min-width: 0; padding: .15rem .65rem; overflow-wrap: anywhere; }
 :is(.bb-ui, .bb-engineering) .bb-token-count { display: inline-flex; align-items: center; padding: .15rem .5rem; background: var(--brand-ink); background: color-mix(in srgb, var(--brand-ink) 80%, var(--brand-surface, Canvas)); color: var(--brand-surface, Canvas); font-variant-numeric: tabular-nums; font-weight: 700; }
 :is(.bb-ui, .bb-engineering) a.bb-token:hover { border-left-color: var(--brand-ink); text-decoration: underline; }
 :is(.bb-ui, .bb-engineering) .bb-token--weaker { --bb-token-ink: var(--brand-warning-ink, var(--brand-ink)); --bb-token-ground: var(--brand-warning-tint, var(--brand-surface-2)); --bb-token-edge: var(--brand-warning, var(--brand-edge)); }

@@ -31,6 +31,8 @@ var labelFiles = []struct{ path, typ string }{
 	{"ui/controls.css", "text/css; charset=utf-8"},
 	{"ui/finder.css", "text/css; charset=utf-8"},
 	{"ui/symbols.css", "text/css; charset=utf-8"},
+	{"ui/illustrations.css", "text/css; charset=utf-8"},
+	{"brands/backbar/illustrations/palette.css", "text/css; charset=utf-8"},
 	{"brands/fonts/fonts.css", "text/css; charset=utf-8"},
 	{"brands/fonts/AtkinsonHyperlegibleNext-Variable.woff2", "font/woff2"},
 	{"brands/fonts/AtkinsonHyperlegibleNext-Italic-Variable.woff2", "font/woff2"},
@@ -133,6 +135,38 @@ func withPersonSymbols(page []byte) []byte {
 	return bytes.Replace(page, []byte(symbolPlaceholder), []byte(sheet), 1)
 }
 
+const sceneDir = "static/label/brands/backbar/illustrations/"
+
+// labelScene is one of Label's scenes, as inline markup for a page. The page
+// words say what each scene shows, so a scene is decoration: it carries
+// aria-hidden and focusable="false" and the class bb-scene, as Label's own
+// accessor adds them (ui/ILLUSTRATIONS.md). The gateway embeds the copy and
+// does not import Label, so it adds them here. A scene the copy lacks is a
+// programming error.
+func labelScene(name string) template.HTML {
+	b, err := labelFS.ReadFile(sceneDir + name + ".svg")
+	if err != nil {
+		panic("server: the copy of Label lacks the scene " + name + "; run go run ./cmd/labelcopy")
+	}
+	s := string(b)
+	const open = "<svg "
+	if !strings.HasPrefix(s, open) {
+		panic("server: the scene " + name + " does not start with an svg element")
+	}
+	return template.HTML(open + `class="bb-scene" aria-hidden="true" focusable="false" ` + s[len(open):])
+}
+
+// personScene is the scene for a person-facing page, which loads none of
+// Label's stylesheets. It is written into the page inside a bb-ui element, with
+// the two stylesheets that a scene needs (the pack's palette and Label's scene
+// rules) inline in the page's own style element, so that the page's policy is
+// the one it already has.
+func personScene(name string) (scene template.HTML, css template.CSS) {
+	pal, _ := labelFS.ReadFile(sceneDir + "palette.css")
+	ill, _ := labelFS.ReadFile("static/label/ui/illustrations.css")
+	return `<div class="bb-ui pk-scene">` + labelScene(name) + `</div>`, template.CSS(ill) + "\n" + template.CSS(pal)
+}
+
 // tabIconVersion is in the address of the pack's tab icon: the first sixteen
 // hexadecimal digits of a hash of its bytes, so that a browser may keep it for
 // a year.
@@ -182,7 +216,7 @@ type labelLinks struct {
 func adminLabelLinks() *labelLinks {
 	l := &labelLinks{Symbols: labelSymbols}
 	for _, f := range labelFiles {
-		if strings.HasSuffix(f.path, "brand.css") || strings.HasPrefix(f.path, "ui/") {
+		if strings.HasSuffix(f.path, "brand.css") || strings.HasSuffix(f.path, "palette.css") || strings.HasPrefix(f.path, "ui/") {
 			l.Styles = append(l.Styles, labelAddr(f.path))
 		}
 	}

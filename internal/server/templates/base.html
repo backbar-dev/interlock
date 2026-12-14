@@ -1,5 +1,5 @@
 {{define "base"}}<!DOCTYPE html>
-<html lang="en">
+<html lang="en"{{if .Scene}} data-brand-dark{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -167,6 +167,8 @@
   .card > .pk-row + .pk-row { margin-top: -8px; }
   .pk-row .name { font-size: 15px; font-weight: 600; }
   .pk-row .fact { font-size: 13px; line-height: 18px; color: var(--muted); }
+  .pk-scene { width: 100%; max-width: 300px; margin: 0 auto 16px; }
+  @media print { .pk-scene { display: none; } }
   .bb-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
   .pk-row svg.fact-icon { justify-self: center; color: var(--muted); }
   .pk-row form { grid-column: 2; margin: 0; display: block; }
@@ -238,6 +240,7 @@
     .otp.shake .otp-cells, .otp-cells i.on:empty::before { animation: none; }
   }
   @media (max-width: 340px) { .otp-cells { gap: 8px; } .otp-cells .grp { gap: 6px; } .otp-cells i { height: 50px; font-size: 22px; } }
+{{if .Scene}}{{.SceneCSS}}{{end}}
 </style>
 </head>
 <body>
