@@ -25,9 +25,9 @@ A role is a named permission that an app declares, and the app also declares whi
 
 ## It can never
 
-- Roles and pages are declared by the app, and a sysadmin never changes them on the pages.
-- Roles are not a ladder, because a role opens its own pages and the User pages and no other role's pages.
-- A role that an app no longer declares admits nobody, even if someone still holds it.
+- A sysadmin never changes roles or pages on the pages, because the app declares them.
+- A role never opens another role's pages, because roles are not a ladder and a role opens only its own pages and the User pages.
+- A role that an app no longer declares never admits anyone, even if someone still holds it.
 
 ## It ends when
 

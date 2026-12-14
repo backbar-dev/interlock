@@ -27,8 +27,8 @@ A guest is anyone who confirms an email address, admitted to an app that a sysad
 
 - Guests never hold a role above User.
 - A role given to guests never admits anyone to an app that needs an approved passkey.
-- A guest's sign-in is never remembered on a device, and it lasts 1 hour and is renewed while in use.
-- Interlock keeps no account record for a guest.
+- A guest's sign-in is never remembered on a device, and it never stays valid for more than 1 hour without use.
+- Interlock never keeps an account record for a guest.
 
 ## It ends when
 
@@ -46,7 +46,7 @@ Guests cannot be listed or removed one by one, because Interlock keeps no guest 
 
 ## Today
 
-- Interlock keeps a guest's passkeys and their places on hand-kept lists until the guest deletes them. The draft sheet said that nothing is kept, which was not accurate.
+- Interlock keeps a guest's passkeys and their places on hand-kept lists until the guest deletes them.
 - Taking the guests' role from one app stops guests reaching that app, but no test names that case on its own, so the register does not list it as a rule.
 
 ## Evidence

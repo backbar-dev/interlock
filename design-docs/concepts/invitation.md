@@ -26,11 +26,11 @@ An invitation is an emailed link that gives one person one role in one app, once
 
 ## It can never
 
-- Opening the link gives nothing, because the person must sign in with a code sent to the invited address.
+- Opening the link never gives access, because the person must sign in with a code sent to the invited address.
 - The link never works for a different address.
 - An invitation never makes a person staff, and the person signs in as visiting.
 - An invitation is never for a role reserved for cards, or for a role inside an app that uses teams.
-- The link lasts 14 days.
+- The link never works after 14 days.
 
 ## It ends when
 

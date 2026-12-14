@@ -27,15 +27,14 @@ A team is a part of one organisation whose members hold their own roles and see 
 
 ## It can never
 
-- In an app that uses teams, nobody holds a role across the whole app, and trusted organisations, lists, guests, networks and cards give nothing there.
-- A role is given only to a person who is already a member of the team.
-- Closing a team removes every member and role at once.
+- Nobody ever holds a role across the whole app in an app that uses teams, and trusted organisations, lists, guests, networks and cards give nothing there.
+- A role is never given to a person who is not a member of the team.
 - A closed team's identifier is never used again.
-- The app learns the team only from Interlock's signed note, never from the person's browser.
+- The app never learns the team from the person's browser, only from Interlock's signed note.
 
 ## It ends when
 
-- A sysadmin closes the team or removes the member, or the membership's end date passes.
+- A sysadmin closes the team, which removes every member and role at once, or removes the member, or the membership's end date passes.
 - A team role that has not been used for 180 days is removed, once a notice has been sent 14 days before the removal.
 
 ## The pages must show
@@ -62,10 +61,9 @@ can 2: code internal/roles/resolve.go TeamHeld; test TestTeamHeldIsIsolated; tes
 can 3: code internal/store/teams.go PutTeamMember; code internal/roles/resolve.go MemberOf; test TestUntilEndsTeamWithin15s
 never 1: code internal/roles/resolve.go Held; code internal/policy/policy.go inTeam; test TestAppWideSourcesGiveNothingInTeamApp; test TestCardAndNetworkGetNoTeam; test TestAppWideGrantRefusedInTeamApp
 never 2: code internal/store/teams.go GiveTeamRole; test TestTeamStoreIsolation
-never 3: code internal/store/teams.go RetireTeam; test TestTeamStoreIsolation; test TestTeamRemovalSurvivesARestore
-never 4: code internal/store/teams.go CreateTeam; test TestRetiredIdNotReusable
-never 5: code internal/server/admission.go admitSession; test TestNoRequestSetsATeam; test TestForgedChoiceIsRefused
-ends 1: code internal/store/teams.go RetireTeam; code internal/store/teams.go RemoveTeamMember; test TestRemovedMemberLosesTeamAtNextRequest; test TestUntilEndsTeamWithin15s
+never 3: code internal/store/teams.go CreateTeam; test TestRetiredIdNotReusable
+never 4: code internal/server/admission.go admitSession; test TestNoRequestSetsATeam; test TestForgedChoiceIsRefused
+ends 1: code internal/store/teams.go RetireTeam; code internal/store/teams.go RemoveTeamMember; test TestTeamStoreIsolation; test TestTeamRemovalSurvivesARestore; test TestRemovedMemberLosesTeamAtNextRequest; test TestUntilEndsTeamWithin15s
 ends 2: code internal/server/team_review.go reviewTeamRoles; test TestTeamReviewClockPerTeam; test TestRemoveUnusedTeamRolesKeepsARegivenRole
 number 180 day: internal/config/config.go DefaultAccessReviewUnused
 number 14 day: internal/config/config.go DefaultAccessReviewNotice

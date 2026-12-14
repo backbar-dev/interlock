@@ -25,8 +25,8 @@ A sysadmin is an email address named in the server's settings, who signs in and 
 ## It can never
 
 - No role and no page makes a sysadmin, because only the server's settings do.
-- The administration pages always need the second step, passed in the last 12 hours.
-- A change to who holds a role is recorded, and the other sysadmins are emailed once.
+- The administration pages are never opened without the second step, passed in the last 12 hours.
+- A change to who holds a role is never made without a record, and the other sysadmins are emailed once.
 
 ## It ends when
 

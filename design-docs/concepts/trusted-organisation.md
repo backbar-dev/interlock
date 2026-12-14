@@ -27,7 +27,7 @@ A trusted organisation is a set of email domains whose people are staff.
 ## It can never
 
 - A webmail domain, such as gmail.com, is never accepted as a domain of a trusted organisation.
-- A trusted organisation makes nobody staff until it holds a role across a whole app, and a role inside an app that uses teams does not count.
+- A trusted organisation never makes anyone staff until it holds a role across a whole app, and a role inside an app that uses teams does not count.
 - A role given to a trusted organisation never has an end date.
 
 ## It ends when

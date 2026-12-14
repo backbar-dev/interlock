@@ -46,10 +46,6 @@ Individual access is one role in one app, given to one email address.
 
 Giving the same role again restarts the 180 days.
 
-## Today
-
-- The pages do not show beside each person that unused access will be removed, or when. The design review reported this, and the register does not check pages.
-
 ## Evidence
 
 ```text

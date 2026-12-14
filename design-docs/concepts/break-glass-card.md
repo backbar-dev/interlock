@@ -26,12 +26,12 @@ A break-glass card is a printed code that opens one page of one app for whoever 
 
 ## It can never
 
-- A card has no expiry date, and only withdrawing or replacing the card stops it.
-- Looking at the code gives nothing, because the person must confirm on the page.
+- A card never expires by itself, and only withdrawing or replacing the card stops it.
+- Looking at a card's code never gives access, because the person must confirm on the page.
 - A card never opens anything outside its own app.
-- In an app that uses teams, or that needs an approved passkey, a card opens nothing.
-- Access from a card lasts 8 hours by default and never more than 12 hours, and is never renewed.
-- Every use is written to the log before the access is given.
+- A card never opens anything in an app that uses teams or that needs an approved passkey.
+- Access from a card never lasts more than 12 hours, lasts 8 hours by default, and is never renewed.
+- Access from a card is never given before the use is written to the log.
 
 ## It ends when
 
@@ -51,8 +51,7 @@ A lost card stays good until a sysadmin withdraws it.
 ## Today
 
 - The code counts no uses of a card, so a card can be scanned many times, but no test scans one card twice, so the register does not list that as a rule.
-- A card can be made for an app that uses teams or that needs an approved passkey, but it opens nothing there. The draft sheet said that such an app never has cards.
-- The design review reported that the list of cards does not show the access that a card has open now. The register does not check pages.
+- A card can be made for an app that uses teams or that needs an approved passkey, but it opens nothing there.
 
 ## Evidence
 
