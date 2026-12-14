@@ -22,15 +22,15 @@ A sysadmin is an email address named in the server's settings, who signs in and 
 
 - A sysadmin can change everything on the administration pages.
 
-## Never allowed
+## Limits
 
-- No role and no page makes a sysadmin, because only the server's settings do.
-- The administration pages are never opened without the second step, passed in the last 12 hours.
-- A change to who holds a role is never made without a record, and the other sysadmins are emailed once.
+- Only the server's settings make a sysadmin. No role and no page does.
+- The administration pages only open after the second step, passed in the last 12 hours.
+- Every change to who holds a role is recorded, and emailed once to the other sysadmins.
 
 ## Ends when
 
-- The address is removed from the server's settings, and the person loses the sysadmin tier at the latest when the sign-in is next renewed.
+- The address is removed from the server's settings. The person stops being a sysadmin, at the latest, when their sign-in is next renewed.
 
 ## The pages must show
 
@@ -42,8 +42,8 @@ An app's Administrator role does not make a person a sysadmin of Interlock.
 
 ## Today
 
-- The pages and the code still use the word administrator for the sysadmin. The register says sysadmin, and no string was changed.
-- Not every kind of change emails the other sysadmins. A change to the members of a list, for example, is recorded and not emailed.
+- The pages and the code still say administrator where the register says sysadmin.
+- Some changes are recorded without an email to the other sysadmins. A change to a list's members is one.
 
 ## Evidence
 

@@ -20,14 +20,14 @@ A network is a named range of network addresses whose requests are admitted to a
 
 ## Allowed
 
-- Anyone on the network can use the pages that the app gives to the app's User role.
+- Anyone on the network can use the pages of the app's User role.
 
-## Never allowed
+## Limits
 
-- A network never holds a role above User.
-- A network never identifies anyone, so the app is sent no name.
-- A network is never admitted to an app that needs an approved passkey, or to a page that needs a named person.
-- The addresses of a network are set when the server is deployed, and never on the pages.
+- A network only ever holds the User role.
+- A network identifies nobody, so the app is sent no name.
+- A network is not admitted to an app that needs an approved passkey, or to a page that needs a named person.
+- A network's addresses are only set when the server is deployed.
 
 ## Ends when
 
@@ -40,11 +40,11 @@ A network is a named range of network addresses whose requests are admitted to a
 
 ## Easily mistaken
 
-A network includes every device connected to the network, and those devices can include guest wifi.
+A network covers every device connected to it, which can include guest wifi.
 
 ## Today
 
-- A network removed from the server's settings gives nothing, because no address then falls inside the network. No test covers that case, so the register does not list the case as a rule.
+- A network removed from the server's settings admits nobody. No test covers this, so it is not listed as a rule.
 
 ## Evidence
 

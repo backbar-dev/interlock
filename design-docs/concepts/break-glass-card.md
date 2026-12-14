@@ -12,7 +12,7 @@ lastmod: 2026-12-14
 
 ## Definition
 
-A break-glass card is a printed code that opens one page of one app for whoever scans the code.
+A break-glass card is a printed code that opens one page of one app for whoever scans it.
 
 ## Stations
 
@@ -21,21 +21,21 @@ A break-glass card is a printed code that opens one page of one app for whoever 
 
 ## Allowed
 
-- A card opens the card's one page with the User role, or with a role that the app reserves for cards.
-- A sysadmin can scan a card to test the card, and the test scan opens nothing.
+- A card opens its page with the User role, or with a role that the app reserves for cards.
+- A sysadmin can test a card by scanning it, and a test scan opens nothing.
 
-## Never allowed
+## Limits
 
-- A card never expires, and only withdrawing or replacing the card stops the card working.
-- Looking at a card's code never gives access, because the person must confirm on the page.
-- A card never opens anything outside the card's own app.
-- A card never opens anything in an app that uses teams or that needs an approved passkey.
-- Access from a card never lasts more than 12 hours, lasts 8 hours by default, and is never renewed.
-- Access from a card is never given before the use is written to the log.
+- A card has no expiry date, and works until a sysadmin withdraws or replaces it.
+- A scan only gives access once the person confirms on the page.
+- A card only grants access to its specified app.
+- A card opens nothing in an app that uses teams or needs an approved passkey.
+- Access from a card lasts 8 hours by default and 12 hours at most, and cannot be renewed.
+- Interlock only gives access from a card after writing the use to the log.
 
 ## Ends when
 
-- A sysadmin withdraws or replaces the card, and the access that the card has already given ends at once.
+- A sysadmin withdraws or replaces the card, which ends any access already given from that card at once.
 - The time allowed for the access runs out.
 
 ## The pages must show
@@ -46,12 +46,12 @@ A break-glass card is a printed code that opens one page of one app for whoever 
 
 ## Easily mistaken
 
-A lost card stays good until a sysadmin withdraws the card.
+A lost card keeps working until a sysadmin withdraws it.
 
 ## Today
 
-- The code counts no uses of a card, so a card can be scanned many times, but no test scans one card twice, so the register does not list repeated use as a rule.
-- A card can be made for an app that uses teams or that needs an approved passkey, but the card opens nothing in that app.
+- Interlock counts no uses, so one card can be scanned many times. No test scans one card twice, so repeated use is not listed as a rule.
+- A sysadmin can still make a card for an app that uses teams or needs an approved passkey, where the card opens nothing.
 
 ## Evidence
 

@@ -41,14 +41,14 @@ Every sheet has the same parts in the same order.
 2. Definition is one sentence.
 3. Stations lists the stations the thing belongs to.
 4. Allowed lists what the thing can do.
-5. Never allowed lists what the thing must never do.
+5. Limits lists what the thing is held to.
 6. Ends when lists every way the thing comes to an end.
 7. The pages must show lists what the administration pages show for the thing.
 8. Easily mistaken gives the one mistake that people make most easily.
 9. Today lists the differences between the sheet and what is built, and the rules that could not be verified. A sheet with no differences has no Today section.
 10. Evidence ends the sheet, and Evidence is the only part that names files and functions.
 
-A sheet names the thing every time, so that no rule leaves the reader to work out which thing the rule is about. The check refuses a sheet that uses a pronoun such as "it" or "they" in place of the name.
+Each rule is one plain sentence about one thing. A pronoun is used only where it can refer to nothing but the subject of its own sentence, and a limit is written as what the thing only does, as in "A card only grants access to its specified app".
 
 ## What the check holds
 
