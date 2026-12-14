@@ -344,6 +344,8 @@ var adminActionLabels = map[string]string{
 	store.AdminActionInviteAccept:         "Invitation accepted",
 	store.AdminActionGroupKeep:            "Feed change kept back",
 	store.AdminActionPasskeysRemove:       "Passkeys removed",
+	store.AdminActionAccessSuspend:        "Access suspended",
+	store.AdminActionAccessRestore:        "Access restored",
 }
 
 func adminActionLabel(action string) string {

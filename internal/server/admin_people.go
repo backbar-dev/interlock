@@ -215,6 +215,8 @@ type personView struct {
 	SignedIn            bool
 	SessionsAsk         string
 	FirstPart, GiveHref string
+	// Standing is the address's standing and the action on it (standing.go).
+	Standing standingView
 }
 
 // personApp is one declared app: the lines that open it.
@@ -469,6 +471,10 @@ func (s *Server) personPage(r *http.Request, addr string) (*personView, error) {
 	default:
 		p.Kind, p.KindTone = msgSessKindGuest, "tag"
 		p.Credential = p.Kind
+	}
+
+	if p.Standing, err = s.standingOf(ctx, addr); err != nil {
+		return nil, err
 	}
 
 	// The roles they hold, one row for each source, and the apps with none.

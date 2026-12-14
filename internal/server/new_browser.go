@@ -49,6 +49,11 @@ func (s *Server) notifyNewBrowser(addr, device string, passkey bool, now time.Ti
 	// its cache, which reads s.store on a miss.
 	st, sender := s.store, s.sender
 	s.sendNotice("new browser notice to "+addr, func(ctx context.Context) error {
+		// Nothing is sent to an address whose access has been suspended
+		// since the sign-in, or whose standing cannot be read.
+		if held, err := s.suspendedIn(ctx, st, addr); err != nil || held {
+			return err
+		}
 		earlier, err := st.HasLoginBefore(ctx, addr, now)
 		if err != nil || !earlier {
 			return err

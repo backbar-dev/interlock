@@ -158,6 +158,9 @@ func (s *Server) restoreParas(v restoreguard.Verdict, backupAt time.Time, voided
 	if rep.Authenticators > 0 {
 		p = append(p, fmt.Sprintf(restoreguard.MsgEmailAuthenticators, inWords(rep.Authenticators, "authenticator", "authenticators")))
 	}
+	if rep.Suspensions > 0 {
+		p = append(p, fmt.Sprintf(restoreguard.MsgEmailSuspensions, inWords(rep.Suspensions, "address", "addresses")))
+	}
 	if rep.Failed > 0 {
 		p = append(p, fmt.Sprintf(restoreguard.MsgEmailReplayFailed, inWords(rep.Failed, "removal", "removals")))
 	}

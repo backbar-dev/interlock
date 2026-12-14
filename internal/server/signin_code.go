@@ -572,6 +572,11 @@ func (s *Server) handleVerifyCode(w http.ResponseWriter, r *http.Request) {
 	switch res {
 	case store.ConsumeOK:
 		s.wrongCodes.Refund(clientKey(r))
+		// Standing is read straight after proof, before an invitation is
+		// accepted or anything else is spent.
+		if !s.standingAfterProof(w, r, st.Email, rd, store.AuthEventVerify) {
+			return
+		}
 		if st.Invite != 0 {
 			s.acceptInvite(r, st.Invite, st.Email, now)
 		}
@@ -695,7 +700,12 @@ func (s *Server) completeLogin(w http.ResponseWriter, r *http.Request, emailAddr
 		ttl = s.cfg.SessionRememberTTL
 	}
 	next.Kind = kind
-	if err := s.startSession(w, r, next, ttl, now); errors.Is(err, errGrantGone) {
+	if err := s.startSession(w, r, next, ttl, now); errors.Is(err, errSuspended) {
+		// The address was suspended while this sign-in was under way, and
+		// the check under the session lock decides.
+		s.refuseSuspended(w, r, emailAddr, rd, loginEvent(pk))
+		return
+	} else if errors.Is(err, errGrantGone) {
 		// The address's sessions were ended, or the passkey removed, while
 		// this sign-in was under way. The code is spent, so the person
 		// starts again at the sign-in page, as the admin step does.

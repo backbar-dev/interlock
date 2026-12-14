@@ -88,7 +88,18 @@ func (s *Server) sendReminders(ctx context.Context) {
 		if !first {
 			continue
 		}
+		// The person's own reminder is held back while access for the
+		// address is suspended, and when the standing cannot be read. The
+		// copy to the administrator who gave the role is still sent.
+		held, err := s.suspendedNow(ctx, a.Ref)
+		if err != nil {
+			slog.Error("reminders: reading the standing", "email", logValue(a.Ref), "err", logErr(err))
+			held = true
+		}
 		for _, m := range s.reminderEmails(a) {
+			if held && m.To == a.Ref {
+				continue
+			}
 			msg := m
 			s.sendNotice("reminder to "+msg.To, func(ctx context.Context) error { return s.sender.Send(ctx, msg) })
 		}

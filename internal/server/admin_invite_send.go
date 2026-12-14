@@ -102,6 +102,7 @@ func (s *Server) planInvites(world *rolesWorld, f inviteForm) (*invitePlan, stri
 			row.Says, row.LeftOut = msgCheckInvalid, true
 		case waiting[e]:
 			row.Says, row.LeftOut = msgCheckWaiting, true
+		case s.standingRefusesInvite(&row, e):
 		default:
 			if via, holds := s.holdsRole(world, a, role, e); holds {
 				row.LeftOut = true

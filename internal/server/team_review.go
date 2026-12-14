@@ -137,12 +137,24 @@ func (s *Server) sendTeamNotice(ctx context.Context, r store.TeamRole, start, re
 		fmt.Sprintf(msgUnusedFirst, a.Label, days, fmt.Sprintf(msgTeamRoleIn, roleLabel(a, r.Role), name), on),
 		fmt.Sprintf(msgUnusedKeep, a.Label), msgUnusedAfter,
 		fmt.Sprintf(msgUnusedOpen, a.Label), appURL(a), now)
-	sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	err := s.sender.Send(sendCtx, msg)
-	cancel()
+	// As for a role's notice (sendUnusedNotice): a suspended address is
+	// sent nothing and the notice is recorded, and an unreadable standing
+	// leaves the notice for the next run.
+	held, err := s.suspendedNow(ctx, r.Email)
 	if err != nil {
-		slog.Error("access review: sending a team notice", "email", logValue(r.Email), "err", logErr(err))
+		slog.Error("access review: reading the standing before a team notice", "email", logValue(r.Email), "err", logErr(err))
 		return
+	}
+	if held {
+		slog.Info("access review: a team notice is held back, because access for the address is suspended", "email", logValue(r.Email))
+	} else {
+		sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		err = s.sender.Send(sendCtx, msg)
+		cancel()
+		if err != nil {
+			slog.Error("access review: sending a team notice", "email", logValue(r.Email), "err", logErr(err))
+			return
+		}
 	}
 	if _, err := s.store.MarkTeamNotice(ctx, store.TeamNotice{App: r.App, Team: r.Team, Email: r.Email, Role: r.Role, Basis: start, SentAt: now}); err != nil {
 		slog.Error("access review: recording a team notice", "email", logValue(r.Email), "err", logErr(err))

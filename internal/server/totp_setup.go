@@ -535,7 +535,7 @@ func (s *Server) handleTOTPSetupConfirm(w http.ResponseWriter, r *http.Request) 
 	s.emailOtherAdmins(id.Email, fmt.Sprintf(msgTOTPEnrolSubject, id.Email), []string{line})
 	s.notifyAuthenticatorSetUp(id.Email, now)
 
-	if err := s.grantAdminStep(w, r, id, now); errors.Is(err, errGrantGone) {
+	if err := s.grantAdminStep(w, r, id, now); errors.Is(err, errGrantGone) || errors.Is(err, errSuspended) {
 		s.sessions.ClearSession(w)
 		http.Redirect(w, r, s.loginURL(s.stepUpURL(rd)), http.StatusFound)
 		return

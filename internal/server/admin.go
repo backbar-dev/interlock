@@ -21,6 +21,9 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin/{$}", s.handleAdminHome)
 	mux.HandleFunc("GET /admin/fonts/{name}", s.handleAdminFont)
 	mux.HandleFunc("GET /admin/people", s.handleAdminPeople)
+	// Standing (standing.go): one address's access suspended or restored.
+	mux.HandleFunc("POST /admin/people/suspend", s.handleAdminSuspend)
+	mux.HandleFunc("POST /admin/people/restore", s.handleAdminRestore)
 	mux.HandleFunc("GET "+searchPath, s.handleAdminSearch)
 	mux.HandleFunc("GET "+searchJSONPath, s.handleAdminSearchJSON)
 	mux.HandleFunc("GET "+searchScriptPath, s.handleAdminSearchScript)

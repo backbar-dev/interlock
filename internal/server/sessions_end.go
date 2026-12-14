@@ -22,11 +22,25 @@ import (
 var errGrantGone = errors.New("the passkey or card has been removed")
 
 // grantStillValid reports whether the passkey or card a session is being
-// started with still stands. Called under l.write.
+// started with still stands, and whether the address is still in good
+// standing: errGrantGone for a passkey or card that has gone, errSuspended
+// for an address whose access is suspended. Called under l.write.
 func (s *Server) grantStillValid(ctx context.Context, id session.Identity) error {
 	// A demonstration build's persona must still be live (build files).
 	if err := s.personaSignInAllowed(ctx, id.Email); err != nil {
 		return err
+	}
+	// Standing: the authoritative check, made under the lock the suspension
+	// takes to write its row, for a person's own sign-in. An error reading
+	// it refuses the sign-in.
+	if standingCheckable(id.Kind) {
+		on, err := s.suspendedNow(ctx, id.Email)
+		if err != nil {
+			return err
+		}
+		if on {
+			return errSuspended
+		}
 	}
 	if id.PK != 0 {
 		p, ok, err := s.store.GetPasskey(ctx, id.PK)

@@ -311,7 +311,7 @@ func (s *Server) signInEnded(id session.Identity, began time.Time) bool {
 	l := s.live
 	l.mu.RLock()
 	defer l.mu.RUnlock()
-	for _, key := range []string{id.Email, everyoneKey} {
+	for _, key := range []string{id.Email, standingKey(id.Email), everyoneKey} {
 		if at, ok := l.cutoffAt[key]; ok && !began.After(at) && !at.After(now) {
 			return true
 		}
@@ -387,7 +387,12 @@ func (s *Server) endOthersAndRotate(w http.ResponseWriter, r *http.Request, id *
 		l.write.Unlock()
 		return nil, false, nil
 	}
-	if err = s.grantStillValid(r.Context(), *id); err == nil {
+	if err = s.grantStillValid(r.Context(), *id); errors.Is(err, errSuspended) {
+		// The address has been suspended meanwhile: its sessions end with
+		// the suspension, so the request's own session has ended too.
+		l.write.Unlock()
+		return nil, false, nil
+	} else if err == nil {
 		// The request's own session is given a new token, not ended, so
 		// only the others are recorded as ended.
 		s.recordEnded(r.Context(), ended, now)
