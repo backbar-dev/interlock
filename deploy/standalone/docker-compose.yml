@@ -44,7 +44,7 @@ services:
   auth:
     # Latest build, for kicking the tyres. Pin to a :vX.Y.Z tag (ideally by
     # digest) in production. The image is distroless and runs as nonroot (65532).
-    image: ghcr.io/uppertoe/vps-scaffold-auth:sha-34e60f7@sha256:43a1c960dfba5c71df5a9d97520754810ea29afcf2ab4796c43f975e7411a7dc
+    image: ghcr.io/backbar-dev/interlock:sha-a1adbd49ec14fde8925164be5e1cce1bac443182@sha256:f3acb43ed07c935867a171e133d10a966555db323d7def73078dc91ae6be3616
     restart: unless-stopped
     env_file:
       - path: ./.env

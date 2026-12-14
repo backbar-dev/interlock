@@ -20,7 +20,7 @@ services:
   auth:
     # Released tag pinned by digest; Renovate bumps it. The image is distroless
     # and already runs as the nonroot user (65532). See scaffold/docs/08-security-model.md.
-    image: ghcr.io/uppertoe/vps-scaffold-auth:v0.1.0@sha256:dc9b3bd46b5fbc0a0087b5312ed626d496eff27cb4f6531473dc6e2b5564ca2f
+    image: ghcr.io/backbar-dev/interlock:sha-a1adbd49ec14fde8925164be5e1cce1bac443182@sha256:f3acb43ed07c935867a171e133d10a966555db323d7def73078dc91ae6be3616
     restart: unless-stopped
     # CIS Docker §5 runtime hardening. The auth binary needs no extra capabilities
     # and binds only an internal port (:8080) behind Caddy.

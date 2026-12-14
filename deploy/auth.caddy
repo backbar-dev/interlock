@@ -16,6 +16,7 @@
 # it: the auth service rate-limits per client IP, and Caddy otherwise preserves
 # any inbound X-Forwarded-For (appending the real peer), which a leftmost reader
 # would trust. Caddy faces clients directly here, so the remote host is the client.
+# scaffold-lint: public -- the sign-in service itself
 auth.{$DOMAIN} {
 	# The break-glass token rides in the URL path (/break/<token>), and so does
 	# an invitation's (/invite/<token>). Keep those requests out of the access
