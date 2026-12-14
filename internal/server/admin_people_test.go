@@ -176,10 +176,10 @@ func TestPersonViewGridHasARowForEachSource(t *testing.T) {
 	}
 	rows := personGrid(page)
 	for _, w := range []struct{ app, source, icon string }{
-		{"harness", "Everyone at example.com", "k-domain"},
-		{"lst", "The Team group", "k-list"},
-		{"per", "A grant to amy", "k-person"},
-		{"net", "The RDH network", "k-net"},
+		{"harness", "Everyone at example.com", "bb-sym-organisation"},
+		{"lst", "The Team group", "bb-sym-list"},
+		{"per", "A grant to amy", "bb-sym-person"},
+		{"net", "The RDH network", "bb-sym-network"},
 	} {
 		if r := gridFind(t, rows, w.app, w.source); r.Icon != w.icon {
 			t.Errorf("%s through %q has icon %q, want %q", w.app, w.source, r.Icon, w.icon)
@@ -208,7 +208,7 @@ func TestPersonViewGridHasARowForEachSource(t *testing.T) {
 	// A guest sees the guests' source.
 	page = html.UnescapeString(c.get("/admin/people?email=nobody%40else.org", nil).Body.String())
 	rows = personGrid(page)
-	if r := gridFind(t, rows, "apply", msgWhyGuests); r.Icon != "k-guest" {
+	if r := gridFind(t, rows, "apply", msgWhyGuests); r.Icon != "bb-sym-guests" {
 		t.Errorf("the guests' source has icon %q", r.Icon)
 	}
 	for _, want := range []string{">Guest<", "Guest</dd>", "This person is not on any list.", "This person is not signed in anywhere."} {

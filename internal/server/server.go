@@ -287,6 +287,9 @@ func (s *Server) routes() http.Handler {
 	// that link no icon (the admin pages, and anything a browser fetches
 	// before a page), and accept any image type there.
 	mux.HandleFunc("GET /favicon.ico", s.handleLogo)
+	// A server that sets no logo shows the Backbar pack's icon instead
+	// (admin_label.go), at an address that names its version.
+	mux.HandleFunc("GET /icon/{version}/icon.svg", s.handleTabIcon)
 	// Passkeys (passkeys.go). Each handler answers 404 unless PASSKEYS_ENABLED.
 	mux.HandleFunc("GET /invite/{token}", s.handleInviteLink)
 	mux.HandleFunc("POST /invite/send", s.handleInviteSend)

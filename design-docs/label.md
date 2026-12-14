@@ -9,9 +9,21 @@ Label is Backbar's shared appearance repository. The admin pages take their colo
 
 ## What the pages take
 
-The pages take five stylesheets and three font files. The stylesheets are the Backbar pack's `brand.css`, and Label's `common.css`, `instruments.css`, `controls.css` and `finder.css`. The fonts are Figtree for headings and Atkinson Hyperlegible Next, in upright and italic, for text. The pack follows the device into dark mode because the admin pages set `data-brand-dark` on the root element.
+The pages take six stylesheets and three font files. The stylesheets are the Backbar pack's `brand.css`, and Label's `common.css`, `instruments.css`, `controls.css`, `finder.css` and `symbols.css`. The fonts are Figtree for headings and Atkinson Hyperlegible Next, in upright and italic, for text. The pack follows the device into dark mode because the admin pages set `data-brand-dark` on the root element.
 
 Each page sets `bb-ui` on its body, which is the scope that Label's classes work within. Label owns how an element looks, and the gateway owns the words and the meaning. For the instruments, the gateway reads each level from the code that makes the decision, and Label only draws it.
+
+## Symbols, tiles and the tab icon
+
+Every symbol on an admin page comes from Label's sheet, `ui/symbols.svg`, which each page frame writes once straight after the opening `body` tag. A symbol is an `svg` with the class `bb-sym` that holds one `use` element, and no admin template draws a path of its own. `TestSymbolIDsExistInLabelSheet` fails when a template, a script or an icon constant names a symbol that the sheet lacks, and `TestAdminTemplatesDrawNothingOfTheirOwn` fails on an inline drawing.
+
+An app's tile is Label's `bb-tile`, with `data-tile` from 1 to 6 chosen from a hash of the app's name.
+
+The person-facing pages load none of Label's stylesheets. Each carries a small sheet of only the symbols it refers to, drawn from the same file, and a page that refers to none carries no sheet.
+
+When the server sets no logo, the sign-in pages and the admin pages link the pack's `icon.svg` as the tab icon, served from `/icon/<version>/icon.svg` with a year's cache. A logo that the server sets takes its place. The site-wide policy already allows `img-src 'self'`, so the icon needs no new directive.
+
+A role or a kind of account is a plain `bb-kind` word, and a holder is Label's flag, `bb-token`. No admin rule has a fully rounded radius, apart from avatars, step markers, radio buttons and status pips, which `TestNoPillsInAdminPages` lists with a reason each.
 
 ## The pin
 
@@ -21,7 +33,7 @@ The gateway does not import Label. Only the command `cmd/labelcopy` imports it, 
 
 ## The copy
 
-`go run ./cmd/labelcopy` reads the module and writes the files, unchanged, under `internal/server/static/label`. It also writes `VENDOR.md` there, which gives the release and the SHA-256 of each file. The licence of each font sits beside it.
+`go run ./cmd/labelcopy` reads the module and writes the files, unchanged, under `internal/server/static/label`. The files include the symbol sheet and the pack's icon, which the gateway embeds and does not serve as files of the copy. It also writes `VENDOR.md` there, which gives the release and the SHA-256 of each file. The licence of each font sits beside it.
 
 `scripts/regen.sh` runs the command, and the test `TestCopyMatchesLabel` in `cmd/labelcopy` fails when a file in the copy differs from the module. The test also fails when the copy holds a file that the command does not write.
 
@@ -29,7 +41,7 @@ The gateway does not import Label. Only the command `cmd/labelcopy` imports it, 
 
 The gateway serves each file of the copy from its own origin, at `/admin/label/<version>/<path>`. The version is the first sixteen hexadecimal digits of a hash of the files, so a new copy has new addresses. At the current version a browser may keep a file for a year. At any other version, and for any file outside the list, the gateway answers with a 404.
 
-The admin pages' Content-Security-Policy names each address exactly. It allows the stylesheets and the three fonts and nothing else from this host, and it adds no `'unsafe-inline'` to the one the site-wide policy already carries for the style elements of pages not yet moved. The pages make no request to another host.
+The admin pages' Content-Security-Policy names each address exactly. It allows the six stylesheets and the three fonts and nothing else from this host, and it adds no `'unsafe-inline'` to the one the site-wide policy already carries for the style elements of pages not yet moved. The pages make no request to another host.
 
 ## Moving to a newer release
 

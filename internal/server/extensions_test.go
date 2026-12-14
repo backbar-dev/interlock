@@ -513,14 +513,14 @@ func TestLoginPageDoesNotCopyLogo(t *testing.T) {
 }
 
 // With no logo set, the favicon is missing rather than empty, and the pages
-// link no icon.
+// link the Backbar pack's icon and no logo.
 func TestNoFaviconWithoutALogo(t *testing.T) {
 	srv, _ := testServer(t)
 	c := newClient(t, srv.Handler())
 	if rec := c.get("/favicon.ico", nil); rec.Code != http.StatusNotFound {
 		t.Errorf("favicon with no logo: status=%d, want 404", rec.Code)
 	}
-	if body := c.get("/login", nil).Body.String(); strings.Contains(body, `rel="icon"`) {
-		t.Error("login page links an icon with no logo set")
+	if body := c.get("/login", nil).Body.String(); strings.Contains(body, "/logo.img") || !strings.Contains(body, `<link rel="icon" href="`+tabIconAddr()+`" type="image/svg+xml" sizes="any">`) {
+		t.Error("login page links something other than the pack's icon with no logo set")
 	}
 }

@@ -231,7 +231,7 @@ func (s *Server) readerRows(ctx context.Context) (rows []readerRow, unusable boo
 	groupToken := func(name string) (tokenView, error) {
 		g, ok := byName[name]
 		if !ok {
-			return tokenView{Icon: "k-none", Tone: "gone", Label: name, Title: msgReaderNoGroup, Value: name}, nil
+			return tokenView{Icon: "bb-sym-none", Tone: "gone", Label: name, Title: msgReaderNoGroup, Value: name}, nil
 		}
 		label := g.Name
 		if g.Label != "" {
@@ -252,7 +252,7 @@ func (s *Server) readerRows(ctx context.Context) (rows []readerRow, unusable boo
 	}
 	notUsable := func(app, group, problem string) (readerRow, error) {
 		t, err := groupToken(group)
-		return readerRow{App: app, Group: t, State: tokenView{Icon: "k-alert", Tone: "card", Label: msgFeedStateUnusable, Title: problem}, Note: problem, rank: 2}, err
+		return readerRow{App: app, Group: t, State: tokenView{Icon: "bb-sym-alert", Tone: "card", Label: msgFeedStateUnusable, Title: problem}, Note: problem, rank: 2}, err
 	}
 
 	views, err := s.readerApprovalViews(ctx)
@@ -270,15 +270,15 @@ func (s *Server) readerRows(ctx context.Context) (rows []readerRow, unusable boo
 		case v.Missing:
 			row.Group, err = groupToken(v.Group)
 			row.App, row.rank = v.App, 2
-			row.State = tokenView{Icon: "k-none", Tone: "card", Label: msgFeedStateNoGroup, Title: msgReaderNoGroup}
+			row.State = tokenView{Icon: "bb-sym-none", Tone: "card", Label: msgFeedStateNoGroup, Title: msgReaderNoGroup}
 		case v.Approved:
 			row.Group, err = groupToken(v.Group)
 			row.App, row.rank, row.Note = v.App, 1, v.Status
-			row.State = tokenView{Icon: "k-check", Label: msgFeedStateFeeding, Title: v.Status}
+			row.State = tokenView{Icon: "bb-sym-check", Label: msgFeedStateFeeding, Title: v.Status}
 		default:
 			row.Group, err = groupToken(v.Group)
 			row.App, row.rank = v.App, 0
-			row.State = tokenView{Icon: "k-clock", Tone: "wide", Label: msgFeedStateWaiting}
+			row.State = tokenView{Icon: "bb-sym-clock", Tone: "wide", Label: msgFeedStateWaiting}
 			row.Action, row.ActionText = "approve", msgFeedStartButton
 		}
 		if err != nil {

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -88,7 +89,7 @@ type searchItem struct {
 	Context string `json:"context"`
 	Href    string `json:"href"`
 	// Letters are a person's initials or an app's two letters, and Tile an
-	// app's colour (tile-0 to tile-7).
+	// app's colour (1 to 6, as Label's data-tile).
 	Letters string `json:"letters,omitempty"`
 	Tile    string `json:"tile,omitempty"`
 }
@@ -455,7 +456,7 @@ func (s *Server) searchApps(needle string) []searchItem {
 		}
 		letters, tone := appTileParts(a.Name, label)
 		out = append(out, searchItem{Kind: "app", Name: label, Context: strings.Join(a.Hosts, ", "),
-			Href: "/admin/apps/" + url.PathEscape(a.Name), Letters: letters, Tile: fmt.Sprintf("tile-%d", tone)})
+			Href: "/admin/apps/" + url.PathEscape(a.Name), Letters: letters, Tile: strconv.Itoa(tone)})
 	}
 	return out
 }

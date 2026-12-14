@@ -1,7 +1,6 @@
 {{define "title"}}{{.Title}}{{end}}
 {{define "head"}}{{template "roles_css"}}{{template "groups_css"}}{{template "invites_css"}}{{end}}
 {{define "content"}}
-{{template "role_icons"}}
 {{$csrf := .CSRF}}
 {{with .Invites}}
 <div class="ptitle"><div><h1>Invitations</h1><p>An invitation gives one person a role in one app, until a date or permanently.</p></div><a class="btnlink" href="/admin/invitations/new">Invite people</a></div>

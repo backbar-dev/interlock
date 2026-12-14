@@ -12,7 +12,7 @@
   .hm-task:hover { color: var(--text); text-decoration: none; border-color: var(--lift-line); box-shadow: var(--lift); }
   .hm-task .blob { width: 48px; height: 48px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; background: var(--teal); }
   .hm-task.check .blob { background: var(--highlight); } .hm-task.invite .blob { background: var(--lilac); } .hm-task.card .blob { background: var(--coral); }
-  .hm-task .blob svg { width: 24px; height: 24px; fill: none; stroke: var(--on-bright); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .hm-task .blob { color: var(--on-bright); }
   .hm-task b { display: block; font-family: var(--font-head); font-weight: 800; font-size: 20px; line-height: 1.2; }
   .hm-task span.d { display: block; color: var(--muted); font-size: 14px; margin-top: 2px; }
   @media (max-width: 1000px) { .hm-tasks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -22,15 +22,14 @@
   .hm-cols > .hm-waitcol { flex: 999 1 460px; }
   .hm-cols > .hm-appscol { flex: 1 1 280px; }
   .hm-cols h2 { margin: 0 0 12px; font-size: 22px; display: flex; align-items: center; gap: 10px; }
-  .hm-count { background: var(--highlight); color: var(--on-bright); border-radius: 999px; padding: 1px 10px; font-family: var(--font); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .hm-count { background: var(--highlight); color: var(--on-bright); border-radius: var(--brand-radius-s); padding: 1px 10px; font-family: var(--font); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
 
   /* What is waiting: an icon, a title and a detail, and one button. */
   ol.hm-wait { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
   .hm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
   .hm-row.bad { border-left: 4px solid var(--danger); padding-left: 15px; }
-  .hm-row .apptile { width: 40px; height: 40px; border-radius: 12px; font-size: 15px; }
+  .hm-row .bb-tile { --bb-tile-size: 40px; }
   .hm-ic { width: 40px; height: 40px; border-radius: 12px; flex: none; display: inline-flex; align-items: center; justify-content: center; background: var(--warn-bg); color: var(--warn-fg); }
-  .hm-ic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .hm-ic.card { background: var(--danger-soft); color: var(--danger); }
   .hm-ic.invite { background: var(--lilac); color: var(--on-bright); }
   .hm-ic.feed, .hm-ic.admin { background: var(--accent-soft); color: var(--accent); }
@@ -56,7 +55,7 @@
   .hm-apps { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 8px; }
   .hm-apps a { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 10px; border-radius: 10px; color: var(--text); text-decoration: none; }
   .hm-apps a:hover { background: var(--surface-2); text-decoration: none; color: var(--text); }
-  .hm-apps a .apptile { width: 32px; height: 32px; border-radius: 10px; }
+  .hm-apps a .bb-tile { --bb-tile-size: 32px; }
   .hm-apps .nm { flex: 1 1 auto; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
   /* The step's icon and word; the Apps page draws the reach instrument. */
   .hm-apps .reach { flex: none; color: var(--muted); }
@@ -78,17 +77,16 @@
     .hm-cols h2 { font-size: 20px; }
     .hm-row { padding: 14px 16px; }
     .hm-row.bad { padding-left: 13px; }
-    .hm-row > .apptile, .hm-row > .hm-ic { display: none; }
+    .hm-row > .bb-tile, .hm-row > .hm-ic { display: none; }
     .hm-txt { flex-basis: 100%; }
     .hm-txt span { font-size: 13px; }
     .hm-act a.hm-btn, .hm-act button.hm-btn, details.hm-confirm > summary { min-height: 44px; }
   }
 </style>{{end}}
 
-{{define "hm_icon"}}{{if eq . "card"}}<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h4v4H7z"/></svg>{{else if eq . "invite"}}<svg viewBox="0 0 24 24"><path d="M22 3 11 14M22 3l-7 19-4-8-8-4z"/></svg>{{else if eq . "feed"}}<svg viewBox="0 0 24 24"><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>{{else if eq . "admin"}}<svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>{{else if eq . "ok"}}<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>{{else}}<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>{{end}}{{end}}
+{{define "hm_icon"}}{{if eq . "card"}}<svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-card"/></svg>{{else if eq . "invite"}}<svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-send"/></svg>{{else if eq . "feed"}}<svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-feed"/></svg>{{else if eq . "admin"}}<svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-sysadmin"/></svg>{{else if eq . "ok"}}<svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-check"/></svg>{{else}}<svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-list"/></svg>{{end}}{{end}}
 
 {{define "content"}}
-{{template "role_icons"}}
 {{$csrf := .CSRF}}
 {{with .Home}}
 <div class="hm-head">
@@ -104,7 +102,7 @@
 </form>
 
 <nav class="hm-tasks" aria-label="Tasks">
-  {{range .Tasks}}<a class="hm-task {{.Key}}" href="{{.Href}}"><span class="blob" aria-hidden="true">{{if eq .Key "give"}}<svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3 20a7 7 0 0 1 14 0M19 7v6M16 10h6"/></svg>{{else if eq .Key "check"}}<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>{{else if eq .Key "invite"}}<svg viewBox="0 0 24 24"><path d="M22 3 11 14M22 3l-7 19-4-8-8-4z"/></svg>{{else}}<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h4v4H7zM14 10h3M14 14h3"/></svg>{{end}}</span><span><b>{{.Title}}</b><span class="d">{{.Detail}}</span></span></a>
+  {{range .Tasks}}<a class="hm-task {{.Key}}" href="{{.Href}}"><span class="blob" aria-hidden="true">{{if eq .Key "give"}}<svg class="bb-sym bb-sym--24 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-person-add"/></svg>{{else if eq .Key "check"}}<svg class="bb-sym bb-sym--24 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-search"/></svg>{{else if eq .Key "invite"}}<svg class="bb-sym bb-sym--24 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-send"/></svg>{{else}}<svg class="bb-sym bb-sym--24 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-card"/></svg>{{end}}</span><span><b>{{.Title}}</b><span class="d">{{.Detail}}</span></span></a>
   {{end}}
 </nav>
 

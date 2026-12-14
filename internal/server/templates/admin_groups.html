@@ -1,7 +1,6 @@
 {{define "title"}}{{.Title}}{{end}}
 {{define "head"}}{{template "roles_css"}}{{template "groups_css"}}{{end}}
 {{define "content"}}
-{{template "role_icons"}}
 <div class="ptitle"><div><h1>Groups</h1><p>A group is given roles in apps, on each app's page.</p></div><a class="btnlink" href="/admin/groups/new">New group</a></div>
 
 {{$attn := 0}}{{range .Groups}}{{with .Feed}}{{if and .Status (ne .Status "ok") (ne .Status "held")}}{{$attn = 1}}{{end}}{{end}}{{end}}
@@ -28,7 +27,7 @@
     <tr>
       <td><span class="gname">{{template "token" .Token}}{{if .Label}}<code class="slug">{{.Name}}</code>{{else}}<a class="noname" href="/admin/groups/{{.Name}}#label-{{.Name}}">{{$.GroupsText.NoName}}</a>{{end}}</span></td>
       <td data-label="Who it admits" class="mono">{{.Who}}</td>
-      <td data-label="Used by">{{if or .UsedBy .Uses}}{{if .UsedBy}}<div>{{.UsedBy}}</div>{{end}}{{range .Uses}}<div>{{if .Href}}<a href="{{.Href}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</div>{{end}}{{else if .NotUsed}}<span class="pill tag" title="{{$.GroupsText.NotUsedTitle}}">Not used by any app</span>{{else}}<span class="muted">No roles</span>{{end}}</td>
+      <td data-label="Used by">{{if or .UsedBy .Uses}}{{if .UsedBy}}<div>{{.UsedBy}}</div>{{end}}{{range .Uses}}<div>{{if .Href}}<a href="{{.Href}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</div>{{end}}{{else if .NotUsed}}<span class="bb-kind bb-kind--quiet" title="{{$.GroupsText.NotUsedTitle}}">Not used by any app</span>{{else}}<span class="muted">No roles</span>{{end}}</td>
       <td data-label="Short name">{{if .Org}}{{.Org}}{{else}}<span class="muted">{{$.NoOrgName}}</span>{{end}}</td>
     </tr>
     {{end}}{{end}}
@@ -53,13 +52,13 @@
     {{range .Groups}}{{if ne .Kind "domain"}}
     <tr>
       <td><span class="gname">{{template "token" .Token}}{{if .Label}}<code class="slug">{{.Name}}</code>{{else}}<a class="noname" href="/admin/groups/{{.Name}}#label-{{.Name}}">{{$.GroupsText.NoName}}</a>{{end}}</span></td>
-      <td data-label="Who it admits">{{if .NotYetCreated}}<span class="pill tag" title="The feed has not answered yet. The group is created by its first successful sync.">not created yet</span>{{else}}{{.Who}}{{end}}{{if .IncludeRefs}}<span class="sub2">Also admits {{range $i, $g := .IncludeRefs}}{{if $i}}, {{end}}<a href="/admin/groups/{{$g.Name}}">{{$g.Label}}</a>{{end}}</span>{{end}}</td>
-      <td data-label="Used by">{{if or .UsedBy .Uses}}{{if .UsedBy}}<div>{{.UsedBy}}</div>{{end}}{{range .Uses}}<div>{{if .Href}}<a href="{{.Href}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</div>{{end}}{{else if .NotUsed}}<span class="pill tag" title="{{$.GroupsText.NotUsedTitle}}">Not used by any app</span>{{else}}<span class="muted">No roles</span>{{end}}</td>
+      <td data-label="Who it admits">{{if .NotYetCreated}}<span class="bb-kind bb-kind--quiet" title="The feed has not answered yet. The group is created by its first successful sync.">not created yet</span>{{else}}{{.Who}}{{end}}{{if .IncludeRefs}}<span class="sub2">Also admits {{range $i, $g := .IncludeRefs}}{{if $i}}, {{end}}<a href="/admin/groups/{{$g.Name}}">{{$g.Label}}</a>{{end}}</span>{{end}}</td>
+      <td data-label="Used by">{{if or .UsedBy .Uses}}{{if .UsedBy}}<div>{{.UsedBy}}</div>{{end}}{{range .Uses}}<div>{{if .Href}}<a href="{{.Href}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</div>{{end}}{{else if .NotUsed}}<span class="bb-kind bb-kind--quiet" title="{{$.GroupsText.NotUsedTitle}}">Not used by any app</span>{{else}}<span class="muted">No roles</span>{{end}}</td>
       {{if $feeds}}<td data-label="Feed">{{with .Feed}}
         {{if .Pending}}{{if .Kept}}<span class="pill warn">Change held, members kept</span>{{else}}<span class="pill warn">Change held</span>{{end}}{{if .AutoAt}}<span class="sub2">To be applied at the first sync after {{.AutoAt}}</span>{{end}}
         {{else if eq .Status "ok"}}<span class="pill ok">Feed up to date</span><span class="sub2">Synced {{.LastSuccess}}</span>
         {{else if .Status}}<span class="pill off">Feed not answering</span><span class="sub2">{{.LastAttempt}}</span>
-        {{else}}<span class="pill tag">Not fetched yet</span>{{end}}
+        {{else}}<span class="bb-kind bb-kind--quiet">Not fetched yet</span>{{end}}
       {{end}}</td>{{end}}
     </tr>
     {{end}}{{end}}

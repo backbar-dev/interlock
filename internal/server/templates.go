@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"embed"
 	"fmt"
@@ -25,6 +26,12 @@ type pageData struct {
 	LogoURL  string
 	// LogoType is the logo's content type, for the page's icon link.
 	LogoType string
+	// TabIcon is the address of the Backbar pack's square icon, which the
+	// page links as its icon when the server sets no logo.
+	TabIcon string
+	// Symbols is where the frame holds the few of Label's symbols that the
+	// page draws (withPersonSymbols).
+	Symbols template.HTML
 	// Demo is a demonstration build's page view (signin_demo.go); nil in
 	// the standard build.
 	Demo any
@@ -249,6 +256,7 @@ func (s *Server) render(w http.ResponseWriter, status int, page string, data pag
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	data.Symbols = symbolPlaceholder
 	data.CodePlaceholder = strings.Repeat("0", s.cfg.OTPLength)
 	// Surface the global branding logo on the public auth pages when set.
 	if data.LogoURL == "" {
@@ -256,6 +264,9 @@ func (s *Server) render(w http.ResponseWriter, status int, page string, data pag
 			data.LogoURL = "/logo.img?v=" + b.logoVersion
 			data.LogoType = b.logoType
 		}
+	}
+	if data.LogoURL == "" {
+		data.TabIcon = tabIconAddr()
 	}
 	// Fill domain-derived UX fields on the login page (hint line + email
 	// placeholder), so even a direct visit tells the user which domain to use.
@@ -295,7 +306,10 @@ func (s *Server) render(w http.ResponseWriter, status int, page string, data pag
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	if err := t.ExecuteTemplate(w, "base", data); err != nil {
+	var made bytes.Buffer
+	err := t.ExecuteTemplate(&made, "base", data)
+	w.Write(withPersonSymbols(made.Bytes()))
+	if err != nil {
 		// Header already written; best effort.
 		fmt.Fprint(w, "internal error")
 	}

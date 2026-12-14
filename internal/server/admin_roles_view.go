@@ -19,15 +19,15 @@ import (
 
 // Token icons, the ids of the SVG symbols in admin_roles_parts.html.
 const (
-	iconNetwork = "k-net"
-	iconGuests  = "k-guest"
-	iconDomain  = "k-domain"
-	iconList    = "k-list"
-	iconPerson  = "k-person"
-	iconCard    = "k-card"
-	iconLock    = "k-lock"
-	iconApp     = "k-app"
-	iconTeam    = "k-team"
+	iconNetwork = "bb-sym-network"
+	iconGuests  = "bb-sym-guests"
+	iconDomain  = "bb-sym-organisation"
+	iconList    = "bb-sym-list"
+	iconPerson  = "bb-sym-person"
+	iconCard    = "bb-sym-card"
+	iconLock    = "bb-sym-lock"
+	iconApp     = "bb-sym-app"
+	iconTeam    = "bb-sym-team"
 )
 
 // accessStep is one step of the widest-access scale, widest first.

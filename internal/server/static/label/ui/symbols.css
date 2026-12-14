@@ -1,0 +1,30 @@
+/* Label symbols and tiles. Size and colour for the symbol sheet (symbols.svg) and the
+   lettered app tile. Load after common.css from the same Label pin. Markup and rules: SYMBOLS.md.
+   A symbol takes its colour from the text around it and its size from a modifier.
+   It leaves .4em after itself for the word that follows. A button already spaces its contents, and bb-sym--alone drops the space.
+   The tile colours come from the pack's --brand-tile-1 to --brand-tile-6 tokens.
+   No inline styles and no scripts. */
+:is(.bb-ui, .bb-engineering) .bb-sym { --bb-sym-size: 20px; display: inline-block; flex: none; width: var(--bb-sym-size); height: var(--bb-sym-size); fill: none; stroke: currentColor; vertical-align: middle; overflow: visible; margin-inline-end: .4em; }
+:is(.bb-ui, .bb-engineering) :is(.bb-button, .bb-sym--alone) > .bb-sym, :is(.bb-ui, .bb-engineering) .bb-sym.bb-sym--alone { margin-inline-end: 0; }
+:is(.bb-ui, .bb-engineering) .bb-sym--16 { --bb-sym-size: 16px; }
+:is(.bb-ui, .bb-engineering) .bb-sym--20 { --bb-sym-size: 20px; }
+:is(.bb-ui, .bb-engineering) .bb-sym--24 { --bb-sym-size: 24px; }
+
+/* The sprite, when a page inlines it once in its frame. It takes no room. */
+:is(.bb-ui, .bb-engineering) .bb-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* The lettered tile. Two letters on one of six colours, chosen with data-tile from 1 to 6.
+   Without the pack's tile tokens, every tile takes the pack's pale accent. */
+:is(.bb-ui, .bb-engineering) .bb-tile { --bb-tile-size: 30px; --bb-tile-fill: var(--brand-tile-1, var(--brand-primary-tint)); --bb-tile-ink: var(--brand-tile-1-ink, var(--brand-ink)); display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--bb-tile-size); height: var(--bb-tile-size); border-radius: var(--bb-control-radius); background: var(--bb-tile-fill); color: var(--bb-tile-ink); font-family: var(--brand-font-heading, inherit); font-size: calc(var(--bb-tile-size) * .43); font-weight: 800; line-height: 1; letter-spacing: 0; text-transform: none; text-decoration: none; user-select: none; }
+:is(.bb-ui, .bb-engineering) .bb-tile--sm { --bb-tile-size: 24px; }
+:is(.bb-ui, .bb-engineering) .bb-tile--lg { --bb-tile-size: 40px; }
+:is(.bb-ui, .bb-engineering) .bb-tile[data-tile="1"] { --bb-tile-fill: var(--brand-tile-1, var(--brand-primary-tint)); --bb-tile-ink: var(--brand-tile-1-ink, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-tile[data-tile="2"] { --bb-tile-fill: var(--brand-tile-2, var(--brand-primary-tint)); --bb-tile-ink: var(--brand-tile-2-ink, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-tile[data-tile="3"] { --bb-tile-fill: var(--brand-tile-3, var(--brand-primary-tint)); --bb-tile-ink: var(--brand-tile-3-ink, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-tile[data-tile="4"] { --bb-tile-fill: var(--brand-tile-4, var(--brand-primary-tint)); --bb-tile-ink: var(--brand-tile-4-ink, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-tile[data-tile="5"] { --bb-tile-fill: var(--brand-tile-5, var(--brand-primary-tint)); --bb-tile-ink: var(--brand-tile-5-ink, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-tile[data-tile="6"] { --bb-tile-fill: var(--brand-tile-6, var(--brand-primary-tint)); --bb-tile-ink: var(--brand-tile-6-ink, var(--brand-ink)); }
+@media (forced-colors: active) {
+  :is(.bb-ui, .bb-engineering) .bb-sym { stroke: currentColor; }
+  :is(.bb-ui, .bb-engineering) .bb-tile { border: 1px solid CanvasText; }
+}

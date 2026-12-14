@@ -1,7 +1,6 @@
 {{define "title"}}{{.Title}}{{end}}
 {{define "head"}}{{template "roles_css"}}{{template "cards_css"}}{{end}}
 {{define "content"}}
-{{template "role_icons"}}
 {{$csrf := .CSRF}}
 {{with .CardPage}}
 <a class="back" href="/admin/break">&larr; All cards</a>

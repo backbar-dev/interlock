@@ -19,7 +19,7 @@
   .pv-phead .pv-id { flex: 1 1 300px; min-width: 0; }
   .pv-phead h1 { margin: 0; font-size: 30px; overflow-wrap: anywhere; }
   .pv-phead .pv-kind { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; color: var(--nav-text); }
-  .pv-phead .pv-kind .pill { font-size: 13px; }
+  .pv-phead .pv-kind .bb-kind { color: var(--nav-strong); }
   .pv-phead .pv-kind a { color: var(--nav-strong); text-decoration: underline; }
   .pv-phead .pv-acts { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
   .pv-phead .pv-acts .pv-give { background: var(--highlight); color: var(--on-bright); padding: 11px 18px; border-radius: 12px; font-weight: 800; text-decoration: none; }
@@ -37,10 +37,8 @@
   .pv-grow:first-child { border-top: 0; }
   .pv-grow.pv-head { min-height: 36px; font-size: 12px; font-weight: 700; color: var(--muted); }
   .pv-gapp { display: flex; align-items: center; gap: 10px; font-weight: 600; min-width: 0; }
-  .pv-gapp .apptile { width: 30px; height: 30px; border-radius: 9px; font-size: 12px; flex: none; }
   .pv-gapp a { color: var(--text); overflow-wrap: anywhere; }
   .pv-gsrc { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .pv-gsrc .ico { width: 16px; height: 16px; flex: none; }
   .pv-gsrc span { overflow-wrap: anywhere; }
   .pv-miss { color: var(--faint); }
   .pv-gact { text-align: right; }
@@ -54,13 +52,12 @@
   .pv-pcols h2, .pv-below h2 { font-size: 18px; margin: 0 0 12px; }
   .pv-plist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
   .pv-plist li { display: flex; align-items: flex-start; gap: 8px; }
-  .pv-plist .ico { width: 16px; height: 16px; flex: none; margin-top: 3px; }
+  .pv-plist .ico { margin-top: 3px; }
   .pv-below { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 20px; align-items: start; margin-top: 20px; }
-  .ico { stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
   /* Lists, sessions, lately and invitations. */
   details.pv-addto { margin-top: 12px; }
-  details.pv-addto > summary { display: inline-block; border: 1px dashed var(--input-border); color: var(--accent); border-radius: 999px; padding: 5px 12px; font-size: 14px; font-weight: 700; }
+  details.pv-addto > summary { display: inline-block; border: 1px dashed var(--input-border); color: var(--accent); border-radius: var(--brand-radius-s); padding: 5px 12px; font-size: 14px; font-weight: 700; }
   details.pv-addto .pv-opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   details.pv-addto form { margin: 0; }
   details.pv-addto button { margin: 0; }
@@ -80,7 +77,7 @@
   .pv-invs { list-style: none; margin: 0; padding: 0; font-size: 14px; }
   .pv-invs li { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
   .pv-invs li:first-child { border-top: 0; padding-top: 0; }
-  .pv-invs .apptile { width: 26px; height: 26px; border-radius: 8px; font-size: 11px; }
+  .pv-invs .bb-tile { --bb-tile-size: 26px; }
   .pv-none { color: var(--faint); font-size: 14px; margin: 0; }
   .pv-scope { color: var(--muted); font-size: 12px; margin: 12px 0 0; }
 
@@ -100,14 +97,13 @@
 {{$csrf := .CSRF}}
 {{with .People}}{{$t := .}}
 {{with .Person}}{{$p := .}}
-{{template "role_icons"}}
 <a class="back" href="{{$t.BackHref}}">&larr; {{$t.BackText}}</a>
 
 <div class="pv-phead">
   <span class="pv-av" aria-hidden="true">{{.Initials}}</span>
   <div class="pv-id">
     <h1>{{.Email}}</h1>
-    <div class="pv-kind"><span class="pill {{.KindTone}}">{{.Kind}}</span>{{if .Through}}<span>{{$t.T.Through}} <a href="{{.ReasonHref}}">{{.Through}}</a></span>{{else if .Reason}}<span>{{.Reason}}</span>{{end}}</div>
+    <div class="pv-kind"><span class="bb-kind">{{.Kind}}</span>{{if .Through}}<span>{{$t.T.Through}} <a href="{{.ReasonHref}}">{{.Through}}</a></span>{{else if .Reason}}<span>{{.Reason}}</span>{{end}}</div>
   </div>
   <div class="pv-acts">
     <a class="pv-give" href="{{.GiveHref}}">{{$t.T.GiveAccess}}</a>
@@ -142,7 +138,7 @@
     <div class="pv-grow pv-head"><div>{{$t.T.App}}</div><div>{{$t.T.Role}}</div><div>{{$t.T.Held}}</div><div>{{$t.T.Until}}</div><div>{{$t.T.LastUsed}}</div><div></div></div>
     {{range .Roles}}<div class="pv-grow">
       <div class="pv-gapp">{{apptile .App .Label}}<a href="/admin/apps/{{.App}}">{{.Label}}</a></div>
-      <div><span class="pill tag">{{.Role}}</span></div>
+      <div><span class="bb-kind">{{.Role}}</span></div>
       <div class="pv-gsrc"{{with .Title}} title="{{.}}"{{end}}>{{template "ico" .Icon}}<span>{{.Source}}</span></div>
       {{if .Until}}<div>{{.Until}}</div>{{else}}<div class="pv-miss">{{$t.T.NoEnd}}</div>{{end}}
       {{if .LastUsed}}<div>{{.LastUsed}}</div>{{else}}<div class="pv-miss">{{$t.T.NotUsed}}</div>{{end}}
@@ -155,7 +151,7 @@
 <div class="pv-pcols">
     <section class="panel" aria-labelledby="lists-h">
       <h2 id="lists-h">{{$t.T.Lists}}</h2>
-      {{if .Lists}}<ul class="pv-plist">{{range .Lists}}<li>{{template "ico" "k-list"}}<span><a href="{{.Href}}">{{.Label}}</a>{{if .Feed}}{{$t.T.Roster}}{{else}}{{$t.T.ByHand}}{{end}}{{if .StaffOnly}} <span class="pill warn" title="{{$t.T.StaffOnlyTitle}}">{{$t.T.StaffOnly}}</span>{{end}}</span></li>{{end}}</ul>
+      {{if .Lists}}<ul class="pv-plist">{{range .Lists}}<li>{{template "ico" "bb-sym-list"}}<span><a href="{{.Href}}">{{.Label}}</a>{{if .Feed}}{{$t.T.Roster}}{{else}}{{$t.T.ByHand}}{{end}}{{if .StaffOnly}} <span class="pill warn" title="{{$t.T.StaffOnlyTitle}}">{{$t.T.StaffOnly}}</span>{{end}}</span></li>{{end}}</ul>
       {{else}}<p class="pv-none">{{$t.T.NoLists}}</p>{{end}}
       {{if .AddLists}}<details class="pv-addto">
         <summary>+ {{$t.T.AddToList}}</summary>
@@ -165,7 +161,7 @@
 
     <section class="panel" aria-labelledby="teams-h">
       <h2 id="teams-h">{{$t.T.Teams}}</h2>
-      {{if .Teams}}<ul class="pv-plist">{{range .Teams}}<li>{{template "ico" "k-team"}}<span><a href="{{.Href}}" title="{{.App}}">{{.Name}}</a>{{$t.T.AsMember}}</span></li>{{end}}</ul>
+      {{if .Teams}}<ul class="pv-plist">{{range .Teams}}<li>{{template "ico" "bb-sym-team"}}<span><a href="{{.Href}}" title="{{.App}}">{{.Name}}</a>{{$t.T.AsMember}}</span></li>{{end}}</ul>
       {{else}}<p class="pv-none">{{$t.T.NoTeams}}</p>{{end}}
     </section>
 

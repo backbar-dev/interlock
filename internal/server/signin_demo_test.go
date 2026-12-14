@@ -365,7 +365,7 @@ func TestDemoClosedRoutes(t *testing.T) {
 	decided := map[string]bool{}
 	for _, p := range []string{"GET /verify", "GET /login", "POST /verify-code", "POST /resend-code", "GET /code.js", "GET /pow-worker.js",
 		"GET /logout", "POST /logout", "GET /healthz", "/smoke-session", "GET /denied", "GET /welcome", "GET " + signedInPath,
-		"GET /logo.img", "GET /favicon.ico", "GET /sessions", "POST /sessions/end-one", "POST /sessions/end-others", "/",
+		"GET /logo.img", "GET /favicon.ico", "GET /icon/{version}/icon.svg", "GET /sessions", "POST /sessions/end-one", "POST /sessions/end-others", "/",
 		"GET /demo/frame.js", "POST /demo/start", "POST /demo/send", "POST /demo/switch", "GET /demo/code"} {
 		decided[p] = true
 	}

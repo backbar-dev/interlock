@@ -443,6 +443,12 @@ func (s *Server) renderAdmin(w http.ResponseWriter, r *http.Request, status int,
 	// this host (admin_label.go), and every one carries the search box, which
 	// search.js enhances.
 	data.Label = adminLabelLinks()
+	// A server that sets no logo shows the pack's icon on the tab. One that
+	// does keeps what it had: the browser asks for /favicon.ico, which
+	// serves the logo.
+	if b, err := s.publicBranding(r.Context()); err == nil && b.logoVersion == "" {
+		data.Label.Icon = tabIconAddr()
+	}
 	data.SearchBox = searchBoxWords
 	data.SearchBox.Src, data.SearchBox.Integrity = searchScriptSrc(), searchScriptIntegrity
 	w.Header().Set("Content-Security-Policy", s.adminCSP(string(data.Script)))

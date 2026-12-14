@@ -1,7 +1,7 @@
 // Command labelcopy writes the copy of Label that the admin pages serve.
 //
 // Label is Backbar's shared appearance repository. The gateway takes the
-// Backbar pack, the two typefaces that pack names and four stylesheets from
+// Backbar pack, the two typefaces that pack names, five stylesheets, the symbol sheet and the pack's icon from
 // one release of it. The release is the github.com/backbar-dev/label line in
 // go.mod, and the module checksum in go.sum fixes the bytes. This command
 // reads those bytes from the module and writes them, unchanged, under
@@ -43,6 +43,7 @@ const (
 // The licences are kept beside the fonts and are not served.
 var files = []string{
 	"brands/backbar/brand.css",
+	"brands/backbar/icon.svg",
 	"brands/fonts/fonts.css",
 	"brands/fonts/AtkinsonHyperlegibleNext-Variable.woff2",
 	"brands/fonts/AtkinsonHyperlegibleNext-Italic-Variable.woff2",
@@ -53,6 +54,8 @@ var files = []string{
 	"ui/instruments.css",
 	"ui/controls.css",
 	"ui/finder.css",
+	"ui/symbols.css",
+	"ui/symbols.svg",
 }
 
 // build returns every file of the copy, by its path under outDir.
