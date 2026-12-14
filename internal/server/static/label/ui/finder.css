@@ -28,27 +28,37 @@
 :is(.bb-ui, .bb-engineering) .bb-list-count { margin: 0; font-size: .85rem; line-height: 1.4; color: var(--brand-muted); font-variant-numeric: tabular-nums; }
 :is(.bb-ui, .bb-engineering) .bb-list-count strong { color: var(--brand-ink); }
 
-/* The list. A real table, scrolling inside its own region. */
-:is(.bb-ui, .bb-engineering) .bb-list-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--brand-rule); border-radius: var(--bb-radius); background: var(--brand-surface); }
-:is(.bb-ui, .bb-engineering) .bb-list-wrap:focus-visible { outline-offset: 0; }
-:is(.bb-ui, .bb-engineering) .bb-list { width: 100%; min-width: 40rem; border-collapse: collapse; font-size: .82rem; line-height: 1.35; background: transparent; }
+/* The list. A real table. It never scrolls sideways: common.css stacks its rows when the wrapper is narrow. */
+:is(.bb-ui, .bb-engineering) .bb-list-wrap { max-width: 100%; border: 1px solid var(--brand-rule); border-radius: var(--bb-radius); background: var(--brand-surface); }
+:is(.bb-ui, .bb-engineering) .bb-list { width: 100%; border-collapse: collapse; font-size: .82rem; line-height: 1.35; background: transparent; }
 :is(.bb-ui, .bb-engineering) .bb-list caption { padding: var(--bb-space-2) var(--bb-space-3); text-align: left; font-weight: 600; color: var(--brand-muted); }
-:is(.bb-ui, .bb-engineering) .bb-list :is(th, td) { padding: var(--bb-space-2) var(--bb-space-3); border: 0; border-bottom: 1px solid var(--brand-rule); text-align: left; vertical-align: middle; }
-:is(.bb-ui, .bb-engineering) .bb-list thead th { background: var(--brand-surface-2, var(--brand-ground)); color: var(--brand-muted); font-size: .75rem; font-weight: 600; white-space: nowrap; }
+:is(.bb-ui, .bb-engineering) .bb-list :is(th, td) { padding: var(--bb-space-2) var(--bb-space-3); border: 0; border-bottom: 1px solid var(--brand-rule); text-align: left; vertical-align: middle; overflow-wrap: break-word; }
+:is(.bb-ui, .bb-engineering) .bb-list thead th { background: var(--brand-surface-2, var(--brand-ground)); color: var(--brand-muted); font-size: .75rem; font-weight: 600; }
 :is(.bb-ui, .bb-engineering) .bb-list tbody th { font-weight: 600; }
 :is(.bb-ui, .bb-engineering) .bb-list tbody tr:last-child > * { border-bottom: 0; }
 :is(.bb-ui, .bb-engineering) .bb-list tbody tr:hover { background: var(--brand-ground); }
 :is(.bb-ui, .bb-engineering) .bb-list a { color: var(--brand-ink); }
-:is(.bb-ui, .bb-engineering) .bb-list :is(.num, .bb-list-fact) { white-space: nowrap; }
 :is(.bb-ui, .bb-engineering) .bb-list .num { text-align: right; font-variant-numeric: tabular-nums; }
 :is(.bb-ui, .bb-engineering) .bb-list tbody th { min-width: 13rem; }
-:is(.bb-ui, .bb-engineering) .bb-list-sub { display: block; margin-top: 2px; font-weight: 400; color: var(--brand-muted); overflow-wrap: break-word; }
+:is(.bb-ui, .bb-engineering) .bb-list-sub { display: block; margin-top: 2px; font-weight: 400; color: var(--brand-muted); overflow-wrap: anywhere; }
 :is(.bb-ui, .bb-engineering) .bb-list tbody tr[data-attention] > :first-child { box-shadow: inset 5px 0 0 var(--brand-warning); }
 :is(.bb-ui, .bb-engineering) .bb-list tbody tr[data-attention] { background: var(--brand-warning-tint); }
 :is(.bb-ui, .bb-engineering) .bb-list tbody tr[data-attention]:hover { background: var(--brand-warning-tint); }
 :is(.bb-ui, .bb-engineering) .bb-list-flag { display: inline-flex; align-items: center; gap: var(--bb-space-1); margin-top: 2px; font-size: .75rem; font-weight: 700; color: var(--brand-warning-ink, var(--brand-ink)); }
 :is(.bb-ui, .bb-engineering) .bb-list-flag::before { content: ""; flex: none; width: .75rem; height: .75rem; background: var(--brand-warning); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 :is(.bb-ui, .bb-engineering) .bb-missing { display: inline-block; padding: 0 .35rem; border: 1px dashed var(--brand-edge, var(--brand-muted)); border-radius: 3px; color: var(--brand-muted); font-weight: 400; font-style: normal; }
+
+/* Stacked rows: the bar and the tint move from the first cell to the whole row. */
+@container bb-rows (max-width: 799.98px) {
+  :is(.bb-ui, .bb-engineering) .bb-list-wrap .bb-list tbody tr[data-attention] { box-shadow: inset 5px 0 0 var(--brand-warning); }
+  :is(.bb-ui, .bb-engineering) .bb-list-wrap .bb-list tbody tr[data-attention] > :first-child { box-shadow: none; border-left: 0; }
+}
+@supports not (container-type: inline-size) {
+  @media (max-width: 800px) {
+    :is(.bb-ui, .bb-engineering) .bb-list-wrap .bb-list tbody tr[data-attention] { box-shadow: inset 5px 0 0 var(--brand-warning); }
+    :is(.bb-ui, .bb-engineering) .bb-list-wrap .bb-list tbody tr[data-attention] > :first-child { box-shadow: none; border-left: 0; }
+  }
+}
 
 /* Page links. */
 :is(.bb-ui, .bb-engineering) .bb-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--bb-space-2) var(--bb-space-3); margin: 0; font-size: .85rem; }
@@ -67,5 +77,8 @@
   :is(.bb-ui, .bb-engineering) .bb-facet[aria-current="true"]::before { forced-color-adjust: none; background: Highlight; border-color: Highlight; }
   :is(.bb-ui, .bb-engineering) .bb-list tbody tr[data-attention] > :first-child { border-left: 5px solid Highlight; box-shadow: none; }
   :is(.bb-ui, .bb-engineering) .bb-list-wrap { border-color: CanvasText; }
+  @container bb-rows (max-width: 799.98px) {
+    :is(.bb-ui, .bb-engineering) .bb-list-wrap .bb-list tbody tr[data-attention] { border-left: 5px solid Highlight; box-shadow: none; }
+  }
   :is(.bb-ui, .bb-engineering) .bb-list-flag::before { forced-color-adjust: none; background: CanvasText; }
 }

@@ -50,15 +50,19 @@
 :is(.bb-ui, .bb-engineering) .bb-notice > div { min-width: 0; overflow-wrap: anywhere; }
 :is(.bb-ui, .bb-engineering) .bb-notice-title { display: block; margin: 0 0 2px; font-weight: 700; }
 :is(.bb-ui, .bb-engineering) .bb-notice p { margin: 0; }
+:is(.bb-ui, .bb-engineering) .bb-notice > div:not(:has(> .bb-notice-title)) > :first-child { padding-top: .075rem; }
 :is(.bb-ui, .bb-engineering) .bb-notice p + p { margin-top: var(--bb-space-2); }
 :is(.bb-ui, .bb-engineering) .bb-notice a { color: inherit; text-decoration: underline; }
 
 /* Token. A small labelled pill that names a holder, such as a group or a network. */
 :is(.bb-ui, .bb-engineering) .bb-token { --bb-token-ink: var(--brand-ink); --bb-token-ground: var(--brand-surface-2, var(--brand-primary-tint)); --bb-token-edge: var(--brand-edge, var(--brand-muted)); display: inline-flex; align-items: stretch; max-width: 100%; min-height: 1.6rem; border: 1px solid var(--bb-token-edge); border-radius: 999px; background: var(--bb-token-ground); color: var(--bb-token-ink); font-size: .8rem; font-weight: 550; line-height: 1.25; text-decoration: none; vertical-align: middle; overflow: hidden; }
-:is(.bb-ui, .bb-engineering) .bb-token-name { white-space: nowrap; display: inline-flex; align-items: center; min-width: 0; padding: .15rem .65rem; }
+:is(.bb-ui, .bb-engineering) .bb-token-name { display: inline-flex; align-items: center; min-width: 0; padding: .15rem .65rem; overflow-wrap: anywhere; }
 :is(.bb-ui, .bb-engineering) .bb-token-count { display: inline-flex; align-items: center; padding: .15rem .6rem .15rem .5rem; border-left: 1px solid var(--bb-token-edge); font-variant-numeric: tabular-nums; font-weight: 700; }
 :is(.bb-ui, .bb-engineering) a.bb-token:hover { border-color: var(--brand-ink); text-decoration: none; }
 :is(.bb-ui, .bb-engineering) .bb-token--weaker { --bb-token-ink: var(--brand-warning-ink, var(--brand-ink)); --bb-token-ground: var(--brand-warning-tint, var(--brand-surface-2)); --bb-token-edge: var(--brand-warning, var(--brand-edge)); }
+:is(.bb-ui, .bb-engineering) .bb-token--danger { --bb-token-ink: var(--brand-danger-ink, var(--brand-ink)); --bb-token-ground: var(--brand-danger-tint, var(--brand-surface-2)); --bb-token-edge: var(--brand-danger, var(--brand-edge)); border-width: 2px; border-radius: var(--bb-control-radius); }
+:is(.bb-ui, .bb-engineering) .bb-token--danger .bb-token-name { gap: .4rem; font-weight: 700; }
+:is(.bb-ui, .bb-engineering) .bb-token--danger .bb-token-name::before { content: ""; flex: none; width: .8rem; height: .8rem; background: var(--brand-danger); clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); }
 :is(.bb-ui, .bb-engineering) .bb-token--off { --bb-token-ink: var(--brand-muted); --bb-token-ground: repeating-linear-gradient(135deg, transparent 0 4px, var(--brand-rule) 4px 5px); --bb-token-edge: var(--brand-edge, var(--brand-muted)); border-style: dashed; background: var(--bb-token-ground); }
 :is(.bb-ui, .bb-engineering) .bb-token--off .bb-token-name { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 :is(.bb-ui, .bb-engineering) .bb-tokens { display: flex; flex-wrap: wrap; gap: var(--bb-space-1) var(--bb-space-2); margin: 0; padding: 0; list-style: none; }
@@ -77,4 +81,5 @@
   :is(.bb-ui, .bb-engineering) .bb-field :is(input, select, textarea)[aria-invalid="true"] { border: 2px solid Highlight; }
   :is(.bb-ui, .bb-engineering) .bb-token { border-color: CanvasText; }
   :is(.bb-ui, .bb-engineering) .bb-token--off { border-style: dashed; color: GrayText; }
+  :is(.bb-ui, .bb-engineering) .bb-token--danger .bb-token-name::before { forced-color-adjust: none; background: CanvasText; }
 }

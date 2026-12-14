@@ -20,6 +20,39 @@
 :is(.bb-ui, .bb-engineering) .bb-tabs a { min-height: 44px; display: inline-flex; align-items: center; margin: 0; padding: var(--bb-space-2) 0; font-size: .85rem; font-weight: 550; color: var(--brand-muted); text-decoration: none; border-bottom: 2px solid transparent; }
 :is(.bb-ui, .bb-engineering) .bb-tabs a[aria-current="page"] { color: var(--brand-ink); border-bottom-color: var(--brand-focus, var(--brand-highlight)); }
 :is(.bb-ui, .bb-engineering) .bb-tabs a:hover { color: var(--brand-ink); text-decoration: none; }
+/* Stacked rows. A list or table never scrolls sideways. Where its wrapper is narrower than
+   800px, each row becomes a block: the first cell is the heading, and every other cell is a
+   line with its column name, taken from data-label, on the left and its value on the right.
+   The header row stays for assistive technology. The wrapper is the container, so the change
+   follows the space the table has, and the media query below does the same for a browser
+   that has no container queries. Applies to bb-list (finder.css) and bb-table (engineering.css). */
+:is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) { container: bb-rows / inline-size; }
+@container bb-rows (max-width: 799.98px) {
+  :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table), :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) :is(tbody, caption) { display: block; width: 100%; min-width: 0; max-width: 100%; }
+  :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) colgroup { display: none; }
+  :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) thead { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); border: 0; }
+  :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) tbody tr { display: block; padding: var(--bb-space-3) var(--bb-space-4); border-bottom: 1px solid var(--brand-rule); }
+  :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) tbody tr:last-child { border-bottom: 0; }
+  :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) tbody tr > :is(th, td) { display: block; min-width: 0; padding: 0; border: 0; overflow-wrap: break-word; }
+  :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) tbody tr > :first-child { overflow-wrap: anywhere; padding-bottom: var(--bb-space-2); text-align: left; font-size: .95rem; font-weight: 600; }
+  :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) tbody tr > td:not(:first-child) { display: flex; justify-content: space-between; align-items: baseline; gap: var(--bb-space-3); padding: var(--bb-space-1) 0; text-align: right; }
+  :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) tbody tr > td:not(:first-child)::before { content: attr(data-label); flex: 0 1 40%; min-width: 0; text-align: left; font-size: .75rem; font-weight: 600; color: var(--brand-muted); }
+  :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) tbody tr > td:not(:first-child) :is(.bb-ins, .bb-tokens) { flex-wrap: wrap; justify-content: flex-end; text-align: right; }
+}
+@supports not (container-type: inline-size) {
+  @media (max-width: 800px) {
+    :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table), :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) :is(tbody, caption) { display: block; width: 100%; min-width: 0; max-width: 100%; }
+    :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) colgroup { display: none; }
+    :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) thead { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); border: 0; }
+    :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) tbody tr { display: block; padding: var(--bb-space-3) var(--bb-space-4); border-bottom: 1px solid var(--brand-rule); }
+    :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) tbody tr:last-child { border-bottom: 0; }
+    :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) tbody tr > :is(th, td) { display: block; min-width: 0; padding: 0; border: 0; overflow-wrap: break-word; }
+    :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) tbody tr > :first-child { overflow-wrap: anywhere; padding-bottom: var(--bb-space-2); text-align: left; font-size: .95rem; font-weight: 600; }
+    :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) tbody tr > td:not(:first-child) { display: flex; justify-content: space-between; align-items: baseline; gap: var(--bb-space-3); padding: var(--bb-space-1) 0; text-align: right; }
+    :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) tbody tr > td:not(:first-child)::before { content: attr(data-label); flex: 0 1 40%; min-width: 0; text-align: left; font-size: .75rem; font-weight: 600; color: var(--brand-muted); }
+    :is(.bb-ui, .bb-engineering) :is(.bb-list-wrap, .bb-table-wrap) :is(.bb-list, .bb-table) tbody tr > td:not(:first-child) :is(.bb-ins, .bb-tokens) { flex-wrap: wrap; justify-content: flex-end; text-align: right; }
+  }
+}
 @media (max-width: 800px) {
   :is(.bb-ui, .bb-engineering) .bb-button { min-height: 44px; }
 }
