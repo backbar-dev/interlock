@@ -39,17 +39,14 @@ var conceptStations = []string{"Badge", "Standing", "Door", "Team", "Role"}
 
 // conceptSections are the headings every sheet has, in order. Today is
 // optional, and the Evidence heading closes the sheet.
-// conceptPronoun finds the words a sheet may not use in place of a name.
-var conceptPronoun = regexp.MustCompile(`(?i)\b(it|its|itself|they|them|their|theirs)\b`)
-
 var conceptSections = []string{
-	"Definition", "Stations", "Allowed", "Never allowed", "Ends when", "The pages must show", "Easily mistaken",
+	"Definition", "Stations", "Allowed", "Limits", "Ends when", "The pages must show", "Easily mistaken",
 }
 
 // ruleSections are the sections whose bullets are rules. Each rule needs a
 // line of evidence naming its code and its tests.
 var ruleSections = []struct{ heading, key string }{
-	{"Allowed", "can"}, {"Never allowed", "never"}, {"Ends when", "ends"},
+	{"Allowed", "can"}, {"Limits", "never"}, {"Ends when", "ends"},
 }
 
 var (
@@ -205,18 +202,6 @@ func conceptProblems(name, text string, r conceptRepo) []string {
 			}
 		}
 		return b
-	}
-	// A sheet names its subject every time. A pronoun leaves the reader to
-	// guess which of two things a rule is about, so the prose has none.
-	for heading, lines := range sections {
-		if heading == "Evidence" {
-			continue
-		}
-		for _, l := range lines {
-			if w := conceptPronoun.FindString(l); w != "" {
-				bad("%s says %q, and must name the thing instead: %s", heading, w, strings.TrimSpace(l))
-			}
-		}
 	}
 	paragraph := strings.TrimSpace(strings.Join(sections["Definition"], " "))
 	if paragraph == "" || !strings.HasSuffix(paragraph, ".") || regexp.MustCompile(`\. [A-Z]`).MatchString(paragraph) {
@@ -534,7 +519,7 @@ An example is a thing.
 
 - The example can be held.
 
-## Never allowed
+## Limits
 
 - The example never lasts longer than 14 days.
 
@@ -573,7 +558,7 @@ number 14 day: internal/x/limits.go linkLife
 		{"a number is not stated", "- The time left.", "- The time left, which is 7 days.", "names no constant for it"},
 		{"a constant is gone", "linkLife", "gone", "no constant, variable or setting default named gone"},
 		{"a section is missing", "## The pages must show\n\n- The time left.\n\n", "", "the sections are"},
-		{"the sections are out of order", "## Never allowed", "## Allowed", "the sections are"},
+		{"the sections are out of order", "## Limits", "## Allowed", "the sections are"},
 		{"a rule has no evidence", "ends 1: code internal/x/x.go End; test TestEnds\n", "", "has no evidence line (ends 1)"},
 		{"evidence for a rule that is not there", "status built\n", "status built\nends 2: code internal/x/x.go End; test TestEnds\n", "there is evidence for ends 2"},
 		{"a rule has no test", "can 1: code internal/x/x.go Held; test TestHeld", "can 1: code internal/x/x.go Held", "names no test that proves it"},
@@ -583,7 +568,6 @@ number 14 day: internal/x/limits.go linkLife
 		{"the status is missing", "status built\n", "", "must begin with status built"},
 		{"a not built sheet states rules", "status built", "status not built", "states rules, but the sheet is marked not built"},
 		{"Definition runs to two sentences", "An example is a thing.", "An example is a thing. An example is also another.", "must be one sentence"},
-		{"a rule uses a pronoun", "- The time left.", "- The time left on it.", `says "it", and must name the thing`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

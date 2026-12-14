@@ -25,21 +25,21 @@ A list is a named set of email addresses that can hold roles.
 - A list can be kept by hand or filled from a feed.
 - A person on a list who is not staff signs in as visiting.
 
-## Never allowed
+## Limits
 
-- A list that holds any role above User never accepts an outside address, which is refused or left out.
-- A list filled from a feed is never edited by hand.
-- A feed change that adds or removes more than a quarter of a list, allowing a few members in a small list, is never applied until a sysadmin accepts the change or the wait set in the server's settings has passed.
-- A role given to a list never has an end date.
+- A list that holds a role above User only accepts staff addresses. An outside address is refused or left out.
+- A list filled from a feed cannot be edited by hand.
+- A feed change of more than a quarter of a list is held until a sysadmin accepts it, or until the wait in the server's settings has passed. A small list is allowed a few changes.
+- A role given to a list has no end date.
 
 ## Ends when
 
 - A sysadmin removes the person from the list, or takes the role from the list.
-- A list can be deleted only after the list's roles have been taken.
+- A sysadmin deletes the list, which is only possible once the list holds no roles.
 
 ## The pages must show
 
-- A staff-only mark on the list, with the role that causes the mark.
+- A staff-only mark on the list, with the role that causes it.
 - For a list filled from a feed: when the feed was last read, and whether a change is being held.
 
 ## Easily mistaken

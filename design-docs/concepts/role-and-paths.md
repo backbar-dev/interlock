@@ -12,7 +12,7 @@ lastmod: 2026-12-14
 
 ## Definition
 
-A role is a named permission that an app declares, and the app also declares which role each of the app's pages needs.
+A role is a named permission that an app declares, along with the role each of its pages needs.
 
 ## Stations
 
@@ -23,11 +23,11 @@ A role is a named permission that an app declares, and the app also declares whi
 
 - Holding any ordinary role also opens the pages of the User role.
 
-## Never allowed
+## Limits
 
-- A sysadmin never changes roles or paths on the administration pages, because the app declares the roles and the paths.
-- A role never opens another role's pages, because roles are not a ladder: a role opens only that role's pages and the User pages.
-- A role that an app no longer declares never admits anyone, even if someone still holds the role.
+- Only the app declares roles and paths. A sysadmin cannot change them.
+- A role only opens its own pages and the User pages. A senior role does not include the pages of a junior role.
+- A role that the app no longer declares admits nobody, whoever still holds it.
 
 ## Ends when
 
@@ -35,8 +35,8 @@ A role is a named permission that an app declares, and the app also declares whi
 
 ## The pages must show
 
-- Each role with the role's pages, holders and reach, as the apps list shows today.
-- Each role written with the app's name, as in "Administrator in Fellowship enquiries", so that the app's role is not taken for the sysadmin.
+- Each role with its pages, holders and reach, as the apps list shows today.
+- Each role written with the app's name, as in "Administrator in Fellowship enquiries", so that nobody takes the app's role for the sysadmin.
 
 ## Easily mistaken
 
@@ -44,7 +44,7 @@ The User role means two things today: permission to come in, and the lowest role
 
 ## Today
 
-- The owner approved separating permission to enter from roles. That is not built.
+- The owner approved separating permission to enter from roles. The separation is not built.
 
 ## Evidence
 

@@ -12,7 +12,7 @@ lastmod: 2026-12-14
 
 ## Definition
 
-A sign-in is one person signed in on one browser, and the records call a sign-in a session.
+A sign-in is one person signed in on one browser, called a session in the records.
 
 ## Stations
 
@@ -23,11 +23,11 @@ A sign-in is one person signed in on one browser, and the records call a sign-in
 - A sign-in lasts 1 hour and is renewed while in use.
 - A sign-in made with "remember me" stays valid for 24 hours between uses.
 
-## Never allowed
+## Limits
 
-- By default a sign-in never lasts more than 7 days in all, however often the sign-in is renewed.
-- A sign-in never outlives the reason for the sign-in: when the last role that let the person sign in is taken, or the passkey or card behind the sign-in is removed, the sign-in ends at the next request.
-- Access from a card is never renewed.
+- A sign-in lasts 7 days at most by default, however often it is renewed.
+- A sign-in ends at the next request once the last role behind it is taken, or the passkey or card behind it is removed.
+- Access from a card cannot be renewed.
 
 ## Ends when
 

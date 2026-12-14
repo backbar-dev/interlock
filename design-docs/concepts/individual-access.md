@@ -24,23 +24,23 @@ Individual access is one role in one app, given to one email address.
 - The access can have an end date.
 - A person who is not staff signs in as visiting.
 
-## Never allowed
+## Limits
 
-- Individual access never makes a person staff.
-- A role reserved for cards is never given to a person.
-- In an app that uses teams, access is given inside a team and never across the whole app.
+- Individual access does not make a person staff.
+- A role reserved for cards cannot be given to a person.
+- In an app that uses teams, access is only given inside a team.
 
 ## Ends when
 
-- The end date passes, and 7 days before that Interlock emails the person and the sysadmin who gave the access.
+- The end date passes. Interlock emails the person, and the sysadmin who gave the access, 7 days before.
 - A sysadmin takes the access away.
-- By default, access that has not been used for 180 days is removed, once a notice has been sent 14 days before the removal.
+- The access goes unused for 180 days. Interlock sends a notice 14 days before removing it. Both periods are defaults.
 
 ## The pages must show
 
-- The time left on the access, and the date the access was last used.
+- The time left, and the date of last use.
 - When unused access will be removed.
-- Who gave the access, and whether the access came from an invitation.
+- Who gave the access, and whether an invitation gave it.
 
 ## Easily mistaken
 

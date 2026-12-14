@@ -8,7 +8,7 @@ weight: 4
 lastmod: 2026-12-14
 ---
 
-*A letter that becomes a named pass when the person brings the letter in.*
+*A letter that becomes a named pass once the person brings it in.*
 
 ## Definition
 
@@ -24,18 +24,18 @@ An invitation is an emailed link that gives one person one role in one app, once
 - Any address can be invited, including a webmail address.
 - The access can have an end date.
 
-## Never allowed
+## Limits
 
-- Opening the link never gives access, because the person must sign in with a code sent to the invited address.
-- The link never works for a different address.
-- An invitation never makes a person staff, and the person signs in as visiting.
-- An invitation is never for a role reserved for cards, or for a role inside an app that uses teams.
-- The link never works after 14 days.
+- The link only gives access once the person signs in with a code sent to the invited address.
+- The link only works for the invited address.
+- An invited person signs in as visiting, not as staff.
+- An invitation cannot give a role reserved for cards, or a role in an app that uses teams.
+- The link works for 14 days.
 
 ## Ends when
 
 - The person accepts, and the invitation becomes individual access.
-- The link expires, the email cannot be delivered, a sysadmin withdraws the invitation, or a sysadmin sends the invitation again. Sending again ends the earlier link.
+- The link expires, the email cannot be delivered, or a sysadmin withdraws the invitation. Sending an invitation again also ends the earlier link.
 
 ## The pages must show
 
@@ -44,12 +44,12 @@ An invitation is an emailed link that gives one person one role in one app, once
 
 ## Easily mistaken
 
-Opening the link is not accepting, because nothing is given until the person signs in with the invited address.
+Opening the link does not accept the invitation. Nothing is given until the person signs in with the invited address.
 
 ## Today
 
 - The invitations list has no search or filter.
-- One form invites up to 100 people at once. The code enforces the limit, and no test covers the limit, so the register does not list the limit as a rule.
+- One form invites up to 100 people at once. No test covers this limit, so it is not listed as a rule.
 
 ## Evidence
 
