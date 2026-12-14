@@ -428,11 +428,9 @@ auth.{$DOMAIN} {
 	header_up -X-Auth-App
 	header_up -X-Auth-Role
 	header_up -X-Auth-Require
-	# Reserved for teams (security/app-identity-contract.md): no app may
-	# ever read a client's copy. Remote-Tenant is the header's name before
-	# the rename and is stripped as well, so that no server can be forged
-	# while some still render the old name; remove it with the other items of
-	# the migration-cleanup in design-docs/proposals/admin-simplification.md.
+	# Teams have been removed from Backbar, and the gateway sends neither
+	# header. A client's copy is still deleted, so that an app written for
+	# an earlier release can never read a forged one.
 	header_up -Remote-Team
 	header_up -Remote-Tenant
 }
@@ -467,8 +465,7 @@ auth.{$DOMAIN} {
 	request_header -X-Auth-Require
 	request_header -X-Auth-App
 	request_header -X-Auth-Role
-	# Reserved for teams: deleted ahead of any app reading it, with the old
-	# name Remote-Tenant (see strip_public).
+	# Deleted for apps written for an earlier release (see strip_public).
 	request_header -Remote-Team
 	request_header -Remote-Tenant
 	# The gateway's signed identity assertion, which the guard copies from

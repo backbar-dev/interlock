@@ -1,6 +1,6 @@
 ---
 title: The concept register
-summary: Twelve sheets, one for each thing a sysadmin meets, in one fixed layout, with a check that fails when the code and a sheet disagree.
+summary: Eleven sheets, one for each thing a sysadmin meets, in one fixed layout, with a check that fails when the code and a sheet disagree.
 status: live
 contact: The platform's owner
 decided-by: The platform's owner
@@ -8,7 +8,7 @@ weight: 12
 lastmod: 2026-12-14
 ---
 
-The owner approved the twelve sheets on 14 December 2026. Each sheet says what one thing in Interlock is, what that thing can and can never do, when that thing ends and what the administration pages must show for it. The sheets are the register of Interlock's concepts, and a page that disagrees with its sheet is the page to correct.
+The owner approved the sheets on 14 December 2026, and the team sheet was removed with teams on 15 December 2026. Each sheet says what one thing in Interlock is, what that thing can and can never do, when that thing ends and what the administration pages must show for it. The sheets are the register of Interlock's concepts, and a page that disagrees with its sheet is the page to correct.
 
 ## The sheets
 
@@ -19,7 +19,6 @@ The owner approved the twelve sheets on 14 December 2026. Each sheet says what o
 - [Guests](guests.md) are members of the public admitted to an app that has been opened to guests.
 - [Network](network.md) is a range of network addresses admitted to an app without signing in.
 - [Break-glass card](break-glass-card.md) is a printed code for emergency access to one page.
-- [Team](team.md) is a part of an organisation whose members hold roles of the team's own.
 - [Role and paths](role-and-paths.md) are the permissions an app declares and the pages each one opens.
 - [Standing](standing.md) is whether one email address is in good standing or has its access suspended.
 - [Sysadmin](sysadmin.md) is the person who runs Interlock.
@@ -31,7 +30,7 @@ The person who runs Interlock is the sysadmin. An app's own role is written with
 
 A person is staff when the person's email domain belongs to a trusted organisation that holds a role across a whole app, or when the person is a sysadmin. Anyone else who holds a role signs in as visiting.
 
-The stages of admission are called stations, and a person passes the stations in order: Badge, Standing, Door, Team and Role. The hospital building is the only picture the sheets use.
+The stages of admission are called stations, and a person passes the stations in order: Badge, Standing, Door and Role. The hospital building is the only picture the sheets use.
 
 ## The layout of a sheet
 

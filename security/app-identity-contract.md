@@ -98,10 +98,10 @@ One name is reserved and is not sent today: `uid`, for a stable user
 identifier that survives a change of address. The provider does not hold one
 yet, and `sub` remains the address.
 
-One claim is optional, and is described under version 2: `team`, the
-team a request is admitted within. The provider sends it only to an app
-that opts into teams with a `@team` line in its snippet, together with the
-deprecated `tenant`, which holds the same value.
+Two names are retired and are never sent: `team` and its older name
+`tenant`. Earlier releases sent them to an app that declared `@team`. <!-- retired-term-ok -->
+Teams have been removed from Backbar, and the provider refuses to start on
+a manifest that still declares `@team` or `@tenant`. <!-- retired-term-ok -->
 
 An app ignores any claim it does not know, so a claim can be added without
 breaking an app.
@@ -244,7 +244,7 @@ token may be up to 16 KiB. The binding of `sub` and `roles` to the headers is
 unchanged.
 
 **Reuse.** The provider may send one note for up to 45 seconds of its 60, to
-every admission whose `aud`, `sub`, `roles`, `reader` and `team` are
+every admission whose `aud`, `sub`, `roles` and `reader` are
 byte-identical to its claims, because ML-DSA-87 signing is costly. A note is never sent with
 less than 15 seconds left. Its `jti` therefore names the note, not the
 request, and an app must not refuse a repeated `jti`. An app may in turn
@@ -252,56 +252,13 @@ remember the SHA-256 of each note it has verified until its `exp`, and skip
 only the signature check for a note it has already verified; every other
 check still runs on every request.
 
-**The team.** Both assertions may carry `team`, the team the
-request is admitted within, identically in each. It is a string matching
-`^[a-z][a-z0-9_-]{0,63}$`; the provider refuses to sign any other value. When
-there is no team the key is absent, never `""` or `null`. There is no
-team header: the provider sends no `Remote-Team`, the guards copy none,
-and the proxy deletes a client's copy on every route (C2, G94). The proxy
-deletes a client's `Remote-Tenant` as well, the header's name before the
-rename.
-
-The claim was called `tenant` before the rename. For the transition, both
-assertions also carry `tenant`, with the same value as `team`, and leave
-both keys out together when there is no team. `tenant` is deprecated: an app
-reads `team`, and may fall back to `tenant` only while the provider still
-sends it. The provider stops sending `tenant` once Circuit reads `team`
-(teams step 5). Since sending `team` beside `tenant` adds a claim and
-changes none, this is still version 1 of the contract.
-
-The standard build sends `team` only to an app whose snippet declares
-`@team` (the manifest line `@team<TAB>app`), and only for a person's own
-sign-in. A card, a network reader and the deploy check never carry one, and
-an app without `@team` is never sent one. In a `@team` app every role is
-held within one team: the `roles` of a note are the roles of the
-team its `team` names, never another's, and nothing given to the whole
-app (a domain group, a list, a network, guests, a card or an invitation)
-gives a role there. A person may be a member of several teams of the
-app; they choose one on the provider's choice page
-(`https://<auth host>/team?app=<app>`, which an app may link to as its
-"switch team" control), and the provider checks the choice against
-their memberships at every request. A person who is a member of none is
-refused before the app sees the request (G99). A demonstration build signs
-the team of the visit its persona session belongs to (G94).
-
-A `team`, when present, binds the request to that team, and a missing
-`team` means no team. An app that scopes its data by team:
-
-- reads `team` only from an assertion it has verified in enforce mode,
-  never from a header and never in warn mode, and refuses to start without
-  that mode;
-- reads `team` on every request and never caches it, since the same
-  session's next request may carry another team, or none;
-- keys each account on (`team`, `sub`), never on `sub` alone, so that one
-  address in two teams is two separate accounts;
-- ends its own session, and starts a new one, whenever `team` differs from
-  the one its session was started under, including when it appears or goes;
-- refuses a request whose `team` does not match the rule above, and treats
-  a request with no `team` as belonging to no team, never to a default
-  one.
-
-The provider's ML-DSA-87 note is reused only for an admission whose `team`
-is also byte-identical (see Reuse).
+**No team.** Teams have been removed from Backbar, so neither assertion
+carries `team` or `tenant`, and there is no team header: the provider sends <!-- retired-term-ok -->
+no `Remote-Team` or `Remote-Tenant`, the guards copy none, and the proxy <!-- retired-term-ok -->
+still deletes a client's copy of each on every route (C2, G94), so that an
+app written for an earlier release can never read a forged one. An app that
+kept separate records for each team runs as a separate copy for each group
+that needs its own records.
 
 **Moving an app.** The provider signs both assertions while any app is
 moving. An app moves from `EdDSA` to `ML-DSA-87` in warn mode first, then in

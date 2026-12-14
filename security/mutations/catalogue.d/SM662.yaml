@@ -1,0 +1,15 @@
+# The demonstration personas API (G97)
+
+- id: SM662
+  control: "A retried revocation ends the sessions of personas already retired, and of no live persona."
+  row: G97
+  asvs: V8.2.1
+  file: internal/server/personas_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestPersonasRevocationRetryEndsRetiredPersonasSessions
+  find: |
+    		return set[x.Email] || (strings.HasSuffix(x.Email, "@"+demo.AddressDomain) && !live[x.Email])
+  replace: |
+    		return set[x.Email] || (false && strings.HasSuffix(x.Email, "@"+demo.AddressDomain) && !live[x.Email])

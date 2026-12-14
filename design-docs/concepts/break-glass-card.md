@@ -29,7 +29,7 @@ A break-glass card is a printed code that opens one page of one app for whoever 
 - A card has no expiry date, and works until a sysadmin withdraws or replaces it.
 - A scan only gives access once the person confirms on the page.
 - A card only grants access to its specified app.
-- A card opens nothing in an app that uses teams or needs an approved passkey.
+- A card opens nothing in an app that needs an approved passkey.
 - Access from a card lasts 8 hours by default and 12 hours at most, and cannot be renewed.
 - Interlock only gives access from a card after writing the use to the log.
 
@@ -51,7 +51,7 @@ A lost card keeps working until a sysadmin withdraws it.
 ## Today
 
 - Interlock counts no uses, so one card can be scanned many times. No test scans one card twice, so repeated use is not listed as a rule.
-- A sysadmin can still make a card for an app that uses teams or needs an approved passkey, where the card opens nothing.
+- A sysadmin can still make a card for an app that needs an approved passkey, where the card opens nothing.
 
 ## Evidence
 
@@ -62,7 +62,7 @@ can 2: code internal/server/card_scan.go handleBreakGlassScan; test TestAdminSca
 never 1: code internal/server/breakglass.go activeCard; test TestBreakGlassLifecycle; test TestBreakGlassRevokedDenied
 never 2: code internal/server/card_scan.go handleBreakGlassScan; test TestBreakGlassScanAsksBeforeGranting
 never 3: code internal/roles/resolve.go Held; test TestCardInAnotherAppIsAnAnonymousVisitor
-never 4: code internal/policy/policy.go Decide; code internal/policy/policy.go inTeam; test TestCardAndNetworkGetNoTeam; test TestPkReviewCardNeverAdmittedEvenWithTheMark
+never 4: code internal/policy/policy.go Decide; test TestPkReviewCardNeverAdmittedEvenWithTheMark
 never 5: code internal/server/admin_settings.go effectiveSettings; code internal/session/session.go NeedsRenew; test TestBreakGlassTTLCapped; test TestBreakGlassSessionNotRenewed
 never 6: code internal/server/breakglass.go grantBreakGlass; test TestBreakGlassGrantsAndLogs
 ends 1: code internal/server/admin_card_page.go handleAdminBreakRevoke; code internal/server/admin_card_page.go handleAdminBreakRemint; test TestRevokingACardEndsItsSessions

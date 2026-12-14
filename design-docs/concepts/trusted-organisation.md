@@ -22,12 +22,12 @@ A trusted organisation is a set of email domains whose people are staff.
 ## Allowed
 
 - A person at one of its domains signs in as staff, once the organisation holds a role across a whole app.
-- A trusted organisation can hold any ordinary role in an app that does not use teams.
+- A trusted organisation can hold any ordinary role in any app.
 
 ## Limits
 
 - A webmail domain, such as gmail.com, cannot belong to a trusted organisation.
-- A trusted organisation only makes people staff once it holds a role across a whole app. A role inside an app that uses teams does not count.
+- A trusted organisation only makes people staff once it holds a role across a whole app.
 - A role given to a trusted organisation has no end date.
 
 ## Ends when
@@ -54,9 +54,9 @@ Adding a domain does not let anyone sign in. The organisation must also hold a r
 ```text
 status built
 can 1: code internal/server/app_roles_signin.go knownRoleChecked; code internal/server/app_roles.go staffFromGroups; test TestWhoIsStaff; test TestStaffSignIn
-can 2: code internal/roles/resolve.go Held; test TestDomainGroupPages; test TestAppWideSourcesGiveNothingInTeamApp
+can 2: code internal/roles/resolve.go Held; test TestDomainGroupPages
 never 1: code internal/store/roles.go AddGroupDomain; code internal/store/roles.go IsWebmailDomain; test TestGroupKindsAndDomainRules; test TestWebmailDomainsIncludeRegionalVariants
-never 2: code internal/server/app_roles.go staffFromGroups; test TestUndeclaredAssignmentMakesNobodyStaff; test TestTeamAppGrantMakesNobodyStaff
+never 2: code internal/server/app_roles.go staffFromGroups; test TestUndeclaredAssignmentMakesNobodyStaff
 never 3: code internal/store/roles.go checkAssignment; test TestRoleAssignments
 ends 1: code internal/store/roles.go RemoveGroupDomain; code internal/store/roles.go ApplyRoleChanges; test TestDomainGroupChangesTheTierAtTheNextRequest
 ends 2: code internal/store/sqlite_groups.go DeleteGroup; test TestDeleteGroupThatHoldsRolesIsRefused

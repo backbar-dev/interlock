@@ -25,17 +25,17 @@ import (
 // conceptsDir is the register's directory, from the repository's root.
 const conceptsDir = "design-docs/concepts"
 
-// conceptFiles are the twelve concepts, each a file of that name in
-// conceptsDir. A thirteenth file, or a missing one, fails the check, so
+// conceptFiles are the eleven concepts, each a file of that name in
+// conceptsDir. A twelfth file, or a missing one, fails the check, so
 // adding or dropping a concept is a decision made here.
 var conceptFiles = []string{
 	"trusted-organisation", "list", "individual-access", "invitation", "guests", "network",
-	"break-glass-card", "team", "role-and-paths", "standing", "sysadmin", "sign-in",
+	"break-glass-card", "role-and-paths", "standing", "sysadmin", "sign-in",
 }
 
 // conceptStations are the stages of admission, in the order a person meets
 // them.
-var conceptStations = []string{"Badge", "Standing", "Door", "Team", "Role"}
+var conceptStations = []string{"Badge", "Standing", "Door", "Role"}
 
 // conceptSections are the headings every sheet has, in order. Today is
 // optional, and the Evidence heading closes the sheet.
@@ -116,7 +116,7 @@ func TestConceptRegisterHolds(t *testing.T) {
 }
 
 // conceptFileProblems compares the files found in the register's directory
-// with the twelve.
+// with the eleven.
 func conceptFileProblems(found []string) []string {
 	var out []string
 	if !slices.Contains(found, "_index.md") {
@@ -126,12 +126,12 @@ func conceptFileProblems(found []string) []string {
 	for _, slug := range conceptFiles {
 		want[slug+".md"] = true
 		if !slices.Contains(found, slug+".md") {
-			out = append(out, conceptsDir+"/"+slug+".md is missing: the register has twelve concepts")
+			out = append(out, conceptsDir+"/"+slug+".md is missing: the register has eleven concepts")
 		}
 	}
 	for _, f := range found {
 		if f != "_index.md" && !want[f] {
-			out = append(out, conceptsDir+"/"+f+" is not one of the twelve concepts; add it to conceptFiles in this test only by a decision to add a concept")
+			out = append(out, conceptsDir+"/"+f+" is not one of the eleven concepts; add it to conceptFiles in this test only by a decision to add a concept")
 		}
 	}
 	return out
@@ -599,14 +599,14 @@ number 14 day: internal/x/limits.go linkLife
 			all = append(all, s+".md")
 		}
 		if got := conceptFileProblems(all); len(got) != 0 {
-			t.Errorf("the twelve are refused: %v", got)
+			t.Errorf("the eleven are refused: %v", got)
 		}
 		missing := strings.Join(conceptFileProblems(slices.Delete(slices.Clone(all), 3, 4)), "\n")
-		if !strings.Contains(missing, "is missing: the register has twelve concepts") {
+		if !strings.Contains(missing, "is missing: the register has eleven concepts") {
 			t.Errorf("a missing concept is not named: %q", missing)
 		}
-		extra := strings.Join(conceptFileProblems(append(slices.Clone(all), "thirteenth.md")), "\n")
-		if !strings.Contains(extra, "thirteenth.md is not one of the twelve") {
+		extra := strings.Join(conceptFileProblems(append(slices.Clone(all), "twelfth.md")), "\n")
+		if !strings.Contains(extra, "twelfth.md is not one of the eleven") {
 			t.Errorf("an extra concept is not named: %q", extra)
 		}
 		if got := strings.Join(conceptFileProblems(all[1:]), "\n"); !strings.Contains(got, "_index.md is missing") {

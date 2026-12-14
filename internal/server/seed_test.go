@@ -303,8 +303,8 @@ func TestSeedStaffOnlyLists(t *testing.T) {
 // A group that already exists as the other kind is refused.
 func TestSeedGroupKindClash(t *testing.T) {
 	srv, _ := seedServer(t)
-	mustSeed(t, srv, `{"lists": [{"name": "team"}]}`)
-	f, _ := ParseSeedFile(strings.NewReader(`{"domain_groups": [{"name": "team", "domains": ["example.com"]}]}`))
+	mustSeed(t, srv, `{"lists": [{"name": "nurses"}]}`)
+	f, _ := ParseSeedFile(strings.NewReader(`{"domain_groups": [{"name": "nurses", "domains": ["example.com"]}]}`))
 	if _, err := srv.Seed(context.Background(), f); err == nil || !strings.Contains(err.Error(), "already exists as a list group") {
 		t.Fatalf("err = %v", err)
 	}

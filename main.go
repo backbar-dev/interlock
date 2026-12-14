@@ -20,6 +20,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
 	// Embed the IANA timezone database so DISPLAY_TIMEZONE (time.LoadLocation)
 	// works on the distroless/static image, which ships no /usr/share/zoneinfo.
 	_ "time/tzdata"
@@ -125,9 +126,9 @@ func run() error {
 	}
 	defer unlock()
 
-	st, err := store.OpenSQLite(cfg.SQLitePath)
+	st, err := openStore(cfg)
 	if err != nil {
-		return fmt.Errorf("store: %w", err)
+		return err
 	}
 	defer st.Close()
 	slog.Info("store: schema", "schema", store.SchemaVersion)
@@ -537,4 +538,18 @@ func emptyCommandFlags(fs *flag.FlagSet) []string {
 		}
 	})
 	return empty
+}
+
+// openStore opens the store, once the manifest has been read: a manifest
+// refused for a @team or @tenant line stops the start before the store's // retired-term-ok
+// migration drops the team data it would otherwise drop (G94).
+func openStore(cfg *config.Config) (*store.SQLite, error) {
+	if err := server.PreflightManifest(cfg); err != nil {
+		return nil, err
+	}
+	st, err := store.OpenSQLite(cfg.SQLitePath)
+	if err != nil {
+		return nil, fmt.Errorf("store: %w", err)
+	}
+	return st, nil
 }

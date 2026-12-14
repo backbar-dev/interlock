@@ -36,7 +36,7 @@ const testGiveRoles = "planka\tuser\tUser\tplanka.{$DOMAIN}\n" +
 // giveServer is a server with that manifest, the RDH network, two
 // administrators and a client signed in as the first. example.com is staff
 // through the domain group "staff", which holds User in the other app.
-// "team" is a list of two staff, "fellows" a list of two staff and one
+// "nurses" is a list of two staff, "fellows" a list of two staff and one
 // address that is not staff, also used by the other app, and "partners" a
 // domain group for partner.org that holds no role.
 func giveServer(t *testing.T) (*Server, *captureSender, *client) {
@@ -60,7 +60,7 @@ func giveServer(t *testing.T) (*Server, *captureSender, *client) {
 	mustAssign(t, srv, store.RoleAssignment{App: "other", Role: "user", Kind: store.AssignDomainGroup, Ref: "staff"})
 	mustDomainGroup(t, srv, "partners", "partner.org")
 	for name, members := range map[string][]string{
-		"team":    {"amy@example.com", "cal@example.com"},
+		"nurses":  {"amy@example.com", "cal@example.com"},
 		"fellows": {"amy@example.com", "bo@example.com", "out@gmail.com"},
 	} {
 		if err := srv.store.CreateGroupOfKind(ctx, name, strings.ToUpper(name[:1])+name[1:], store.GroupKindList); err != nil {
@@ -225,7 +225,7 @@ func TestGiveListEndToEnd(t *testing.T) {
 	standardOnly(t)
 	srv, _, c := giveServer(t)
 	mustAssign(t, srv, store.RoleAssignment{App: "planka", Role: "user", Kind: store.AssignPerson, Ref: "amy@example.com", How: store.AssignedByAdmin})
-	q := url.Values{"kind": {"list"}, "ref": {"team"}, "back": {"group:team"}, "app": {"planka"}}
+	q := url.Values{"kind": {"list"}, "ref": {"nurses"}, "back": {"group:nurses"}, "app": {"planka"}}
 	page := givePage(t, c, q)
 	wantIn(t, page, "step 2", "Step 2 of 3", fmt.Sprintf(msgGiveWhoList, 2, "people", "kept by hand"), msgGiveNextCheck,
 		fmt.Sprintf(msgGiveAlreadySome1, 2))
@@ -233,19 +233,19 @@ func TestGiveListEndToEnd(t *testing.T) {
 	q.Set("role", "owner")
 	page = givePage(t, c, q)
 	wantIn(t, page, "step 3 of 3", "Step 3 of 3", msgGiveCheckHead,
-		fmt.Sprintf(msgSumList, 2, "Team", "Owner", "Planka"),
-		fmt.Sprintf(msgSumLaterList, "Team"),
-		fmt.Sprintf(msgWarnStaffOnlyNew, "Team"))
-	res := giveSave(t, c, url.Values{"kind": {"list"}, "ref": {"team"}, "app": {"planka"}, "role": {"owner"}, "back": {"group:team"}})
-	if res.StatusCode != http.StatusFound || res.Header.Get("Location") != "/admin/groups/team" {
+		fmt.Sprintf(msgSumList, 2, "Nurses", "Owner", "Planka"),
+		fmt.Sprintf(msgSumLaterList, "Nurses"),
+		fmt.Sprintf(msgWarnStaffOnlyNew, "Nurses"))
+	res := giveSave(t, c, url.Values{"kind": {"list"}, "ref": {"nurses"}, "app": {"planka"}, "role": {"owner"}, "back": {"group:nurses"}})
+	if res.StatusCode != http.StatusFound || res.Header.Get("Location") != "/admin/groups/nurses" {
 		t.Fatalf("save = %d to %q", res.StatusCode, res.Header.Get("Location"))
 	}
-	if _, ok := assignmentsOf(t, srv)["planka owner list team"]; !ok {
+	if _, ok := assignmentsOf(t, srv)["planka owner list nurses"]; !ok {
 		t.Fatal("the list was not given the role")
 	}
 	// Once held, the role is not offered to the list again.
-	page = givePage(t, c, url.Values{"kind": {"list"}, "ref": {"team"}, "app": {"planka"}})
-	wantIn(t, page, "held", fmt.Sprintf(msgGiveHeldAlready, "Team"))
+	page = givePage(t, c, url.Values{"kind": {"list"}, "ref": {"nurses"}, "app": {"planka"}})
+	wantIn(t, page, "held", fmt.Sprintf(msgGiveHeldAlready, "Nurses"))
 }
 
 // A list that other apps use says so, and how many already have access.
@@ -302,17 +302,17 @@ func TestGiveRefusals(t *testing.T) {
 		want string
 	}{
 		{"a card role", url.Values{"kind": {"person"}, "ref": {"amy@example.com"}, "app": {"planka"}, "role": {"emergency"}, "end": {"none"}}, fmt.Sprintf(msgCardRoleNotGiven, "Emergency")},
-		{"a card role for a list", url.Values{"kind": {"list"}, "ref": {"team"}, "app": {"planka"}, "role": {"emergency"}}, fmt.Sprintf(msgCardRoleNotGiven, "Emergency")},
+		{"a card role for a list", url.Values{"kind": {"list"}, "ref": {"nurses"}, "app": {"planka"}, "role": {"emergency"}}, fmt.Sprintf(msgCardRoleNotGiven, "Emergency")},
 		{"a network, as Administrator", url.Values{"kind": {"network"}, "ref": {"rdh"}, "app": {"planka"}, "role": {"admin"}}, msgGiveNoSuchHolder},
 		{"guests, as Owner", url.Values{"kind": {"guests"}, "app": {"planka"}, "role": {"owner"}}, msgGiveNotSaved},
 		{"a network, as User", url.Values{"kind": {"network"}, "ref": {"rdh"}, "app": {"planka"}, "role": {"user"}}, msgGiveNoSuchHolder},
 		{"a staff-only role for a list with an outsider", url.Values{"kind": {"list"}, "ref": {"fellows"}, "app": {"planka"}, "role": {"owner"}}, fmt.Sprintf(msgGiveListOutsiders, "Fellows")},
-		{"a role the app does not declare", url.Values{"kind": {"list"}, "ref": {"team"}, "app": {"planka"}, "role": {"editor"}}, msgGiveNoSuchRole},
-		{"an app nobody declares", url.Values{"kind": {"list"}, "ref": {"team"}, "app": {"nope"}, "role": {"user"}}, msgGiveNoSuchApp},
+		{"a role the app does not declare", url.Values{"kind": {"list"}, "ref": {"nurses"}, "app": {"planka"}, "role": {"editor"}}, msgGiveNoSuchRole},
+		{"an app nobody declares", url.Values{"kind": {"list"}, "ref": {"nurses"}, "app": {"nope"}, "role": {"user"}}, msgGiveNoSuchApp},
 		{"a list that does not exist", url.Values{"kind": {"list"}, "ref": {"ghosts"}, "app": {"planka"}, "role": {"user"}}, msgGiveNoSuchHolder},
 		{"a domain group named as a list", url.Values{"kind": {"list"}, "ref": {"partners"}, "app": {"planka"}, "role": {"user"}}, msgGiveNoSuchHolder},
-		{"a list named as a domain group", url.Values{"kind": {"domain_group"}, "ref": {"team"}, "app": {"planka"}, "role": {"user"}}, msgGiveNoSuchHolder},
-		{"a list with an end date", url.Values{"kind": {"list"}, "ref": {"team"}, "app": {"planka"}, "role": {"user"}, "end": {"date"}, "until": {future}}, msgGiveGroupNoEnd},
+		{"a list named as a domain group", url.Values{"kind": {"domain_group"}, "ref": {"nurses"}, "app": {"planka"}, "role": {"user"}}, msgGiveNoSuchHolder},
+		{"a list with an end date", url.Values{"kind": {"list"}, "ref": {"nurses"}, "app": {"planka"}, "role": {"user"}, "end": {"date"}, "until": {future}}, msgGiveGroupNoEnd},
 		{"an address that is not one", url.Values{"kind": {"person"}, "ref": {"amy"}, "app": {"planka"}, "role": {"user"}, "end": {"none"}}, msgGiveNotAddress},
 		{"a past end", url.Values{"kind": {"person"}, "ref": {"amy@example.com"}, "app": {"planka"}, "role": {"user"}, "end": {"date"}, "until": {past}}, msgGivePastDate},
 		{"a day that is not one", url.Values{"kind": {"person"}, "ref": {"amy@example.com"}, "app": {"planka"}, "role": {"user"}, "end": {"date"}, "until": {"31/12/2030"}}, msgGiveBadDate},
@@ -362,11 +362,11 @@ func TestGiveCSRFAndAdminOnly(t *testing.T) {
 	// Standard build only: uses the admin pages, which the demonstration build does not route.
 	standardOnly(t)
 	srv, sender, c := giveServer(t)
-	form := url.Values{"kind": {"list"}, "ref": {"team"}, "app": {"planka"}, "role": {"user"}}
+	form := url.Values{"kind": {"list"}, "ref": {"nurses"}, "app": {"planka"}, "role": {"user"}}
 	if rec := c.postForm(givePath, form); rec.Code != http.StatusForbidden {
 		t.Errorf("save without the token = %d", rec.Code)
 	}
-	if _, ok := assignmentsOf(t, srv)["planka user list team"]; ok {
+	if _, ok := assignmentsOf(t, srv)["planka user list nurses"]; ok {
 		t.Error("saved without the token")
 	}
 	staff := newClient(t, srv.Handler())
@@ -380,7 +380,7 @@ func TestGiveCSRFAndAdminOnly(t *testing.T) {
 			t.Errorf("a non-administrator got %d %s", rec.StatusCode, rec.Header.Get("Location"))
 		}
 	}
-	if _, ok := assignmentsOf(t, srv)["planka user list team"]; ok {
+	if _, ok := assignmentsOf(t, srv)["planka user list nurses"]; ok {
 		t.Error("a non-administrator saved")
 	}
 }
@@ -399,7 +399,7 @@ func TestGiveNoChangeBeforeSave(t *testing.T) {
 		{"person": {"new@example.com"}, "app": {"planka"}},
 		{"person": {"new@example.com"}, "app": {"planka"}, "role": {"admin"}},
 		{"person": {"new@example.com"}, "app": {"planka"}, "role": {"admin"}, "end": {"date"}, "until": {future}},
-		{"kind": {"list"}, "ref": {"team"}, "app": {"planka"}, "role": {"admin"}},
+		{"kind": {"list"}, "ref": {"nurses"}, "app": {"planka"}, "role": {"admin"}},
 		{"kind": {"domain_group"}, "ref": {"partners"}, "app": {"planka"}, "role": {"admin"}},
 		{"kind": {"domain_group"}, "ref": {"partners"}, "app": {"planka"}, "role": {"admin"}, "step": {"1"}},
 	} {
@@ -478,7 +478,7 @@ func TestGiveEntryPoints(t *testing.T) {
 		{"/admin/", `href="/admin/give"`, msgGiveWhoHead},
 		{"/admin/people?email=amy%40example.com", `href="/admin/give?back=person%3Aamy%40example.com&amp;person=amy%40example.com"`, msgGiveAppHead},
 		{"/admin/apps/planka", `href="/admin/give?app=planka&amp;back=app%3Aplanka"`, msgGiveWhoHead},
-		{"/admin/groups/team", `href="/admin/give?back=group%3Ateam&amp;kind=list&amp;ref=team"`, msgGiveAppHead},
+		{"/admin/groups/nurses", `href="/admin/give?back=group%3Anurses&amp;kind=list&amp;ref=nurses"`, msgGiveAppHead},
 		{"/admin/groups/partners", `href="/admin/give?back=group%3Apartners&amp;kind=domain_group&amp;ref=partners"`, msgGiveAppHead},
 	} {
 		page := c.get(tc.page, nil).Body.String()
@@ -497,16 +497,16 @@ func TestGiveEntryPoints(t *testing.T) {
 	wantIn(t, page, "the app page", `id="roles-form"`, `action="/admin/apps/planka/review"`)
 	// Close returns where the flow was opened from; a back value that names
 	// nothing real is ignored.
-	page = givePage(t, c, url.Values{"kind": {"list"}, "ref": {"team"}, "back": {"group:team"}})
-	wantIn(t, page, "close", `class="fl-close" href="/admin/groups/team"`)
+	page = givePage(t, c, url.Values{"kind": {"list"}, "ref": {"nurses"}, "back": {"group:nurses"}})
+	wantIn(t, page, "close", `class="fl-close" href="/admin/groups/nurses"`)
 	for _, bad := range []string{"person:https://evil.example/", "group:../x", "app://evil", "app:nope", "elsewhere"} {
-		page = givePage(t, c, url.Values{"kind": {"list"}, "ref": {"team"}, "back": {bad}})
+		page = givePage(t, c, url.Values{"kind": {"list"}, "ref": {"nurses"}, "back": {bad}})
 		wantIn(t, page, "close for "+bad, `class="fl-close" href="/admin/"`)
-		res := giveSave(t, c, url.Values{"kind": {"list"}, "ref": {"team"}, "app": {"other"}, "role": {"user"}, "back": {bad}})
-		if loc := res.Header.Get("Location"); loc != "/admin/groups/team" {
+		res := giveSave(t, c, url.Values{"kind": {"list"}, "ref": {"nurses"}, "app": {"other"}, "role": {"user"}, "back": {bad}})
+		if loc := res.Header.Get("Location"); loc != "/admin/groups/nurses" {
 			t.Errorf("back %q went to %q", bad, loc)
 		}
-		c.postForm("/admin/apps/other/save", url.Values{"csrf": {csrfOf(t, c, "/admin/apps/other")}, "c": {"take|user|list|team|0"}})
+		c.postForm("/admin/apps/other/save", url.Values{"csrf": {csrfOf(t, c, "/admin/apps/other")}, "c": {"take|user|list|nurses|0"}})
 	}
 }
 
@@ -540,8 +540,8 @@ func TestAppPageRefusesStaffOnlyRoleForListWithOutsiders(t *testing.T) {
 		t.Errorf("emails = %+v", mail)
 	}
 	// The list of staff alone can be given the role.
-	page := reviewOf(t, c, "planka", url.Values{"roles": {"owner"}, "r.owner": {holderID(store.AssignList, "team")}})
-	wantOut(t, page, "team's review", want)
+	page := reviewOf(t, c, "planka", url.Values{"roles": {"owner"}, "r.owner": {holderID(store.AssignList, "nurses")}})
+	wantOut(t, page, "nurses's review", want)
 }
 
 // A list a feed fills is warned of, not refused, on the app page as in the
@@ -634,7 +634,7 @@ func TestGiveRefusesOverLongInput(t *testing.T) {
 		{"a long address by person=", url.Values{"person": {long}, "app": {"planka"}, "role": {"user"}, "end": {"none"}}, msgGiveNotAddress},
 		{"a long list name", url.Values{"kind": {"list"}, "ref": {strings.Repeat("t", 300)}, "app": {"planka"}, "role": {"user"}}, msgGiveNoSuchHolder},
 		{"a long day", url.Values{"kind": {"person"}, "ref": {"amy@example.com"}, "app": {"planka"}, "role": {"user"}, "end": {"date"}, "until": {future + "T00:00:00Z"}}, msgGiveBadDate},
-		{"a long day for a list", url.Values{"kind": {"list"}, "ref": {"team"}, "app": {"planka"}, "role": {"user"}, "until": {future + "xxxxxxxx"}}, msgGiveGroupNoEnd},
+		{"a long day for a list", url.Values{"kind": {"list"}, "ref": {"nurses"}, "app": {"planka"}, "role": {"user"}, "until": {future + "xxxxxxxx"}}, msgGiveGroupNoEnd},
 	} {
 		rec := c.postForm(givePath, withCSRF(t, c, tc.form))
 		if rec.Code != http.StatusBadRequest || !strings.Contains(html.UnescapeString(rec.Body.String()), tc.want) {
@@ -695,13 +695,13 @@ func TestGiveRefusalFailsClosedOnStoreError(t *testing.T) {
 	}
 	srv.store = failingMembers{srv.store}
 	a := srv.appRoles.Apps["planka"]
-	for _, ref := range []string{"team", "fellows"} {
+	for _, ref := range []string{"nurses", "fellows"} {
 		if msg := srv.giveRefusal(ctx, w, a, store.RoleAssignment{App: "planka", Role: "owner", Kind: store.AssignList, Ref: ref}); msg == "" {
 			t.Errorf("%s: a store error let the role through", ref)
 		}
 	}
 	// User needs no lookup, so it is still allowed.
-	if msg := srv.giveRefusal(ctx, w, a, store.RoleAssignment{App: "planka", Role: "user", Kind: store.AssignList, Ref: "team"}); msg != "" {
+	if msg := srv.giveRefusal(ctx, w, a, store.RoleAssignment{App: "planka", Role: "user", Kind: store.AssignList, Ref: "nurses"}); msg != "" {
 		t.Errorf("User for a list = %q", msg)
 	}
 }

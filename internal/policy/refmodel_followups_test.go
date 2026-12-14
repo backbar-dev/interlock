@@ -82,17 +82,14 @@ func TestStoreRefusesNetworkAndGuestsAboveUser(t *testing.T) {
 }
 
 // F2. A domain group makes its addresses staff only by holding a role the
-// manifest declares in an app that is not a @team app, and that is not a
-// card role. A member at the domain of a group that holds roles of neither
-// kind keeps the member tier, and Decide gives them nothing from the group:
-// no role above User in any app, and no role at all in the @team app.
-func TestMemberAtDomainOfGroupHoldingOnlyTeamOrCardRoles(t *testing.T) {
+// manifest declares that is not a card role. A member at the domain of a
+// group that holds only a card role keeps the member tier, and Decide gives
+// them nothing from the group: no role above User in any app.
+func TestMemberAtDomainOfGroupHoldingOnlyCardRoles(t *testing.T) {
 	base := func() Case {
 		c := refgen.GenCase(1, 0)
-		c.Apps = append(c.Apps, mApp{Name: "ledger", Hosts: []string{"ledger.example.com"}, Roles: []string{"user", "editor"}, Team: true})
 		c.Grants = []mGrant{
-			{App: "ledger", Role: "editor", Kind: gkDomain, Ref: "staffgroup"}, // only a @team role
-			{App: "lab", Role: "emergency", Kind: gkDomain, Ref: "partners"},   // only a card role
+			{App: "lab", Role: "emergency", Kind: gkDomain, Ref: "partners"}, // only a card role
 		}
 		c.Unavailable = false
 		c.Reader = mReader{Kind: rkMember, Email: "sam@staff.example", Lists: []string{"team"}, Markers: []string{"user"}}
@@ -113,17 +110,9 @@ func TestMemberAtDomainOfGroupHoldingOnlyTeamOrCardRoles(t *testing.T) {
 				}
 			}
 		}
-		// The @team app: nothing app-wide gives a role there.
-		c := base()
-		c.Reader.Email = email
-		c.Guard = mGuard{Named: true, App: "ledger", Role: "editor", Host: "ledger.example.com"}
-		d := decide(t, c)
-		if d.Outcome == "allow" || len(d.Roles) > 0 || d.Reason != "no_team" {
-			t.Errorf("%s at ledger/editor: %+v, want a refusal with no team", email, d)
-		}
 	}
 	// With a User grant of its own the same member holds User and nothing
-	// more: the @team and card roles of the group add nothing to it.
+	// more: the card role of the group adds nothing to it.
 	c := base()
 	c.Grants = append(c.Grants, mGrant{App: "lab", Role: "user", Kind: gkDomain, Ref: "empty"}, mGrant{App: "lab", Role: "user", Kind: gkPerson, Ref: "sam@staff.example"})
 	c.Guard = mGuard{Named: true, App: "lab", Host: "lab.example.com"}
@@ -133,32 +122,25 @@ func TestMemberAtDomainOfGroupHoldingOnlyTeamOrCardRoles(t *testing.T) {
 }
 
 // The same, over the generated corpus: the corpus's members given a domain
-// group's @team-only and card-only roles never gain a role through them,
-// and the model agrees with Decide.
-func TestGeneratedMembersGainNothingFromTeamOrCardOnlyGroups(t *testing.T) {
+// group's card-only role never gain a role through it, and the model agrees
+// with Decide.
+func TestGeneratedMembersGainNothingFromCardOnlyGroups(t *testing.T) {
 	seeds, n := corpusParams(t)
 	n = min(n, 5000)
-	extra := []mGrant{
-		{Role: "editor", Kind: gkDomain, Ref: "staffgroup"},
-		{Role: "emergency", Kind: gkDomain, Ref: "partners"},
-	}
 	for _, seed := range seeds {
 		for i := 0; i < n; i++ {
 			c := refgen.GenCase(seed, i)
 			if c.Reader.Kind != rkMember {
 				continue
 			}
-			c.Apps = append(c.Apps, mApp{Name: "ledger", Hosts: []string{"ledger.example.com"}, Roles: []string{"user", "editor"}, Team: true})
 			plain := c
 			plain.Grants = append([]mGrant(nil), c.Grants...)
-			ledger, lab := extra[0], extra[1]
-			ledger.App, lab.App = "ledger", "lab"
-			c.Grants = append(append([]mGrant(nil), c.Grants...), ledger, lab)
+			c.Grants = append(append([]mGrant(nil), c.Grants...), mGrant{App: "lab", Role: "emergency", Kind: gkDomain, Ref: "partners"})
 			if differs(Ref(c), decide(t, c)) != "" {
 				t.Fatalf("seed %d index %d: model and Decide differ: %s", seed, i, differs(Ref(c), decide(t, c)))
 			}
-			if a, b := decide(t, plain), decide(t, c); c.Guard.App != "ledger" && differs(a, b) != "" {
-				t.Fatalf("seed %d index %d: the team-only and card-only grants changed the decision: %s", seed, i, differs(a, b))
+			if a, b := decide(t, plain), decide(t, c); differs(a, b) != "" {
+				t.Fatalf("seed %d index %d: the card-only grant changed the decision: %s", seed, i, differs(a, b))
 			}
 		}
 	}

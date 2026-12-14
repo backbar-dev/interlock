@@ -30,7 +30,7 @@ Standing is whether one email address is in good standing or has its access susp
 - A suspension only stops one address, including any tagged form. The person's other addresses still work.
 - A suspended person can still use a break-glass card or a listed network.
 - A suspension is never applied to a sysadmin's address.
-- A suspension keeps the roles, list memberships, team memberships, passkeys, end dates and open invitations that the address holds.
+- A suspension keeps the roles, list memberships, passkeys, end dates and open invitations that the address holds.
 - A suspension is only shown to a person who has proved the address.
 - Interlock only emails a suspended address a sign-in code that the person asks for.
 - A suspension has no end date.
@@ -73,7 +73,7 @@ never 2: code internal/policy/policy.go Decide; test TestStandingDoesNotChangeAC
 never 3: code internal/server/standing.go isSysadminAddress; test TestStandingSysadminCannotBeSuspended; test TestStandingSettingsWinForASysadmin
 never 4: code internal/store/standing.go SuspendAccess; test TestStandingKeepsEverythingHeld; test TestStandingSurvivesGuestDeletion
 never 5: code internal/server/standing.go standingAfterProof; test TestStandingCodeSignInRefusedOnlyAfterProof; test TestStandingPasskeySignInRefusedOnlyAfterProof
-never 6: code internal/server/reminders.go sendReminders; code internal/server/access_review.go sendUnusedNotice; code internal/server/team_review.go sendTeamNotice; code internal/server/new_browser.go notifyNewBrowser; code internal/server/admin_invite_send.go planInvites; code internal/server/admin_invite_send.go handleAdminInviteResend; code internal/server/passkeys_page.go notifyPasskeysRemovedByAdmin; test TestStandingNoResendToASuspendedAddress; test TestStandingHoldsBackThePasskeysRemovedNotice; test TestStandingReminderIsLeftForTheNextRunWhenUnreadable; test TestStandingHoldsBackTheReminder; test TestStandingHoldsBackTheAccessReviewNotice; test TestStandingHoldsBackTheTeamNotice; test TestStandingHoldsBackTheNewBrowserNotice; test TestStandingNoInvitationToASuspendedAddress
+never 6: code internal/server/reminders.go sendReminders; code internal/server/access_review.go sendUnusedNotice; code internal/server/new_browser.go notifyNewBrowser; code internal/server/admin_invite_send.go planInvites; code internal/server/admin_invite_send.go handleAdminInviteResend; code internal/server/passkeys_page.go notifyPasskeysRemovedByAdmin; test TestStandingNoResendToASuspendedAddress; test TestStandingHoldsBackThePasskeysRemovedNotice; test TestStandingReminderIsLeftForTheNextRunWhenUnreadable; test TestStandingHoldsBackTheReminder; test TestStandingHoldsBackTheAccessReviewNotice; test TestStandingHoldsBackTheNewBrowserNotice; test TestStandingNoInvitationToASuspendedAddress
 never 7: code internal/store/standing.go Suspended; test TestStandingIsNotSweptAway; test TestStandingRestoreReturnsWhatWasHeld
 ends 1: code internal/server/standing.go handleAdminRestore; test TestStandingRestoreReturnsWhatWasHeld
 ends 2: code internal/server/standing.go isSysadminAddress; code internal/server/standing.go warnSuspendedAdmins; test TestStandingSettingsWinForASysadmin; test TestStandingStartUpWarnsOfASuspendedSysadmin

@@ -27,7 +27,6 @@ const (
 	iconCard    = "bb-sym-card"
 	iconLock    = "bb-sym-lock"
 	iconApp     = "bb-sym-app"
-	iconTeam    = "bb-sym-team"
 )
 
 // accessStep is one step of the widest-access scale, widest first.

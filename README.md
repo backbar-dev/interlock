@@ -746,10 +746,10 @@ or a dot must be given a hyphenated name instead.
 
 **Version 3.** This release ships guard contract 3 and still needs only 1, so a
 server on version 1 or 2 deploys as before. Version 3 changes one thing: both
-strips also delete a client's `Remote-Team`, the header an app that opts in to
-teams is sent, beside the `Remote-Tenant` that version 2 already deleted. The
-gateway sends no such header today, and no app opts in, so a server on version
-2 is not exposed in the meantime, but it should take version 3 before one does.
+strips also delete a client's `Remote-Team`, beside the `Remote-Tenant` that <!-- retired-term-ok -->
+version 2 already deleted. Teams have been removed from Backbar and the gateway
+sends neither header, so the strips remain only so that an app written for an
+earlier release can never read a forged one.
 
 #### Rotating the data key
 
@@ -949,7 +949,7 @@ writes a pattern; a new form is one entry in `internal/server/address_form.go`.
 
 Lists such as a department's rosters hold people by their personal address. A
 person who signs in with an alias at the same domain, such as
-`smithteam@example.org`, is staff but on none of their lists, so they hold
+`smithjones@example.org`, is staff but on none of their lists, so they hold
 fewer roles. When an address at a staff domain is not in the form its domain
 group expects, the code page (in each state it is shown in) and the signed-in
 page say "Some Example Health apps need your firstname.lastname@example.org address. Sign
@@ -1198,7 +1198,7 @@ in six sections with Settings at the foot of the sidebar:
   needs a sysadmin, and how widely each app is open.
 - **People (`/admin/people`)**: one person's page, with how they are
   credentialed, each role they hold and the source it comes through, their
-  groups, teams, sessions, recent activity and invitations. Its tabs hold
+  groups, sessions, recent activity and invitations. Its tabs hold
   **Invitations** and **Sessions**.
 - **Apps (`/admin/apps`)**: each app's roles and who holds them, the paths
   each role opens, and, with `ROUTE_ACCESS_FILE`, who can reach each site.

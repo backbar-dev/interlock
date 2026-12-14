@@ -99,8 +99,7 @@ func (s *Server) mayHoldRoleNow(ctx context.Context, email string, invitations b
 	}
 	set = s.anyAddressListsOf(ctx, set)
 	st := s.roleData(ctx)
-	return (invitations && st.invited[email]) || roles.MaySignIn(s.appRoles, email, set, st.assignments, s.roleEnv(st)) ||
-		st.team.MaySignIn(s.appRoles, email, s.now())
+	return (invitations && st.invited[email]) || roles.MaySignIn(s.appRoles, email, set, st.assignments, s.roleEnv(st))
 }
 
 // mayHoldRoleSnapshot is mayHoldRoleNow from the session's own groups, with
@@ -108,8 +107,7 @@ func (s *Server) mayHoldRoleNow(ctx context.Context, email string, invitations b
 // (policyWithdrawn).
 func (s *Server) mayHoldRoleSnapshot(ctx context.Context, id *session.Identity) bool {
 	st := s.roleData(ctx)
-	return roles.MaySignIn(s.appRoles, id.Email, s.anyAddressListsOf(ctx, policy.Lists(id.Groups)), st.assignments, s.roleEnv(st)) ||
-		st.team.MaySignIn(s.appRoles, id.Email, s.now())
+	return roles.MaySignIn(s.appRoles, id.Email, s.anyAddressListsOf(ctx, policy.Lists(id.Groups)), st.assignments, s.roleEnv(st))
 }
 
 // anyAddressListsOf is lists without the staff-only ones, for an address that

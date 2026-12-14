@@ -2,8 +2,8 @@
 
 // Package demo tests the demonstration build end to end, through the
 // production Caddy: that Caddy cannot reach the personas API (P14), and that
-// a persona signs in from a handoff to the club app with its team as
-// the team. Run it with scripts/e2e-demo.sh, not directly.
+// a persona signs in from a handoff to the club app, and the note the app
+// receives carries no team or tenant claim. Run it with scripts/e2e-demo.sh, not directly. // retired-term-ok
 package demo
 
 import (
@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -160,7 +161,7 @@ func body(res *http.Response) string {
 	return string(b)
 }
 
-type teamView struct {
+type visitView struct {
 	ID       string `json:"workspace"`
 	Personas []struct {
 		UID     string `json:"uid"`
@@ -169,22 +170,22 @@ type teamView struct {
 	} `json:"personas"`
 }
 
-func newTeam(t *testing.T) teamView {
+func newVisit(t *testing.T) visitView {
 	t.Helper()
 	code, out := api(t, "POST", "/v1/demo/workspaces", "")
 	if code != http.StatusCreated {
 		t.Fatalf("create: %d %s", code, out)
 	}
-	var team teamView
-	if err := json.Unmarshal([]byte(out), &team); err != nil {
+	var visit visitView
+	if err := json.Unmarshal([]byte(out), &visit); err != nil {
 		t.Fatal(err)
 	}
-	return team
+	return visit
 }
 
-func handoff(t *testing.T, team teamView, i int) string {
+func handoff(t *testing.T, visit visitView, i int) string {
 	t.Helper()
-	code, out := api(t, "POST", "/v1/demo/workspaces/"+team.ID+"/handoffs", `{"uid":"`+team.Personas[i].UID+`","rd":"https://club.demo.test/"}`)
+	code, out := api(t, "POST", "/v1/demo/workspaces/"+visit.ID+"/handoffs", `{"uid":"`+visit.Personas[i].UID+`","rd":"https://club.demo.test/"}`) // retired-term-ok
 	if code != http.StatusCreated {
 		t.Fatalf("handoff: %d %s", code, out)
 	}
@@ -198,15 +199,15 @@ var (
 	csrfRE = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
 )
 
-// A persona signs in from a handoff to the club app, with its team as
-// the team; the handoff works once, only from the Front desk's origin,
+// A persona signs in from a handoff to the club app, and the note carries
+// no team or tenant claim; the handoff works once, only from the Front desk's origin, // retired-term-ok
 // and the sign-in pages may be framed only by the Front desk.
 func TestPersonaSignsInFromAHandoff(t *testing.T) {
-	team := newTeam(t)
-	alex := team.Personas[0]
+	visit := newVisit(t)
+	alex := visit.Personas[0]
 	b := browser(t)
 
-	h := handoff(t, team, 0)
+	h := handoff(t, visit, 0)
 	for name, origin := range map[string]string{"no Origin": "", "Origin null": "null", "another site": "https://evil.example", "the app": "https://club.demo.test"} {
 		if res := post(t, b, "https://auth.demo.test/demo/start", origin, url.Values{"h": {h}}); res.StatusCode != http.StatusForbidden {
 			t.Errorf("%s: /demo/start answered %d", name, res.StatusCode)
@@ -263,8 +264,8 @@ func TestPersonaSignsInFromAHandoff(t *testing.T) {
 	if m == nil {
 		t.Fatalf("no code arrived for %s: %.300s", alex.Name, mail)
 	}
-	if n := strings.Count(mail, "X-Backbar-Workspace: "); n != 1 || !strings.Contains(mail, "X-Backbar-Workspace: "+team.ID+"\r\n") {
-		t.Errorf("the message names its team %d times: %.300s", n, mail)
+	if n := strings.Count(mail, "X-Backbar-Workspace: "); n != 1 || !strings.Contains(mail, "X-Backbar-Workspace: "+visit.ID+"\r\n") { // retired-term-ok
+		t.Errorf("the message names its visit %d times: %.300s", n, mail)
 	}
 
 	// A refresh of the code page sends no second code.
@@ -290,12 +291,15 @@ func TestPersonaSignsInFromAHandoff(t *testing.T) {
 	if res.StatusCode != http.StatusOK || !strings.Contains(echo, "Remote-User: "+alex.Address) {
 		t.Fatalf("the club app: %d %.400s", res.StatusCode, echo)
 	}
-	if got := teamIn(t, echo); got != team.ID {
-		t.Errorf("the assertion's team is %q, want %q", got, team.ID)
+	if keys := claimKeys(t, echo); slices.ContainsFunc(keys, func(k string) bool {
+		k = strings.ToLower(k)
+		return strings.Contains(k, "team") || strings.Contains(k, "tenant") // retired-term-ok
+	}) {
+		t.Errorf("the assertion carries a team or tenant claim: %v", keys) // retired-term-ok
 	}
 
-	// Revoking the team signs the persona out of the app.
-	if code, out := api(t, "POST", "/v1/demo/workspaces/"+team.ID+"/revoke", ""); code != http.StatusOK {
+	// Revoking the visit signs the persona out of the app.
+	if code, out := api(t, "POST", "/v1/demo/workspaces/"+visit.ID+"/revoke", ""); code != http.StatusOK { // retired-term-ok
 		t.Fatalf("revoke: %d %s", code, out)
 	}
 	res, err = b.Do(app)
@@ -304,11 +308,11 @@ func TestPersonaSignsInFromAHandoff(t *testing.T) {
 	}
 	res.Body.Close()
 	if res.StatusCode == http.StatusOK {
-		t.Error("the persona reached the app after the team was revoked")
+		t.Error("the persona reached the app after the visit was revoked")
 	}
 }
 
-func teamIn(t *testing.T, echo string) string {
+func claimKeys(t *testing.T, echo string) []string {
 	t.Helper()
 	for _, line := range strings.Split(echo, "\n") {
 		v, ok := strings.CutPrefix(strings.TrimSpace(line), "Remote-Assertion: ")
@@ -320,10 +324,14 @@ func teamIn(t *testing.T, echo string) string {
 			continue
 		}
 		raw, _ := base64.RawURLEncoding.DecodeString(parts[1])
-		var c struct{ Team string }
+		var c map[string]any
 		json.Unmarshal(raw, &c)
-		return c.Team
+		keys := make([]string, 0, len(c))
+		for k := range c {
+			keys = append(keys, k)
+		}
+		return keys
 	}
 	t.Fatal("the app received no Remote-Assertion")
-	return ""
+	return nil
 }

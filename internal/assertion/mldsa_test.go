@@ -97,7 +97,7 @@ func TestMLDSAMint(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Unix(1_800_000_000, 0)
-	tok := mustMint(s.Mint("canteen", "amy@example.com", "user,admin", "person", "", now))
+	tok := s.Mint("canteen", "amy@example.com", "user,admin", "person", now)
 	p := strings.Split(tok, ".")
 	if len(p) != 3 {
 		t.Fatalf("%d parts", len(p))

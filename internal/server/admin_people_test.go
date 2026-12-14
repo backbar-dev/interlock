@@ -17,7 +17,7 @@ import (
 
 // peopleServer is a server where each way of holding a role is used once:
 // staff at example.com (the harness's domain group), a domain group for
-// partner.org on "dom", the list "team" on "lst", the staff-only list
+// partner.org on "dom", the list "nurses" on "lst", the staff-only list
 // "seniors" and a person on "per", guests on "apply", the Campus network on
 // "net", and "shut", which nothing opens. It returns the server, the mail
 // sender, and an administrator's client.
@@ -37,19 +37,19 @@ func peopleServer(t *testing.T) (*Server, *captureSender, *client) {
 	}
 	mustDomainGroup(t, srv, "partners", "partner.org")
 	mustAssign(t, srv, store.RoleAssignment{App: "dom", Role: "user", Kind: store.AssignDomainGroup, Ref: "partners"})
-	if err := srv.store.CreateGroupOfKind(ctx, "team", "Team", store.GroupKindList); err != nil {
+	if err := srv.store.CreateGroupOfKind(ctx, "nurses", "Nurses", store.GroupKindList); err != nil {
 		t.Fatal(err)
 	}
 	if err := srv.store.CreateGroupOfKind(ctx, "seniors", "Seniors", store.GroupKindList); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := srv.store.AddGroupMembers(ctx, "team", []string{"amy@example.com", "outsider@else.org"}); err != nil {
+	if _, err := srv.store.AddGroupMembers(ctx, "nurses", []string{"amy@example.com", "outsider@else.org"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := srv.store.AddGroupMembers(ctx, "seniors", []string{"amy@example.com", "outsider@else.org"}); err != nil {
 		t.Fatal(err)
 	}
-	mustAssign(t, srv, store.RoleAssignment{App: "lst", Role: "user", Kind: store.AssignList, Ref: "team"})
+	mustAssign(t, srv, store.RoleAssignment{App: "lst", Role: "user", Kind: store.AssignList, Ref: "nurses"})
 	// An Administrator role makes seniors staff only.
 	mustAssign(t, srv, store.RoleAssignment{App: "per", Role: "admin", Kind: store.AssignList, Ref: "seniors"})
 	mustAssign(t, srv, store.RoleAssignment{App: "per", Role: "user", Kind: store.AssignPerson, Ref: "amy@example.com", How: store.AssignedByAdmin, CreatedBy: "admin@example.com", Until: time.Now().Add(60 * 24 * time.Hour)})
@@ -177,7 +177,7 @@ func TestPersonViewGridHasARowForEachSource(t *testing.T) {
 	rows := personGrid(page)
 	for _, w := range []struct{ app, source, icon string }{
 		{"harness", "Everyone at example.com", "bb-sym-organisation"},
-		{"lst", "The Team group", "bb-sym-list"},
+		{"lst", "The Nurses group", "bb-sym-list"},
 		{"per", "A grant to amy", "bb-sym-person"},
 		{"net", "The Campus network", "bb-sym-network"},
 	} {
@@ -217,7 +217,7 @@ func TestPersonViewGridHasARowForEachSource(t *testing.T) {
 		}
 	}
 	page = html.UnescapeString(c.get("/admin/people?email=outsider%40else.org", nil).Body.String())
-	for _, want := range []string{">Member<", ">Staff only<", "Seniors</a>, kept by hand", "Team</a>, kept by hand"} {
+	for _, want := range []string{">Member<", ">Staff only<", "Seniors</a>, kept by hand", "Nurses</a>, kept by hand"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the outsider's view lacks %q", want)
 		}
@@ -355,11 +355,11 @@ func TestAddressesLinkToThePerson(t *testing.T) {
 	amy := newClient(t, srv.Handler())
 	loginAs(t, amy, sender, "amy@example.com", nil)
 	amy.get("/verify", guardFor("lst"))
-	c.postForm("/admin/groups/team/members", url.Values{"csrf": {csrfOf(t, c, "/admin/groups/team")}, "email": {"bob@example.com"}})
+	c.postForm("/admin/groups/nurses/members", url.Values{"csrf": {csrfOf(t, c, "/admin/groups/nurses")}, "email": {"bob@example.com"}})
 	openInvitationTo(t, srv, "amy@example.com")
 	time.Sleep(50 * time.Millisecond)
 	link := `href="/admin/people?email=amy%40example.com">amy@example.com</a>`
-	for _, p := range []string{"/admin/groups/team", "/admin/sessions", "/admin/access", "/admin/apps/per", "/admin/invitations"} {
+	for _, p := range []string{"/admin/groups/nurses", "/admin/sessions", "/admin/access", "/admin/apps/per", "/admin/invitations"} {
 		if !strings.Contains(c.get(p, nil).Body.String(), link) {
 			t.Errorf("%s does not link amy to the person view", p)
 		}

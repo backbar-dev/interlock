@@ -60,16 +60,14 @@ const (
 	// the "@", the apps in which the person holds a role and the apps declared.
 	msgPersonHolds   = "%s holds roles in %d of %d apps"
 	msgPersonListsHd = "Groups"
-	msgPersonTeamsHd = "Teams"
 	msgPersonSessHd  = "Signed in on"
 	msgPersonLately  = "Lately"
 	msgPersonInvites = "Invitations"
-	// The five stops of a person's check, under the vignette above the answer.
+	// The stops of a person's check, under the vignette above the answer.
 	// DRAFTS awaiting the owner's approval. The other two stops use the words
 	// "Standing" and "Role" that the page already has.
 	msgStationBadge = "Badge"
 	msgStationDoor  = "Door"
-	msgStationTeam  = "Team"
 	// The facts under the address.
 	msgPersonSignsInAs   = "Credentialed as"
 	msgPersonLastSignIn  = "Last sign-in"
@@ -106,17 +104,14 @@ const (
 	msgSrcPerson      = "A grant to %s"
 	msgSrcDomain      = "Everyone at %s"
 	msgSrcGroup       = "The %s group"
-	msgSrcTeam        = "The %s team"
 	msgSrcNetwork     = "The %s"
 	msgWhyGuests      = "because anyone may sign up"
 	msgWhyNetwork     = "on the %s, only while they are on it"
 	msgPersonNotOpen  = "%s are not open to %s."
 	msgPersonNotOpen1 = "%s is not open to %s."
-	// The panels under the grid: how a group is filled, and the team.
+	// The panel under the grid: how a group is filled.
 	msgGroupRoster    = ", filled from the roster"
 	msgGroupByHand    = ", kept by hand" // DRAFT, not yet approved
-	msgTeamMember     = ", as a member"
-	msgNoTeams        = "This person is not in any team." // DRAFT, not yet approved
 	msgThrough        = "through"
 	msgCredStaff      = "Staff, through the trusted organisation %s"
 	msgLatelyOpened   = "Opened %s"
@@ -161,9 +156,9 @@ type peopleText struct {
 	SignsInAs, LastSignIn, Device, Passkeys, Auth string
 	End, NoEnd, NotUsed                           string
 	App, Role, Held, Until, LastUsed              string
-	Lists, Teams, NoTeams, StaffOnly, NoLists     string
+	Lists, StaffOnly, NoLists                     string
 	Stations                                      []string
-	AddToList, Roster, ByHand, AsMember, Through  string
+	AddToList, Roster, ByHand, Through            string
 	StaffOnlyTitle                                string
 	SignedInOn, NotSignedIn                       string
 	Lately, NothingLately, AccessLog, AuditLog    string
@@ -175,8 +170,8 @@ var peopleWords = peopleText{
 	SignsInAs: msgPersonSignsInAs, LastSignIn: msgPersonLastSignIn, Device: msgPersonDevice, Passkeys: msgPersonPasskeys, Auth: msgPersonAuth,
 	End: msgPersonEnd, NoEnd: msgGridNoEnd, NotUsed: msgGridNotUsed,
 	App: msgGridApp, Role: msgGridRole, Held: msgGridHeld, Until: msgGridUntil, LastUsed: msgGridLastUsed,
-	Lists: msgPersonListsHd, Roster: msgGroupRoster, ByHand: msgGroupByHand, AsMember: msgTeamMember, Through: msgThrough, Teams: msgPersonTeamsHd, NoTeams: msgNoTeams, StaffOnly: msgPersonStaffOnly, StaffOnlyTitle: msgPersonStaffOnlyT, NoLists: msgPersonNoLists, AddToList: msgPersonAddToList,
-	Stations:   []string{msgStationBadge, msgStandingLabel, msgStationDoor, msgStationTeam, msgGridRole},
+	Lists: msgPersonListsHd, Roster: msgGroupRoster, ByHand: msgGroupByHand, Through: msgThrough, StaffOnly: msgPersonStaffOnly, StaffOnlyTitle: msgPersonStaffOnlyT, NoLists: msgPersonNoLists, AddToList: msgPersonAddToList,
+	Stations:   []string{msgStationBadge, msgStandingLabel, msgStationDoor, msgGridRole},
 	SignedInOn: msgPersonSessHd, NotSignedIn: msgPersonNotSignedIn,
 	Lately: msgPersonLately, NothingLately: msgPersonNothingLate, AccessLog: msgPersonAccessLog, AuditLog: msgPersonAuditLog,
 	Invitations: msgPersonInvites, SeeInvites: msgPersonSeeInvites,
@@ -212,7 +207,6 @@ type personView struct {
 	Roles               []personRole
 	NotOpen             string
 	Lists               []personList
-	Teams               []personTeam
 	AddLists            []groupRef
 	Sessions            []personSessionRow
 	Lately              []latelyItem
@@ -256,11 +250,6 @@ type personRole struct {
 type personList struct {
 	Name, Label, Href string
 	Feed, StaffOnly   bool
-}
-
-// personTeam is a team the person is a member of.
-type personTeam struct {
-	Name, Href, App string
 }
 
 type personSessionRow struct {
@@ -487,15 +476,11 @@ func (s *Server) personPage(r *http.Request, addr string) (*personView, error) {
 
 	// The roles they hold, one row for each source, and the apps with none.
 	p.Apps = s.personReach(world, sub)
-	teams, err := s.loadTeams(ctx)
-	if err != nil {
-		return nil, err
-	}
 	lastUsed, err := s.lastUsedByApp(ctx, world, addr)
 	if err != nil {
 		return nil, err
 	}
-	p.Roles, p.Teams, p.NotOpen, p.ReachHead = s.personRoles(world, teams, p.Apps, addr, lastUsed)
+	p.Roles, p.NotOpen, p.ReachHead = s.personRoles(p.Apps, addr, lastUsed)
 
 	// Groups: every list they are on, through an include too.
 	staffOnly, _ := s.staffOnlyLists(ctx)
@@ -695,21 +680,14 @@ func (s *Server) lastUsedByApp(ctx context.Context, w *rolesWorld, addr string) 
 	return out, nil
 }
 
-// personRoles turns the lines of every app, and the roles the person holds
-// in their teams, into the grid's rows, in the order of the apps. It also
-// returns the teams they are in, the line naming the apps that hold no role
-// for them, and the heading. A team's roles come from the same reading of
-// the teams that /verify uses (roles.Teams).
-func (s *Server) personRoles(w *rolesWorld, teams roles.Teams, apps []personApp, addr string, lastUsed map[string]time.Time) (rows []personRole, in []personTeam, notOpen, head string) {
+// personRoles turns the lines of every app into the grid's rows, in the
+// order of the apps. It also returns the line naming the apps that hold no
+// role for them, and the heading.
+func (s *Server) personRoles(apps []personApp, addr string, lastUsed map[string]time.Time) (rows []personRole, notOpen, head string) {
 	name, _, _ := strings.Cut(addr, "@")
-	teamName := map[string]string{}
-	for _, t := range teams.Spaces {
-		teamName[t.App+"/"+t.ID] = t.Name
-	}
 	var closed []string
 	held := 0
 	for _, pa := range apps {
-		a := w.m.Apps[pa.Name]
 		var last template.HTML
 		if t, ok := lastUsed[pa.Name]; ok {
 			last = template.HTML(template.HTMLEscapeString(s.day(t)))
@@ -717,20 +695,6 @@ func (s *Server) personRoles(w *rolesWorld, teams roles.Teams, apps []personApp,
 		n := len(rows)
 		for _, l := range pa.Lines {
 			rows = append(rows, personRole{App: pa.Name, Label: pa.Label, reachLine: l, LastUsed: last})
-		}
-		for _, team := range teams.MemberOf(a, addr, w.now) {
-			tn := teamName[pa.Name+"/"+team]
-			in = append(in, personTeam{Name: tn, App: pa.Label, Href: "/admin/apps/" + pa.Name + "#team-" + team})
-			until := ""
-			for _, m := range teams.Members {
-				if m.App == pa.Name && m.Team == team && m.Email == addr && !m.Until.IsZero() {
-					until = s.day(m.Until.Add(-time.Second))
-				}
-			}
-			for _, role := range teams.TeamHeld(a, addr, team, w.now) {
-				rows = append(rows, personRole{App: pa.Name, Label: pa.Label, LastUsed: last, reachLine: reachLine{
-					Role: roleLabel(a, role), Icon: iconTeam, Source: fmt.Sprintf(msgSrcTeam, tn), Until: until}})
-			}
 		}
 		if len(rows) > n {
 			held++
@@ -746,5 +710,5 @@ func (s *Server) personRoles(w *rolesWorld, teams roles.Teams, apps []personApp,
 	default:
 		notOpen = fmt.Sprintf(msgPersonNotOpen, joinAnd(closed), name)
 	}
-	return rows, in, notOpen, head
+	return rows, notOpen, head
 }

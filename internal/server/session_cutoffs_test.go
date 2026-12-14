@@ -149,20 +149,20 @@ func TestGroupRemovalTakesEffectAtOnce(t *testing.T) {
 	standardOnly(t)
 	srv, sender := testServer(t)
 	ctx := context.Background()
-	srv.store.CreateGroup(ctx, "team", "")
-	addGroupMember(ctx, srv.store, "team", "amy@example.com")
+	srv.store.CreateGroup(ctx, "nurses", "")
+	addGroupMember(ctx, srv.store, "nurses", "amy@example.com")
 	user, admin := newClient(t, srv.Handler()), newClient(t, srv.Handler())
 	loginAs(t, user, sender, "amy@example.com", nil)
 	loginAs(t, admin, sender, "admin@example.com", nil)
-	if rec := user.get("/verify", groupGuard(t, srv, "team")); rec.Code != http.StatusOK {
+	if rec := user.get("/verify", groupGuard(t, srv, "nurses")); rec.Code != http.StatusOK {
 		t.Fatalf("before removal = %d", rec.Code)
 	}
 	srv.now = func() time.Time { return time.Now().Add(time.Second) }
-	csrf := adminCSRF(t, admin, "/admin/groups/team")
-	if rec := admin.postForm("/admin/groups/team/members/delete", url.Values{"csrf": {csrf}, "email": {"amy@example.com"}}); rec.Code != http.StatusFound {
+	csrf := adminCSRF(t, admin, "/admin/groups/nurses")
+	if rec := admin.postForm("/admin/groups/nurses/members/delete", url.Values{"csrf": {csrf}, "email": {"amy@example.com"}}); rec.Code != http.StatusFound {
 		t.Fatalf("remove member = %d", rec.Code)
 	}
-	if rec := user.get("/verify", groupGuard(t, srv, "team")); rec.Code == http.StatusOK {
+	if rec := user.get("/verify", groupGuard(t, srv, "nurses")); rec.Code == http.StatusOK {
 		t.Fatal("a removed member still reaches the group's app")
 	}
 	if rec := verifyAny(t, srv, user); rec.Code != http.StatusOK {
@@ -322,19 +322,19 @@ func TestGroupRemovalSurvivesRestartAndSameSecond(t *testing.T) {
 			ctx := context.Background()
 			fixed := time.Now()
 			srv.now = func() time.Time { return fixed }
-			srv.store.CreateGroup(ctx, "team", "")
-			addGroupMember(ctx, srv.store, "team", "amy@example.com")
+			srv.store.CreateGroup(ctx, "nurses", "")
+			addGroupMember(ctx, srv.store, "nurses", "amy@example.com")
 			user, admin := newClient(t, srv.Handler()), newClient(t, srv.Handler())
 			loginAs(t, user, sender, "amy@example.com", nil)
 			loginAs(t, admin, sender, "admin@example.com", nil)
-			if rec := user.get("/verify", groupGuard(t, srv, "team")); rec.Code != http.StatusOK {
+			if rec := user.get("/verify", groupGuard(t, srv, "nurses")); rec.Code != http.StatusOK {
 				t.Fatalf("before removal = %d", rec.Code)
 			}
 			if tc == "restart" {
 				srv.now = func() time.Time { return fixed.Add(time.Second) }
 			}
-			csrf := adminCSRF(t, admin, "/admin/groups/team")
-			if rec := admin.postForm("/admin/groups/team/members/delete", url.Values{"csrf": {csrf}, "email": {"amy@example.com"}}); rec.Code != http.StatusFound {
+			csrf := adminCSRF(t, admin, "/admin/groups/nurses")
+			if rec := admin.postForm("/admin/groups/nurses/members/delete", url.Values{"csrf": {csrf}, "email": {"amy@example.com"}}); rec.Code != http.StatusFound {
 				t.Fatalf("remove member = %d", rec.Code)
 			}
 			h := srv.Handler()
@@ -347,7 +347,7 @@ func TestGroupRemovalSurvivesRestartAndSameSecond(t *testing.T) {
 				h = restarted.Handler()
 			}
 			rc := &client{t: t, h: h, cookies: user.cookies}
-			if rec := rc.get("/verify", groupGuard(t, srv, "team")); rec.Code == http.StatusOK {
+			if rec := rc.get("/verify", groupGuard(t, srv, "nurses")); rec.Code == http.StatusOK {
 				t.Fatal("a removed member still reaches the group's app")
 			}
 		})

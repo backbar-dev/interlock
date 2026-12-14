@@ -55,9 +55,6 @@ type liveSessions struct {
 	// than left to expire, by token hash, until they would have expired
 	// (signed_out_mark.go).
 	ended map[string]store.EndedSession
-	// teamRows is how many rows with a team loadSessions refused, for
-	// the one warning at start (warnTeamRows).
-	teamRows int
 }
 
 // seenEvery is how often a session's last-seen time is written to the
@@ -99,26 +96,7 @@ func loadSessions(ctx context.Context, st store.Store, now time.Time) (*liveSess
 	l := &liveSessions{byHash: map[string]*store.Session{}, byID: map[int64]*store.Session{}, groupsChangedAt: cut[groupsKey], cutoffs: cut, cutoffAt: map[string]time.Time{}, refused: map[string]time.Time{}, ended: ended}
 	for i := range rows {
 		x := rows[i]
-		if !teamSessions && x.Team != "" {
-			// A session with a team was written by a demonstration
-			// build. The standard build has none, so the row is not a
-			// session: its cookie finds nothing, as an unmapped kind would
-			// admit nothing. Only whether a team is set is read, never
-			// what it is. A demonstration build (teamSessions) loads it
-			// as any other session.
-			l.teamRows++
-			continue
-		}
 		l.byHash[string(x.Hash)], l.byID[x.ID] = &x, &x
-	}
-	if l.teamRows > 0 {
-		// The rows are deleted too, in one statement, not merely left
-		// unloaded: Sign out everyone and a restore end only the sessions
-		// held in memory, and an earlier release started on this database
-		// would load them as ordinary sessions.
-		if err := st.DeleteTeamSessions(ctx); err != nil {
-			return nil, err
-		}
 	}
 	// A converted old cookie whose row is gone has ended.
 	for h, until := range migrated {
@@ -136,7 +114,7 @@ func identityOf(x *store.Session) *session.Identity {
 		Email: x.Email, Groups: x.Groups, Kind: x.Kind,
 		Iat: x.Renewed.Unix(), TTL: int64(x.TTL.Seconds()),
 		TOTP: x.TOTP, Step: x.Step, PK: x.Passkey, Card: x.Card,
-		Auth: x.SignedIn.Unix(), SID: x.ID, Team: x.Team,
+		Auth: x.SignedIn.Unix(), SID: x.ID,
 		PKV: x.PasskeyVerified && x.Passkey != 0,
 	}
 }
@@ -248,11 +226,6 @@ func (s *Server) readSession(r *http.Request, now time.Time) (*session.Identity,
 // that session is still live under the write lock, so a revocation that
 // lands after the handler read it cannot be outlived by its replacement.
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request, id session.Identity, ttl time.Duration, now time.Time) error {
-	// A demonstration build's persona session belongs to its team
-	// (signin_demo.go); nothing changes in the standard build.
-	if err := s.sessionTeam(r.Context(), &id); err != nil {
-		return err
-	}
 	token, x, err := s.newSessionRow(r, id, ttl, now)
 	if err != nil {
 		return err
@@ -359,8 +332,6 @@ func (s *Server) newSessionRow(r *http.Request, id session.Identity, ttl time.Du
 		TOTP: id.TOTP, Step: id.Step, Passkey: id.PK, Card: id.Card,
 		SignedIn: signedIn, Renewed: renewed, TTL: ttl, Expires: s.expiry(signedIn, now, ttl),
 		LastSeen: now, Device: deviceSummary(r.UserAgent()),
-		// A new token for an existing session keeps its team.
-		Team: id.Team,
 	}
 	// A new token for an existing session keeps its passkey's grade, and
 	// only a session that names a passkey has one.

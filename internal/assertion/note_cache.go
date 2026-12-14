@@ -21,9 +21,7 @@ const NoteCacheSize = 1024
 //
 // The cache is keyed by the claims the headers repeat: the app (aud), the
 // identity (sub, which is Remote-User and Remote-Email), the roles
-// (Remote-Roles), the kind of reader and the team. The team is in the
-// key because two sessions of one address in different teams would
-// otherwise share a note, and one would be sent the other's team. A note is therefore sent again only
+// (Remote-Roles) and the kind of reader. A note is therefore sent again only
 // with an answer whose headers are byte-identical to its claims. A change of
 // roles changes the key, so the next admission signs afresh. A session that
 // ends, a passkey or card withdrawn, or a person removed stops /verify from
@@ -40,7 +38,7 @@ const NoteCacheSize = 1024
 type NoteCache struct {
 	signer *MLDSASigner
 	// mint signs a note; it is signer.Mint, and a test may count the calls.
-	mint func(aud, sub, roles, reader, team string, now time.Time) (string, error)
+	mint func(aud, sub, roles, reader string, now time.Time) string
 
 	mu      sync.Mutex
 	notes   map[noteKey]cachedNote
@@ -54,7 +52,7 @@ type flight struct {
 	note cachedNote
 }
 
-type noteKey struct{ aud, sub, roles, reader, team string }
+type noteKey struct{ aud, sub, roles, reader string }
 
 type cachedNote struct {
 	token string
@@ -78,27 +76,23 @@ func (c *NoteCache) Len() int {
 }
 
 // Mint returns a note for these claims: a cached one signed no later than
-// now with at least NoteReuse left, or a new one. A team ValidTeam
-// refuses is refused before the cache is read, so it is never cached.
-func (c *NoteCache) Mint(aud, sub, roles, reader, team string, now time.Time) (string, error) {
-	if err := checkTeam(team); err != nil {
-		return "", err
-	}
-	k := noteKey{aud, sub, roles, reader, team}
+// now with at least NoteReuse left, or a new one.
+func (c *NoteCache) Mint(aud, sub, roles, reader string, now time.Time) string {
+	k := noteKey{aud, sub, roles, reader}
 	c.mu.Lock()
 	if n, ok := c.notes[k]; ok && fresh(n, now) {
 		c.mu.Unlock()
-		return n.token, nil
+		return n.token
 	}
 	if f, ok := c.flights[k]; ok {
 		c.mu.Unlock()
 		<-f.done
 		if f.note.token != "" && fresh(f.note, now) {
-			return f.note.token, nil
+			return f.note.token
 		}
 		// The flight failed, or its note does not suit this clock: sign
 		// this one alone, without storing it.
-		return c.mint(aud, sub, roles, reader, team, now)
+		return c.mint(aud, sub, roles, reader, now)
 	}
 	f := &flight{done: make(chan struct{})}
 	c.flights[k] = f
@@ -110,10 +104,7 @@ func (c *NoteCache) Mint(aud, sub, roles, reader, team string, now time.Time) (s
 		close(f.done)
 	}()
 
-	tok, err := c.mint(aud, sub, roles, reader, team, now)
-	if err != nil {
-		return "", err
-	}
+	tok := c.mint(aud, sub, roles, reader, now)
 	iat := now.Unix()
 	n := cachedNote{token: tok, iat: iat, exp: iat + int64(Lifetime/time.Second)}
 	f.note = n
@@ -126,11 +117,11 @@ func (c *NoteCache) Mint(aud, sub, roles, reader, team string, now time.Time) (s
 			}
 		}
 		if len(c.notes) >= NoteCacheSize {
-			return tok, nil
+			return tok
 		}
 	}
 	c.notes[k] = n
-	return tok, nil
+	return tok
 }
 
 // fresh reports whether n may be sent at now: it was signed no later than

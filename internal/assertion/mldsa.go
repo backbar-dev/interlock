@@ -65,26 +65,21 @@ func (s *MLDSASigner) PublicKey() []byte { return s.key.PublicKey().Bytes() }
 // Mint returns a compact JWS for an admitted request to the app aud, with
 // the same claims Signer.Mint gives, signed with ML-DSA-87: pure ML-DSA over
 // the JWS signing input with an empty context (RFC 9964 section 5), hedged,
-// so that each signature draws fresh randomness. Like Signer.Mint, it
-// refuses a team ValidTeam refuses.
-func (s *MLDSASigner) Mint(aud, sub, roles, reader, team string, now time.Time) (string, error) {
-	if err := checkTeam(team); err != nil {
-		return "", err
-	}
+// so that each signature draws fresh randomness.
+func (s *MLDSASigner) Mint(aud, sub, roles, reader string, now time.Time) string {
 	var jti [12]byte // 96 bits
 	rand.Read(jti[:])
 	iat := now.Unix()
 	c, err := json.Marshal(Claims{
 		Iss: s.iss, Aud: aud, Sub: sub, Roles: roles, Reader: reader,
 		Iat: iat, Exp: iat + int64(Lifetime/time.Second), Jti: b64.EncodeToString(jti[:]),
-		Team: team, Tenant: team,
 	})
 	if err != nil {
 		// Claims holds only strings and integers, which always encode.
 		panic(err)
 	}
 	signing := s.header + "." + b64.EncodeToString(c)
-	return signing + "." + b64.EncodeToString(s.sign([]byte(signing))), nil
+	return signing + "." + b64.EncodeToString(s.sign([]byte(signing)))
 }
 
 // sign signs the JWS signing input. Sign with nil opts signs the message

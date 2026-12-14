@@ -1,7 +1,7 @@
 //go:build demo
 
 // The personas API of a demonstration build: the Front desk creates a
-// visit's team with its three personas, reads its state, and revokes
+// visit with its three personas, reads its state, and revokes
 // it. It listens only on the private network the gateway shares with the
 // Front desk (DEMO_PERSONAS_LISTEN), answers only that network
 // (DEMO_PERSONAS_SUBNET) and a bearer token whose hash it holds, and has no
@@ -34,42 +34,48 @@ import (
 	"github.com/backbar-dev/interlock/internal/store"
 )
 
-// KindDemoTeam is the restore guard's record of a team's
-// revocation: its one argument is the team's ID. A restore of a
-// database from before the revocation retires the team again.
-const KindDemoTeam = "demo-team"
+// KindDemoVisit is the restore guard's record of a visit's
+// revocation: its one argument is the visit's ID. A restore of a
+// database from before the revocation retires the visit again. The kind is
+// still written as "demo-team", the name the release before teams were
+// removed reads, so that a rollback by pin can still replay a revocation
+// this release recorded; renaming it would leave a revoked visit's personas
+// able to sign in after a restore under the older release.
+const KindDemoVisit = "demo-team"
 
-// legacyKindDemoTeam is the kind a ledger written before the workspace was
-// renamed the team holds. It is registered beside KindDemoTeam with the same
-// replay. Remove it with the other items of the migration-cleanup in
-// design-docs/proposals/admin-simplification.md.
-const legacyKindDemoTeam = "demo-workspace"
+// legacyKindsDemoVisit are the other names an earlier release's ledger
+// gives the same record, in lines that are never rewritten: "demo-workspace", // retired-term-ok
+// from before the workspace was renamed. Each is registered beside // retired-term-ok
+// KindDemoVisit with the same replay.
+var legacyKindsDemoVisit = []string{"demo-workspace"} // retired-term-ok
 
 func init() {
 	replay := func(ctx context.Context, db restoreguard.DB, args []string) error {
 		r, ok := db.(interface {
-			RetireDemoTeam(context.Context, string, time.Time) ([]string, error)
-			MarkDemoTeamRevoked(context.Context, string, time.Time) error
+			RetireDemoVisit(context.Context, string, time.Time) ([]string, error)
+			MarkDemoVisitRevoked(context.Context, string, time.Time) error
 		})
 		if !ok {
-			return errors.New("the database cannot retire a demonstration team")
+			return errors.New("the database cannot retire a demonstration visit")
 		}
-		// A detected restore signs everyone out, so the team's
+		// A detected restore signs everyone out, so the visit's
 		// sessions are ended already; it is retired and marked here.
-		if _, err := r.RetireDemoTeam(ctx, args[0], time.Now()); err != nil {
+		if _, err := r.RetireDemoVisit(ctx, args[0], time.Now()); err != nil {
 			return err
 		}
-		return r.MarkDemoTeamRevoked(ctx, args[0], time.Now())
+		return r.MarkDemoVisitRevoked(ctx, args[0], time.Now())
 	}
-	restoreguard.RegisterReplay(KindDemoTeam, 1, replay)
-	restoreguard.RegisterReplay(legacyKindDemoTeam, 1, replay)
+	restoreguard.RegisterReplay(KindDemoVisit, 1, replay)
+	for _, kind := range legacyKindsDemoVisit {
+		restoreguard.RegisterReplay(kind, 1, replay)
+	}
 }
 
 // addressDraws is how many times a persona's address is drawn again after a
-// collision before the team is refused.
+// collision before the visit is refused.
 const addressDraws = 8
 
-// Personas is the personas API and the team sweeper.
+// Personas is the personas API and the visit sweeper.
 type Personas struct {
 	s      *Server
 	st     *store.SQLite
@@ -80,13 +86,13 @@ type Personas struct {
 	// newAddress draws an address; a test may replace it to force a
 	// collision.
 	newAddress func(demo.Persona) string
-	// creates limits the teams each token may make in an hour, and
+	// creates limits the visits each token may make in an hour, and
 	// handoffs the handoffs.
 	creates  *ratelimit.Limiter
 	handoffs *ratelimit.Limiter
 }
 
-// createsPerHour is how many teams one token may make in an hour, and
+// createsPerHour is how many visits one token may make in an hour, and
 // handoffsPerHour how many handoffs; maxHandoffBody bounds a handoff's
 // request.
 const (
@@ -134,8 +140,8 @@ func (s *Server) NewPersonas(st *store.SQLite, g *restoreguard.Guard) (*Personas
 	return p, nil
 }
 
-// teamJSON is the API's view of a team. It never holds a code.
-type teamJSON struct {
+// visitJSON is the API's view of a visit. It never holds a code.
+type visitJSON struct {
 	ID       string        `json:"workspace"`
 	State    string        `json:"state"`
 	Expires  string        `json:"expires"`
@@ -149,8 +155,8 @@ type personaJSON struct {
 	Address string `json:"address"`
 }
 
-func viewOf(w store.DemoTeam) teamJSON {
-	v := teamJSON{ID: w.ID, State: "live", Expires: w.Expires.UTC().Format(time.RFC3339), Personas: []personaJSON{}}
+func viewOf(w store.DemoVisit) visitJSON {
+	v := visitJSON{ID: w.ID, State: "live", Expires: w.Expires.UTC().Format(time.RFC3339), Personas: []personaJSON{}}
 	if !w.Revoked.IsZero() {
 		v.State = "revoked"
 	}
@@ -232,76 +238,76 @@ func apiJSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-// errUnknownTeam is the answer for an ID that names no team,
+// errUnknownVisit is the answer for an ID that names no visit,
 // whatever its form, so that a guessed ID learns nothing.
-var errUnknownTeam = errors.New("no such team")
+var errUnknownVisit = errors.New("no such visit")
 
 func (p *Personas) handleCreate(w http.ResponseWriter, r *http.Request) {
 	// The limit is kept per token, by the token's hash, so a rotation's two
 	// tokens have one limit each.
 	if !p.creates.Allow(tokenKey(r)) {
-		apiError(w, http.StatusTooManyRequests, "too many teams made in the last hour")
+		apiError(w, http.StatusTooManyRequests, "too many visits made in the last hour")
 		return
 	}
-	team, err := p.Create(r.Context())
+	visit, err := p.Create(r.Context())
 	switch {
-	case errors.Is(err, store.ErrTeamsFull):
+	case errors.Is(err, store.ErrVisitsFull):
 		apiError(w, http.StatusServiceUnavailable, "the demonstration is full")
 	case err != nil:
-		slog.Error("personas: a team could not be made", "err", logErr(err))
-		apiError(w, http.StatusInternalServerError, "the team could not be made")
+		slog.Error("personas: a visit could not be made", "err", logErr(err))
+		apiError(w, http.StatusInternalServerError, "the visit could not be made")
 	default:
-		apiJSON(w, http.StatusCreated, viewOf(team))
+		apiJSON(w, http.StatusCreated, viewOf(visit))
 	}
 }
 
 func (p *Personas) handleGet(w http.ResponseWriter, r *http.Request) {
-	team, err := p.team(r.Context(), r.PathValue("id"))
+	visit, err := p.visit(r.Context(), r.PathValue("id"))
 	switch {
-	case errors.Is(err, errUnknownTeam):
+	case errors.Is(err, errUnknownVisit):
 		apiError(w, http.StatusNotFound, "not found")
 	case err != nil:
-		apiError(w, http.StatusInternalServerError, "the team could not be read")
+		apiError(w, http.StatusInternalServerError, "the visit could not be read")
 	default:
-		apiJSON(w, http.StatusOK, viewOf(team))
+		apiJSON(w, http.StatusOK, viewOf(visit))
 	}
 }
 
 func (p *Personas) handleRevoke(w http.ResponseWriter, r *http.Request) {
 	err := p.Revoke(r.Context(), r.PathValue("id"))
 	switch {
-	case errors.Is(err, errUnknownTeam):
+	case errors.Is(err, errUnknownVisit):
 		apiError(w, http.StatusNotFound, "not found")
 	case err != nil:
-		slog.Error("personas: a team could not be revoked", "err", logErr(err))
-		apiError(w, http.StatusInternalServerError, "the team could not be revoked")
+		slog.Error("personas: a visit could not be revoked", "err", logErr(err))
+		apiError(w, http.StatusInternalServerError, "the visit could not be revoked")
 	default:
 		apiJSON(w, http.StatusOK, map[string]string{"workspace": r.PathValue("id"), "state": "revoked"})
 	}
 }
 
-// team reads a team by an ID of the right form.
-func (p *Personas) team(ctx context.Context, id string) (store.DemoTeam, error) {
-	if !demo.ValidTeamID(id) {
-		return store.DemoTeam{}, errUnknownTeam
+// visit reads a visit by an ID of the right form.
+func (p *Personas) visit(ctx context.Context, id string) (store.DemoVisit, error) {
+	if !demo.ValidVisitID(id) {
+		return store.DemoVisit{}, errUnknownVisit
 	}
-	team, ok, err := p.st.DemoTeamByID(ctx, id)
+	visit, ok, err := p.st.DemoVisitByID(ctx, id)
 	if err != nil {
-		return team, err
+		return visit, err
 	}
 	if !ok {
-		return team, errUnknownTeam
+		return visit, errUnknownVisit
 	}
-	return team, nil
+	return visit, nil
 }
 
-// Create makes a team with its three personas and their roles, all or
+// Create makes a visit with its three personas and their roles, all or
 // none. A collision of an address with any address ever issued draws the
 // addresses again, at most addressDraws times; then nothing is made.
-func (p *Personas) Create(ctx context.Context) (store.DemoTeam, error) {
+func (p *Personas) Create(ctx context.Context) (store.DemoVisit, error) {
 	now := p.s.now()
 	for range addressDraws {
-		team := store.DemoTeam{ID: demo.NewTeamID(), Created: now, Expires: now.Add(p.s.cfg.DemoTeamMaxAge)}
+		visit := store.DemoVisit{ID: demo.NewVisitID(), Created: now, Expires: now.Add(p.s.cfg.DemoVisitMaxAge)}
 		var grants []store.RoleAssignment
 		bad := false
 		for _, per := range demo.Personas {
@@ -310,54 +316,56 @@ func (p *Personas) Create(ctx context.Context) (store.DemoTeam, error) {
 				bad = true
 				break
 			}
-			team.Personas = append(team.Personas, store.DemoPersona{UID: demo.NewPersonaID(), Key: per.Key, Name: per.Name, Address: addr})
+			visit.Personas = append(visit.Personas, store.DemoPersona{UID: demo.NewPersonaID(), Key: per.Key, Name: per.Name, Address: addr})
 			for _, gr := range p.roles[per.Key] {
-				grants = append(grants, store.RoleAssignment{App: gr.App, Role: gr.Role, Kind: store.AssignPerson, Ref: addr, Until: team.Expires, How: store.AssignedByAdmin})
+				grants = append(grants, store.RoleAssignment{App: gr.App, Role: gr.Role, Kind: store.AssignPerson, Ref: addr, Until: visit.Expires, How: store.AssignedByAdmin})
 			}
 		}
 		if bad {
 			continue
 		}
-		err := p.st.CreateDemoTeam(ctx, team, grants, p.s.cfg.DemoMaxTeams)
+		err := p.st.CreateDemoVisit(ctx, visit, grants, p.s.cfg.DemoMaxVisits)
 		if errors.Is(err, store.ErrAddressTaken) {
 			continue
 		}
 		if err != nil {
-			return store.DemoTeam{}, err
+			return store.DemoVisit{}, err
 		}
 		p.s.forgetRoles()
-		slog.Info("personas: a team was made", "team", team.ID)
-		return team, nil
+		slog.Info("personas: a visit was made", "visit", visit.ID)
+		return visit, nil
 	}
-	return store.DemoTeam{}, errors.New("no unused address could be drawn")
+	return store.DemoVisit{}, errors.New("no unused address could be drawn")
 }
 
-// Revoke revokes a team, idempotently, under the lock a sign-in takes
+// Revoke revokes a visit, idempotently, under the lock a sign-in takes
 // to start a session, in this order:
 //
 //  1. Recorded by the restore guard, the personas are retired in one
 //     transaction: their codes, wrong-code counts, role assignments and
 //     rows are deleted and a tombstone is kept for each address. From then
 //     on no sign-in can start a session for them (personaSignInAllowed).
-//  2. A cutoff is written for each address, and their sessions and every
-//     session of the team are ended.
-//  3. The team is marked revoked.
+//  2. A cutoff is written for each address, and their sessions are ended,
+//     with every other session in the personas' domain whose address no
+//     live persona holds.
+//  3. The visit is marked revoked.
 //
-// If step 2 or 3 fails, the team is not marked revoked, so the next
-// call (the sweeper's, within a minute) ends the team's sessions again
-// by their team; the personas are already retired and cannot sign in
-// meanwhile. A team already marked revoked is answered as revoked.
+// If step 2 or 3 fails, the visit is not marked revoked, so the next
+// call (the sweeper's, within a minute) ends the sessions again: its
+// personas are retired by then, so their sessions are among those whose
+// address no live persona holds. The retired personas cannot sign in
+// meanwhile. A visit already marked revoked is answered as revoked.
 func (p *Personas) Revoke(ctx context.Context, id string) error {
-	team, err := p.team(ctx, id)
+	visit, err := p.visit(ctx, id)
 	if err != nil {
 		return err
 	}
-	if !team.Revoked.IsZero() {
+	if !visit.Revoked.IsZero() {
 		return nil
 	}
-	addrs := make([]string, 0, len(team.Personas))
+	addrs := make([]string, 0, len(visit.Personas))
 	set := map[string]bool{}
-	for _, per := range team.Personas {
+	for _, per := range visit.Personas {
 		addrs = append(addrs, per.Address)
 		set[per.Address] = true
 	}
@@ -366,38 +374,45 @@ func (p *Personas) Revoke(ctx context.Context, id string) error {
 	defer l.write.Unlock()
 	defer p.s.forgetRoles()
 	err = p.g.Revoke(ctx, func() ([]restoreguard.Removal, error) {
-		return []restoreguard.Removal{{Kind: KindDemoTeam, Args: []string{id}}}, nil
+		return []restoreguard.Removal{{Kind: KindDemoVisit, Args: []string{id}}}, nil
 	}, func() error {
-		_, err := p.st.RetireDemoTeam(ctx, id, p.s.now())
+		_, err := p.st.RetireDemoVisit(ctx, id, p.s.now())
 		return err
 	})
 	if err != nil {
 		return err
 	}
-	if err := p.s.revokeLocked(ctx, addrs, func(x *store.Session) bool { return set[x.Email] || x.Team == id }, p.s.now(), nil); err != nil {
+	live, err := p.st.DemoLiveAddresses(ctx)
+	if err != nil {
 		return err
 	}
-	if err := p.st.MarkDemoTeamRevoked(ctx, id, p.s.now()); err != nil {
+	retired := func(x *store.Session) bool {
+		return set[x.Email] || (strings.HasSuffix(x.Email, "@"+demo.AddressDomain) && !live[x.Email])
+	}
+	if err := p.s.revokeLocked(ctx, addrs, retired, p.s.now(), nil); err != nil {
 		return err
 	}
-	slog.Info("personas: a team was revoked", "team", id, "personas", len(addrs))
+	if err := p.st.MarkDemoVisitRevoked(ctx, id, p.s.now()); err != nil {
+		return err
+	}
+	slog.Info("personas: a visit was revoked", "visit", id, "personas", len(addrs))
 	return nil
 }
 
-// Sweep revokes every team past its expiry. A team that cannot be
+// Sweep revokes every visit past its expiry. A visit that cannot be
 // revoked is left for the next sweep, never dropped; the number left is
 // returned with the first error.
 func (p *Personas) Sweep(ctx context.Context) (int, error) {
 	// Tombstones older than tombstoneAge are pruned
 	// (store.PruneDemoTombstones). A failed prune is logged and the
-	// expired teams are revoked all the same.
+	// expired visits are revoked all the same.
 	if err := p.st.PruneDemoTombstones(ctx, p.s.now().Add(-tombstoneAge)); err != nil {
 		slog.Error("personas: old tombstones could not be pruned; the sweep goes on", "err", logErr(err))
 	}
 	if err := p.st.PruneDemoHandoffs(ctx, p.s.now(), p.s.now().Add(-p.s.cfg.OTPTTL)); err != nil {
 		slog.Error("personas: expired handoffs could not be pruned; the sweep goes on", "err", logErr(err))
 	}
-	ids, err := p.st.ExpiredDemoTeams(ctx, p.s.now())
+	ids, err := p.st.ExpiredDemoVisits(ctx, p.s.now())
 	if err != nil {
 		return 0, err
 	}
@@ -422,17 +437,17 @@ func (p *Personas) Sweep(ctx context.Context) (int, error) {
 // kept and every live persona.
 const tombstoneAge = 365 * 24 * time.Hour
 
-// teamSweepEvery is how often the sweeper looks for expired teams.
-const teamSweepEvery = time.Minute
+// visitSweepEvery is how often the sweeper looks for expired visits.
+const visitSweepEvery = time.Minute
 
-// StartSweeper sweeps at once and then every teamSweepEvery until ctx ends.
+// StartSweeper sweeps at once and then every visitSweepEvery until ctx ends.
 func (p *Personas) StartSweeper(ctx context.Context) {
 	go func() {
-		t := time.NewTicker(teamSweepEvery)
+		t := time.NewTicker(visitSweepEvery)
 		defer t.Stop()
 		for {
 			if left, err := p.Sweep(ctx); err != nil {
-				slog.Error("personas: expired teams are left for the next sweep", "left", left, "err", logErr(err))
+				slog.Error("personas: expired visits are left for the next sweep", "left", left, "err", logErr(err))
 			}
 			select {
 			case <-ctx.Done():
@@ -473,7 +488,7 @@ func tokenKey(r *http.Request) string {
 }
 
 // handleHandoff gives the Front desk a single-use handoff for one live
-// persona of a live team, and one destination on the demonstration's
+// persona of a live visit, and one destination on the demonstration's
 // domain. The token is returned once and stored only as its SHA-256.
 func (p *Personas) handleHandoff(w http.ResponseWriter, r *http.Request) {
 	if !p.handoffs.Allow(tokenKey(r)) {
@@ -481,7 +496,7 @@ func (p *Personas) handleHandoff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	if !demo.ValidTeamID(id) {
+	if !demo.ValidVisitID(id) {
 		apiError(w, http.StatusNotFound, "not found")
 		return
 	}
@@ -507,10 +522,10 @@ func (p *Personas) handleHandoff(w http.ResponseWriter, r *http.Request) {
 	sum := sha256.Sum256([]byte(tok))
 	now := p.s.now()
 	exp := now.Add(demoHandoffTTL)
-	ok, err := p.st.CreateDemoHandoff(r.Context(), sum[:], store.DemoHandoff{Team: id, UID: req.UID, Redirect: rd, Expires: exp}, demoMaxHandoffs, now)
+	ok, err := p.st.CreateDemoHandoff(r.Context(), sum[:], store.DemoHandoff{Visit: id, UID: req.UID, Redirect: rd, Expires: exp}, demoMaxHandoffs, now)
 	switch {
 	case errors.Is(err, store.ErrHandoffsFull):
-		apiError(w, http.StatusTooManyRequests, "the team holds as many unused handoffs as it may")
+		apiError(w, http.StatusTooManyRequests, "the visit holds as many unused handoffs as it may")
 	case err != nil:
 		slog.Error("personas: a handoff could not be made", "err", logErr(err))
 		apiError(w, http.StatusInternalServerError, "the handoff could not be made")

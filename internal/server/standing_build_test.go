@@ -135,47 +135,6 @@ func TestStandingHoldsBackTheAccessReviewNotice(t *testing.T) {
 	}
 }
 
-// The team's notice is not sent to a suspended address, and is recorded so
-// that the removal follows at the usual time.
-func TestStandingHoldsBackTheTeamNotice(t *testing.T) {
-	srv, _, _ := teamServer(t, nil)
-	ml := &mailLog{next: nil}
-	srv.sender = ml
-	ctx := context.Background()
-	now := srv.now()
-	if err := srv.store.SuspendAccess(ctx, "amy@example.com", "admin@example.com", now); err != nil {
-		t.Fatal(err)
-	}
-	for _, who := range []string{"amy@example.com", "bob@example.com"} {
-		srv.sendTeamNotice(ctx, store.TeamRole{App: "ledger", Team: "north", Email: who, Role: "user"}, now.Add(-166*day), now.Add(14*day), now)
-	}
-	ml.mu.Lock()
-	var toAmy, toBob int
-	for _, m := range ml.all {
-		switch m.To {
-		case "amy@example.com":
-			toAmy++
-		case "bob@example.com":
-			toBob++
-		}
-	}
-	ml.mu.Unlock()
-	if toAmy != 0 || toBob != 1 {
-		t.Errorf("team notices to the suspended address %d and to the other %d; want 0 and 1", toAmy, toBob)
-	}
-	notices, err := srv.store.ListTeamNotices(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	seen := map[string]bool{}
-	for _, n := range notices {
-		seen[n.Email] = true
-	}
-	if !seen["amy@example.com"] || !seen["bob@example.com"] {
-		t.Errorf("the notices recorded were %v; both must be recorded so the removal follows", seen)
-	}
-}
-
 // The new-browser notice is not sent to an address whose access is
 // suspended, and is sent to any other.
 func TestStandingHoldsBackTheNewBrowserNotice(t *testing.T) {

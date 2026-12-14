@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"log/slog"
@@ -50,8 +49,8 @@ func demoPersonaSettings(t *testing.T, c *config.Config, roleMap string) {
 	c.DemoPersonaRolesFile = path
 	c.DemoPersonasSubnet = netip.MustParsePrefix("172.30.0.0/24")
 	c.DemoPersonasTokenHashes = []string{hashOf(personasToken)}
-	c.DemoTeamMaxAge = 2 * time.Hour
-	c.DemoMaxTeams = 30
+	c.DemoVisitMaxAge = 2 * time.Hour
+	c.DemoMaxVisits = 30
 }
 
 // personasWorld is a demonstration server with its personas API, over the
@@ -93,13 +92,13 @@ func (w *personasWorld) call(method, path, tok string) *httptest.ResponseRecorde
 	return rec
 }
 
-func (w *personasWorld) create(t *testing.T) teamJSON {
+func (w *personasWorld) create(t *testing.T) visitJSON {
 	t.Helper()
 	rec := w.call(http.MethodPost, "/v1/demo/workspaces", personasToken)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create: %d %s", rec.Code, rec.Body)
 	}
-	var v teamJSON
+	var v visitJSON
 	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
 		t.Fatal(err)
 	}
@@ -177,21 +176,21 @@ func TestPersonasAPIRefusesWithoutTheToken(t *testing.T) {
 // members handler answer its paths as unknown.
 func TestPersonasAPIIsOnlyOnItsListener(t *testing.T) {
 	w := newPersonasWorld(t)
-	team := w.create(t)
-	paths := []string{"/v1/demo/workspaces", "/v1/demo/workspaces/" + team.ID, "/v1/demo/workspaces/" + team.ID + "/revoke"}
+	visit := w.create(t)
+	paths := []string{"/v1/demo/workspaces", "/v1/demo/workspaces/" + visit.ID, "/v1/demo/workspaces/" + visit.ID + "/revoke"} // retired-term-ok
 	answersAsUnknown(t, "public listener", w.srv.Handler(), paths)
 	answersAsUnknown(t, "members listener", w.srv.MembersHandler(), paths)
 }
 
-// P2, P3: an unknown, malformed or guessed ID is one 404; a team shows
+// P2, P3: an unknown, malformed or guessed ID is one 404; a visit shows
 // only its own personas, never a code.
-func TestPersonasTeamIDs(t *testing.T) {
+func TestPersonasVisitIDs(t *testing.T) {
 	w := newPersonasWorld(t)
 	a, b := w.create(t), w.create(t)
-	if !demo.ValidTeamID(a.ID) || a.ID == b.ID || len(a.Personas) != 3 {
-		t.Fatalf("teams %+v %+v", a, b)
+	if !demo.ValidVisitID(a.ID) || a.ID == b.ID || len(a.Personas) != 3 {
+		t.Fatalf("visits %+v %+v", a, b)
 	}
-	unknown := w.call(http.MethodGet, "/v1/demo/workspaces/"+demo.NewTeamID(), personasToken)
+	unknown := w.call(http.MethodGet, "/v1/demo/workspaces/"+demo.NewVisitID(), personasToken) // retired-term-ok
 	for _, id := range []string{"wnotreal", "x", "../" + a.ID, a.ID + "x", strings.ToUpper(a.ID), "w" + strings.Repeat("a", 26), "%00"} {
 		for _, m := range []string{http.MethodGet, http.MethodPost} {
 			path := "/v1/demo/workspaces/" + id
@@ -205,32 +204,32 @@ func TestPersonasTeamIDs(t *testing.T) {
 		}
 	}
 	rec := w.call(http.MethodGet, "/v1/demo/workspaces/"+a.ID, personasToken)
-	var got teamJSON
+	var got visitJSON
 	json.Unmarshal(rec.Body.Bytes(), &got)
 	for _, p := range got.Personas {
 		for _, q := range b.Personas {
 			if p.UID == q.UID || p.Address == q.Address {
-				t.Fatal("team A shows B's persona")
+				t.Fatal("visit A shows B's persona")
 			}
 		}
 	}
 	if strings.Contains(rec.Body.String(), "code") {
-		t.Errorf("a team's state mentions a code: %s", rec.Body)
+		t.Errorf("a visit's state mentions a code: %s", rec.Body)
 	}
 }
 
 // P4, P5: the three personas, their names, uids and addresses, and their
-// roles: person assignments ending with the team, as the role map says.
+// roles: person assignments ending with the visit, as the role map says.
 func TestPersonasAreMade(t *testing.T) {
 	w := newPersonasWorld(t)
-	team := w.create(t)
+	visit := w.create(t)
 	want := []string{"Alex Morgan", "Jamie Chen", "Taylor Reid"}
 	as, err := w.st.ListRoleAssignments(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	expires, _ := time.Parse(time.RFC3339, team.Expires)
-	for i, p := range team.Personas {
+	expires, _ := time.Parse(time.RFC3339, visit.Expires)
+	for i, p := range visit.Personas {
 		if p.Name != want[i] || !demo.ValidPersonaID(p.UID) || !demo.ValidAddress(p.Address) {
 			t.Errorf("persona %d: %+v", i, p)
 		}
@@ -277,34 +276,34 @@ func TestPersonaAddressCollisions(t *testing.T) {
 		}
 		return demo.NewAddress(p)
 	}
-	team, err := w.p.Create(ctx)
+	visit, err := w.p.Create(ctx)
 	if err != nil {
 		t.Fatalf("collisions were not drawn again: %v", err)
 	}
-	for _, p := range team.Personas {
+	for _, p := range visit.Personas {
 		if p.Address == first.Personas[0].Address || p.Address == live.Personas[0].Address {
 			t.Fatal("an issued address was issued again")
 		}
 	}
 	// Always colliding: nothing is made.
-	before := countTeams(t, w.st)
+	before := countVisits(t, w.st)
 	w.p.newAddress = func(demo.Persona) string { return first.Personas[0].Address }
 	if _, err := w.p.Create(ctx); err == nil {
-		t.Fatal("a team was made from a retired address")
+		t.Fatal("a visit was made from a retired address")
 	}
 	// An address of the wrong form is never stored.
 	w.p.newAddress = func(demo.Persona) string { return "boss@example.com" }
 	if _, err := w.p.Create(ctx); err == nil {
-		t.Fatal("a team was made with an address outside the grammar")
+		t.Fatal("a visit was made with an address outside the grammar")
 	}
-	if after := countTeams(t, w.st); after != before {
-		t.Errorf("refused creations left %d teams", after-before)
+	if after := countVisits(t, w.st); after != before {
+		t.Errorf("refused creations left %d visits", after-before)
 	}
 }
 
-func countTeams(t *testing.T, st *store.SQLite) int {
+func countVisits(t *testing.T, st *store.SQLite) int {
 	t.Helper()
-	ids, err := st.ExpiredDemoTeams(context.Background(), time.Now().Add(1000*time.Hour))
+	ids, err := st.ExpiredDemoVisits(context.Background(), time.Now().Add(1000*time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,31 +340,27 @@ func rolesServerWithManifest(t *testing.T, manifest string) (*Server, *captureSe
 
 // P6, P15: revocation ends the personas' sessions, refuses a code requested
 // before it, deletes codes and roles, keeps tombstones, leaves another
-// team alone, and is idempotent. Each persona session carries its
-// team as the session's team, and B's notes are unchanged by A's revocation.
+// visit alone, and is idempotent. A persona's notes carry no team or
+// tenant claim, and B is still admitted after A's revocation. // retired-term-ok
 func TestPersonasRevocation(t *testing.T) {
 	w := demoSignInWorld(t)
 	ctx := context.Background()
 	a, b := w.create(t), w.create(t)
 	alexA := a.Personas[0].Address
+	withMLDSASigner(t, w.srv)
 	ca, cb := newClient(t, w.srv.Handler()), newClient(t, w.srv.Handler())
-	// Each sign-in gives the session its team.
 	w.signInPersona(t, ca, a, 0)
 	w.signInPersona(t, cb, b, 0)
-	teamOf := func(c *client) string {
+	admitted := func(c *client) bool {
 		rec := c.get("/verify", roleGuard("canteen", ""))
 		if rec.Code != http.StatusOK {
-			return ""
+			return false
 		}
-		var m map[string]any
-		parts := strings.Split(rec.Result().Header.Get("Remote-Assertion"), ".")
-		raw, _ := base64.RawURLEncoding.DecodeString(parts[1])
-		json.Unmarshal(raw, &m)
-		s, _ := m["team"].(string)
-		return s
+		noTeamIn(t, "a persona", rec)
+		return true
 	}
-	if teamOf(ca) != a.ID || teamOf(cb) != b.ID {
-		t.Fatalf("notes carry %q and %q", teamOf(ca), teamOf(cb))
+	if !admitted(ca) || !admitted(cb) {
+		t.Fatal("a persona was not admitted")
 	}
 	// A code requested for Jamie in A before the revocation.
 	pending := newClient(t, w.srv.Handler())
@@ -382,14 +377,14 @@ func TestPersonasRevocation(t *testing.T) {
 		t.Fatalf("revoke: %d %s", rec.Code, rec.Body)
 	}
 	for _, x := range w.srv.live.byID {
-		if x.Email == alexA || x.Team == a.ID {
-			t.Errorf("a session of team A is still live after the revocation")
+		if x.Email == alexA {
+			t.Errorf("a session of visit A is still live after the revocation")
 		}
 	}
 	rows, _ := w.st.ListSessions(ctx, w.srv.now())
 	for _, x := range rows {
 		if x.Email == alexA {
-			t.Error("a session row of team A is still stored after the revocation")
+			t.Error("a session row of visit A is still stored after the revocation")
 		}
 	}
 	wantLogin(t, "A's session after the revocation", ca.get("/verify", roleGuard("canteen", "")))
@@ -399,8 +394,8 @@ func TestPersonasRevocation(t *testing.T) {
 			t.Error("a code requested before the revocation signed Jamie in")
 		}
 	}
-	if teamOf(cb) != b.ID {
-		t.Error("B's session changed with A's revocation")
+	if !admitted(cb) {
+		t.Error("B's session ended with A's revocation")
 	}
 	for _, p := range a.Personas {
 		if dead, _ := w.st.DemoTombstoned(ctx, p.Address); !dead {
@@ -432,21 +427,21 @@ func TestPersonasRevocation(t *testing.T) {
 func TestPersonasRevocationRacesASignIn(t *testing.T) {
 	for i := range 15 {
 		w := demoSignInWorld(t)
-		team := w.create(t)
-		addr := team.Personas[0].Address
+		visit := w.create(t)
+		addr := visit.Personas[0].Address
 		c := newClient(t, w.srv.Handler())
-		_, h := w.handoffFor(t, team, 0, testRD)
+		_, h := w.handoffFor(t, visit, 0, testRD)
 		start(c, h, testFrontDesk)
 		w.sender.reset()
 		w.ownPost(c, "/demo/send", nil)
 		code := w.sender.code()
 		var wg sync.WaitGroup
 		wg.Go(func() { w.ownPost(c, "/verify-code", url.Values{"code": {code}, "rd": {testRD}}) })
-		wg.Go(func() { w.p.Revoke(context.Background(), team.ID) })
+		wg.Go(func() { w.p.Revoke(context.Background(), visit.ID) })
 		wg.Wait()
 		// Whatever the order, the revocation is complete and no session of
 		// the persona is live.
-		if err := w.p.Revoke(context.Background(), team.ID); err != nil {
+		if err := w.p.Revoke(context.Background(), visit.ID); err != nil {
 			t.Fatal(err)
 		}
 		for _, x := range w.srv.live.byID {
@@ -460,14 +455,14 @@ func TestPersonasRevocationRacesASignIn(t *testing.T) {
 	}
 }
 
-// P9, P17: the sweeper revokes an expired team through the same path,
-// is idempotent across a restart mid-sweep, and leaves a team it could
+// P9, P17: the sweeper revokes an expired visit through the same path,
+// is idempotent across a restart mid-sweep, and leaves a visit it could
 // not revoke for the next sweep.
 func TestPersonasSweeper(t *testing.T) {
 	w := newPersonasWorld(t)
 	ctx := context.Background()
 	old := w.create(t)
-	w.srv.cfg.DemoTeamMaxAge = 10 * time.Hour
+	w.srv.cfg.DemoVisitMaxAge = 10 * time.Hour
 	fresh := w.create(t)
 	expires, _ := time.Parse(time.RFC3339, old.Expires)
 	later := expires.Add(time.Second)
@@ -481,13 +476,13 @@ func TestPersonasSweeper(t *testing.T) {
 	if err != nil || left != 0 {
 		t.Fatalf("sweep: %d left, %v", left, err)
 	}
-	if ids, _ := w.st.ExpiredDemoTeams(ctx, later); len(ids) != 0 {
-		t.Errorf("expired teams left: %v", ids)
+	if ids, _ := w.st.ExpiredDemoVisits(ctx, later); len(ids) != 0 {
+		t.Errorf("expired visits left: %v", ids)
 	}
 	if rec := w.call(http.MethodGet, "/v1/demo/workspaces/"+fresh.ID, personasToken); !strings.Contains(rec.Body.String(), `"state":"live"`) {
-		t.Errorf("the sweeper revoked a live team: %s", rec.Body)
+		t.Errorf("the sweeper revoked a live visit: %s", rec.Body)
 	}
-	// A sweep that fails is not dropped: the team is still expired
+	// A sweep that fails is not dropped: the visit is still expired
 	// and the next sweep revokes it.
 	w.srv.now = func() time.Time { return later.Add(2 * time.Hour) }
 	w.st.Close()
@@ -499,20 +494,20 @@ func TestPersonasSweeper(t *testing.T) {
 // P10: at the limit, creation is refused and nothing is written.
 func TestPersonasCapacity(t *testing.T) {
 	w := newPersonasWorld(t)
-	w.srv.cfg.DemoMaxTeams = 2
+	w.srv.cfg.DemoMaxVisits = 2
 	w.create(t)
 	w.create(t)
 	rec := w.call(http.MethodPost, "/v1/demo/workspaces", personasToken)
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("over the limit: %d", rec.Code)
 	}
-	if n := countTeams(t, w.st); n != 2 {
-		t.Errorf("%d teams after a refusal", n)
+	if n := countVisits(t, w.st); n != 2 {
+		t.Errorf("%d visits after a refusal", n)
 	}
 }
 
 // P8: a revocation is recorded, and a restore of a database from before it
-// retires the team again: tombstones, no personas, no roles.
+// retires the visit again: tombstones, no personas, no roles.
 func TestPersonasRevocationSurvivesARestore(t *testing.T) {
 	ctx := context.Background()
 	rw := newRestoreWorld(t)
@@ -524,27 +519,27 @@ func TestPersonasRevocationSurvivesARestore(t *testing.T) {
 		}
 		return p
 	}
-	team, err := newP().Create(ctx)
+	visit, err := newP().Create(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	backup := rw.backup()
-	if err := newP().Revoke(ctx, team.ID); err != nil {
+	if err := newP().Revoke(ctx, visit.ID); err != nil {
 		t.Fatal(err)
 	}
 	rw.restore(backup)
-	for _, p := range team.Personas {
+	for _, p := range visit.Personas {
 		if dead, err := rw.st.DemoTombstoned(ctx, p.Address); err != nil || !dead {
 			t.Errorf("after the restore, %s has no tombstone (%v)", p.Name, err)
 		}
 	}
-	got, ok, err := rw.st.DemoTeamByID(ctx, team.ID)
+	got, ok, err := rw.st.DemoVisitByID(ctx, visit.ID)
 	if err != nil || !ok || got.Revoked.IsZero() || len(got.Personas) != 0 {
 		t.Errorf("after the restore: %+v %v %v", got, ok, err)
 	}
 	as, _ := rw.st.ListRoleAssignments(ctx, "")
 	for _, a := range as {
-		for _, p := range team.Personas {
+		for _, p := range visit.Personas {
 			if a.Ref == p.Address {
 				t.Errorf("after the restore, %s holds %s", p.Name, a.Role)
 			}
@@ -559,12 +554,12 @@ func TestPersonasLogNoAddressOrToken(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo})))
 	defer slog.SetDefault(prev)
 	w := newPersonasWorld(t)
-	team := w.create(t)
-	w.call(http.MethodGet, "/v1/demo/workspaces/"+team.ID, personasToken)
+	visit := w.create(t)
+	w.call(http.MethodGet, "/v1/demo/workspaces/"+visit.ID, personasToken) // retired-term-ok
 	w.call(http.MethodPost, "/v1/demo/workspaces", "wrong-token")
-	w.call(http.MethodPost, "/v1/demo/workspaces/"+team.ID+"/revoke", personasToken)
+	w.call(http.MethodPost, "/v1/demo/workspaces/"+visit.ID+"/revoke", personasToken) // retired-term-ok
 	out := buf.String()
-	for _, p := range team.Personas {
+	for _, p := range visit.Personas {
 		if strings.Contains(out, p.Address) {
 			t.Errorf("the log names %s's address", p.Name)
 		}
@@ -580,7 +575,7 @@ func TestPersonasLogNoAddressOrToken(t *testing.T) {
 // own limit.
 func TestPersonasCreateRateLimit(t *testing.T) {
 	w := newPersonasWorld(t)
-	w.srv.cfg.DemoMaxTeams = 100
+	w.srv.cfg.DemoMaxVisits = 100
 	w.srv.cfg.DemoPersonasTokenHashes = append(w.srv.cfg.DemoPersonasTokenHashes, hashOf(personasNextToken))
 	p, err := w.srv.NewPersonas(w.st, restoreguard.Open("", w.st, time.Now))
 	if err != nil {
@@ -605,11 +600,11 @@ func TestPersonasCreateRateLimit(t *testing.T) {
 func TestPersonasTombstonesArePruned(t *testing.T) {
 	w := newPersonasWorld(t)
 	ctx := context.Background()
-	team := w.create(t)
-	if err := w.p.Revoke(ctx, team.ID); err != nil {
+	visit := w.create(t)
+	if err := w.p.Revoke(ctx, visit.ID); err != nil {
 		t.Fatal(err)
 	}
-	addr := team.Personas[0].Address
+	addr := visit.Personas[0].Address
 	start := w.srv.now()
 	w.srv.now = func() time.Time { return start.Add(tombstoneAge - time.Hour) }
 	if _, err := w.p.Sweep(ctx); err != nil {
@@ -646,12 +641,12 @@ func TestPersonaSignInWithoutTheAPI(t *testing.T) {
 func TestPersonaSignInOnlyForALivePersona(t *testing.T) {
 	w := newPersonasWorld(t)
 	ctx := context.Background()
-	team := w.create(t)
-	addr := team.Personas[0].Address
+	visit := w.create(t)
+	addr := visit.Personas[0].Address
 	if err := w.srv.personaSignInAllowed(ctx, addr); err != nil {
 		t.Fatalf("a live persona: %v", err)
 	}
-	if err := w.p.Revoke(ctx, team.ID); err != nil {
+	if err := w.p.Revoke(ctx, visit.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.srv.personaSignInAllowed(ctx, addr); err == nil {
@@ -662,5 +657,34 @@ func TestPersonaSignInOnlyForALivePersona(t *testing.T) {
 	}
 	if err := w.srv.personaSignInAllowed(ctx, "amy@example.com"); err != nil {
 		t.Errorf("an ordinary address: %v", err)
+	}
+}
+
+// A revocation whose sessions step failed is finished by the next call: the
+// personas are retired by then, so Revoke no longer knows their addresses,
+// and ends their sessions as those of addresses no live persona holds. The
+// sessions of another visit's live personas are left alone.
+func TestPersonasRevocationRetryEndsRetiredPersonasSessions(t *testing.T) {
+	w := demoSignInWorld(t)
+	ctx := context.Background()
+	a, b := w.create(t), w.create(t)
+	ca, cb := newClient(t, w.srv.Handler()), newClient(t, w.srv.Handler())
+	w.signInPersona(t, ca, a, 0)
+	w.signInPersona(t, cb, b, 0)
+	// Step 1 of an earlier Revoke, with steps 2 and 3 never reached.
+	if _, err := w.st.RetireDemoVisit(ctx, a.ID, w.srv.now()); err != nil {
+		t.Fatal(err)
+	}
+	if !w.personaLive(a.Personas[0].Address) {
+		t.Fatal("the test needs A's session to outlive the retirement")
+	}
+	if err := w.p.Revoke(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if w.personaLive(a.Personas[0].Address) {
+		t.Error("a retired persona's session outlived the retried revocation")
+	}
+	if !w.personaLive(b.Personas[0].Address) {
+		t.Error("the retried revocation ended another visit's session")
 	}
 }

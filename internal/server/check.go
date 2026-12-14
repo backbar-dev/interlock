@@ -28,7 +28,8 @@ type prepared struct {
 // prepare makes every check New makes before it reads the store: the
 // templates, the at-rest key, the auth origin, the app-roles manifest, and the
 // signing key with the published key set.
-// It neither reads nor writes the store, so -check-config runs it as it is.
+// It never writes the store, and reads it only, without migrating it, to
+// explain a manifest refused for a team line, so -check-config runs it as it is.
 // Each manifest line the parser skips is passed to skipped.
 func prepare(cfg *config.Config, skipped func(string, ...any)) (*prepared, error) {
 	p := &prepared{loc: cfg.DisplayLocation}
@@ -54,6 +55,10 @@ func prepare(cfg *config.Config, skipped func(string, ...any)) (*prepared, error
 		return nil, fmt.Errorf("AUTH_PUBLIC_URL must be an absolute http or https URL with a host, such as https://auth.example.org")
 	}
 	if p.appRoles, err = loadAppRoles(cfg.AppRolesFile, cfg.Domain, skipped); err != nil {
+		if len(p.appRoles.RemovedTeamApps) > 0 {
+			// Read only: the refusal names what each app holds.
+			return nil, fmt.Errorf("%w. %s", err, teamAppRefusal(p.appRoles, cfg.SQLitePath, time.Now()))
+		}
 		return nil, err
 	}
 	if err := refuseAuthHostApps(cfg.PublicURL, p.appRoles); err != nil {

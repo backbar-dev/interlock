@@ -8,7 +8,7 @@ weight: 14
 lastmod: 2026-12-08
 ---
 
-This page records the owner's decisions of 8 December 2026 on how the administration pages describe access, and the approved designs of two pages. It describes no running behaviour, and nothing in it has been built. The [administration proposal](../admin-simplification.md) sets out the full page map, and the [teams page](../../teams.md) sets out the rules for what this page now calls a team.
+This page records the owner's decisions of 8 December 2026 on how the administration pages describe access, and the approved designs of two pages. It describes no running behaviour, and nothing in it has been built. The [administration proposal](../admin-simplification.md) sets out the full page map. Teams were removed from Backbar on 15 December 2026, so the team's page and the words for teams below will not be built.
 
 ## How the pages describe access
 
@@ -60,4 +60,4 @@ The names, addresses and apps are examples. The pages fill in the real ones.
 
 ## The mockups
 
-The two mockups are static pages built on the real administration stylesheet and icons, as the gateway rendered them at commit e9dd6e6. Their sources are in the repository at `design/mockups/`, and they open in any browser. The one new icon, two people for a team, is defined in them.
+The mockups were static pages built on the real administration stylesheet and icons, as the gateway rendered them at commit e9dd6e6. The person's page is in the repository at `design/mockups/`, and opens in any browser. The team's page was removed with teams.

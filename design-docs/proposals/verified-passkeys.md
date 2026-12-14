@@ -122,8 +122,6 @@ page changes, no handler answers, and no passkey is stored as verified.
 
 - **Rollback.** A release from before this change does not void pending
   setup codes when it restores a backup.
-- **Team apps.** The rule composes with `@team`: the passkey check comes
-  first, then the team check.
 - **The scaffold** must render the line from an app's snippet before any
   server can use the rule.
 

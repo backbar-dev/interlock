@@ -274,14 +274,14 @@ func TestAppPageListsPeopleGroupsPathsAndOrphans(t *testing.T) {
 	// Standard build only: uses the admin pages, which the demonstration build does not route.
 	standardOnly(t)
 	srv, _, c := appsAdmin(t)
-	mustAssign(t, srv, store.RoleAssignment{App: "enquiries", Role: "admin", Kind: store.AssignPerson, Ref: "p@example.org", How: store.AssignedByAdmin, CreatedBy: "smithteam@example.com"})
+	mustAssign(t, srv, store.RoleAssignment{App: "enquiries", Role: "admin", Kind: store.AssignPerson, Ref: "p@example.org", How: store.AssignedByAdmin, CreatedBy: "smithjones@example.com"})
 	mustDomainGroup(t, srv, "staff", "example.com")
 	mustAssign(t, srv, store.RoleAssignment{App: "enquiries", Role: "editor", Kind: store.AssignDomainGroup, Ref: "staff"})
 	mustAssign(t, srv, store.RoleAssignment{App: "enquiries", Role: "user", Kind: store.AssignNetwork, Ref: "campus"})
 	body := html.UnescapeString(c.get("/admin/apps/enquiries", nil).Body.String())
 	for _, want := range []string{
 		"User and Administrator", "One path, listed below",
-		"People given a role directly", "p@example.org", "By smithteam, ", "No end date",
+		"People given a role directly", "p@example.org", "By smithjones, ", "No end date",
 		"Groups and settings", "Anyone on the Campus network, without signing in",
 		msgLeftoverHeading, msgLeftoverNote, "editor",
 		"Nothing: open to everyone", "Read before signing in", "The Administrator role", "The User role, or any other",

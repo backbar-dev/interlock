@@ -2,7 +2,8 @@
 
 Status: a design. The owner approved the direction and the words on
 14 December 2026, and answered the three questions that the independent
-review raised. [The review](standing-review.md) lists its findings, and the
+review raised. Teams were removed from Backbar on 15 December 2026, so what
+this design says about teams no longer applies. [The review](standing-review.md) lists its findings, and the
 tests beside the code were written from this design before any code.
 
 ## The problem

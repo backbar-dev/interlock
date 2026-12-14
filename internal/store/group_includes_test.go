@@ -84,11 +84,11 @@ func TestGroupIncludesCascadeOnDelete(t *testing.T) {
 func TestAddGroupMembersReportsNewOnly(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	mustGroups(t, s, "team")
-	if err := addGroupMember(ctx, s, "team", "old@x.org"); err != nil {
+	mustGroups(t, s, "nurses")
+	if err := addGroupMember(ctx, s, "nurses", "old@x.org"); err != nil {
 		t.Fatal(err)
 	}
-	added, err := s.AddGroupMembers(ctx, "team", []string{"old@x.org", "new1@x.org", "new2@x.org"})
+	added, err := s.AddGroupMembers(ctx, "nurses", []string{"old@x.org", "new1@x.org", "new2@x.org"})
 	if err != nil {
 		t.Fatal(err)
 	}

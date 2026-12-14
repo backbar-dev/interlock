@@ -5,7 +5,7 @@ package store
 import "testing"
 
 // A demonstration database this release has opened must still open under a
-// release from before the rename to team. That release's schema runs these
+// release from before the workspace was renamed. That release's schema runs these // retired-term-ok
 // statements (from main at e9dd6e6) on every start, and its queries name the
 // same columns, so the demonstration tables keep their old names on disk.
 func TestDemoSchemaOpensUnderTheOldRelease(t *testing.T) {

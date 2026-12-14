@@ -83,7 +83,7 @@ func TestReadersPageRows(t *testing.T) {
 	})
 	ctx := context.Background()
 	srv.store.CreateGroup(ctx, "coordinators", "")
-	srv.store.CreateGroup(ctx, "zeds", "Zed team")
+	srv.store.CreateGroup(ctx, "zeds", "Zed staff")
 	addGroupMember(ctx, srv.store, "zeds", "amy@example.com")
 	srv.store.ApproveMemberReader(ctx, "digest", "coordinators", "admin@example.com", srv.now())
 	c := newClient(t, srv.Handler())
@@ -99,7 +99,7 @@ func TestReadersPageRows(t *testing.T) {
 	if strings.Count(page, `<div class="rrow">`) != 3 || strings.Count(page, `<div class="act">`) != 3 {
 		t.Error("not one row of four cells per pair")
 	}
-	if !strings.Contains(page, `<a class="tok" href="/admin/groups/zeds" title="Zed team"><svg class="bb-sym bb-sym--16 bb-sym--alone ico" aria-hidden="true"><use href="#bb-sym-list"/></svg><span class="l">Zed team</span><span class="n">1</span></a>`) {
+	if !strings.Contains(page, `<a class="tok" href="/admin/groups/zeds" title="Zed staff"><svg class="bb-sym bb-sym--16 bb-sym--alone ico" aria-hidden="true"><use href="#bb-sym-list"/></svg><span class="l">Zed staff</span><span class="n">1</span></a>`) {
 		t.Error("the group is not drawn as a token with its kind and size")
 	}
 	if !strings.Contains(page, `<span class="tok static gone" title="This group does not exist yet.">`) {
@@ -117,7 +117,7 @@ func TestReadersPageRows(t *testing.T) {
 	}
 	// The confirmation swaps the row's action cell, and the strip asks.
 	page = c.get("/admin/app-feeds?"+url.Values{"confirm": {"approve"}, "app": {"alpha"}, "group": {"zeds"}}.Encode(), nil).Body.String()
-	if !strings.Contains(page, `<div class="rrow hit">`) || !strings.Contains(page, `<div class="rstrip ask" role="status"><i aria-hidden="true"></i><span>Starting the feed sends Alpha the email address of everyone in Zed team, and keeps Alpha up to date as the group changes.</span></div>`) ||
+	if !strings.Contains(page, `<div class="rrow hit">`) || !strings.Contains(page, `<div class="rstrip ask" role="status"><i aria-hidden="true"></i><span>Starting the feed sends Alpha the email address of everyone in Zed staff, and keeps Alpha up to date as the group changes.</span></div>`) ||
 		!strings.Contains(page, `<a class="btnlink quiet" href="/admin/app-feeds">Cancel</a>`) {
 		t.Error("the confirmation is not drawn in place")
 	}
@@ -125,7 +125,7 @@ func TestReadersPageRows(t *testing.T) {
 	csrf := adminCSRF(t, c, "/admin/app-feeds?confirm=approve&app=alpha&group=zeds")
 	c.postForm("/admin/member-readers/approve", url.Values{"csrf": {csrf}, "app": {"alpha"}, "group": {"zeds"}})
 	page = c.get("/admin/app-feeds", nil).Body.String()
-	if !strings.Contains(page, `<span>The feed of Zed team to Alpha has started.</span>`) || !strings.Contains(page, `<span class="l">Feeding</span>`) {
+	if !strings.Contains(page, `<span>The feed of Zed staff to Alpha has started.</span>`) || !strings.Contains(page, `<span class="l">Feeding</span>`) {
 		t.Error("the result does not name the group by its label")
 	}
 }

@@ -20,7 +20,7 @@ A list is a named set of email addresses that can hold roles.
 
 ## Allowed
 
-- A list can hold a role in any app that does not use teams.
+- A list can hold a role in any app.
 - A list can include other lists.
 - A list can be kept by hand or filled from a feed.
 - A person on a list who is not staff signs in as visiting.
@@ -54,7 +54,7 @@ Putting an outside person on a list that holds a role above User does not give t
 
 ```text
 status built
-can 1: code internal/roles/resolve.go Held; test TestVerifyGuestRoles; test TestAppWideSourcesGiveNothingInTeamApp
+can 1: code internal/roles/resolve.go Held; test TestVerifyGuestRoles
 can 2: code internal/store/sqlite_groups.go AddGroupInclude; test TestGroupsForEmailFollowsIncludes; test TestIncludedGroupAdmitsThroughGate
 can 3: code internal/server/group_feeds.go syncFeed; test TestBulkAddShowsConfirmationThenAddsTicked; test TestFeedSyncCreatesAndUpdatesGroup
 can 4: code internal/server/app_roles_signin.go loginRole; test TestRoleOnlyPersonIsAMember; test TestListAssignmentIgnoresTierToken

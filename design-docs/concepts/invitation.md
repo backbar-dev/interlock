@@ -29,7 +29,7 @@ An invitation is an emailed link that gives one person one role in one app, once
 - The link only gives access once the person signs in with a code sent to the invited address.
 - The link only works for the invited address.
 - An invited person signs in as visiting, not as staff.
-- An invitation cannot give a role reserved for cards, or a role in an app that uses teams.
+- An invitation cannot give a role reserved for cards.
 - The link works for 14 days.
 
 ## Ends when
@@ -60,7 +60,7 @@ can 2: code internal/server/admin_invite_send.go planInvites; test TestInvitatio
 never 1: code internal/server/invite_public.go handleInviteLink; code internal/server/invite_public.go acceptInvite; test TestOpenInvitationSignsInOnlyThroughItsCodeStep; test TestInvitationAcceptedByLinkAndCode
 never 2: code internal/store/invitations.go AcceptInvitation; test TestInvitationLinkWrongAddress
 never 3: code internal/server/app_roles_signin.go knownRoleChecked; code internal/server/app_roles_signin.go loginRole; test TestInviteeIsAMember
-never 4: code internal/server/invite_public.go acceptInvite; test TestCardRoleInvitationGivesNothing; test TestTeamInvitationIsNotAccepted
+never 4: code internal/server/invite_public.go acceptInvite; test TestCardRoleInvitationGivesNothing
 never 5: code internal/store/invitations.go Open; test TestExpiredInvitation; test TestInvitationWithdrawnOrExpiredCannotBeAccepted
 ends 1: code internal/store/invitations.go AcceptInvitation; test TestInvitationLifecycle; test TestInvitationAcceptedByLinkAndCode
 ends 2: code internal/store/invitations.go Open; test TestExpiredInvitation; test TestFailedDeliveryClosesTheInvitation; test TestResendAndWithdrawEndTheOldLink

@@ -29,7 +29,7 @@ declares, who the gateway gives them to, and who may sign in.
 and its records. [Break-glass cards](break-glass-cards.md) explains emergency
 access by QR code and the risk it carries.
 [The concept register](concepts/_index.md) sets out each thing a sysadmin meets on one sheet, and a check fails when the code and a sheet disagree.
-[Teams](teams.md) records the decision on what a team is, how teams are stored and the order of work to bring the code into line. [What the gateway holds](what-the-gateway-holds.md) lists the records the
+[What the gateway holds](what-the-gateway-holds.md) lists the records the
 gateway keeps and how each is protected.
 [Security hardening](security-hardening.md) gathers the defences in one place,
 and [Reviews](reviews.md) records how the gateway has been reviewed and what

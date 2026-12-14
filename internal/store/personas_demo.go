@@ -1,6 +1,6 @@
 //go:build demo
 
-// The demonstration's teams and personas. Only a demonstration build
+// The demonstration's visits and personas. Only a demonstration build
 // compiles this file, and only a demonstration database has these tables.
 
 package store
@@ -55,7 +55,7 @@ func demoTables(tx *sql.Tx) error {
 	return err
 }
 
-// DemoPersona is one persona of a team.
+// DemoPersona is one persona of a visit.
 type DemoPersona struct {
 	UID     string
 	Key     string
@@ -63,8 +63,8 @@ type DemoPersona struct {
 	Address string
 }
 
-// DemoTeam is a visit's team and its personas.
-type DemoTeam struct {
+// DemoVisit is a visit and its personas.
+type DemoVisit struct {
 	ID       string
 	Created  time.Time
 	Expires  time.Time
@@ -73,20 +73,20 @@ type DemoTeam struct {
 }
 
 var (
-	// ErrAddressTaken is CreateDemoTeam's refusal of an address that
+	// ErrAddressTaken is CreateDemoVisit's refusal of an address that
 	// a live persona holds or a retired one held; the caller draws again.
 	ErrAddressTaken = errors.New("a persona's address has been issued before")
-	// ErrTeamsFull is its refusal when the live teams are at the
+	// ErrVisitsFull is its refusal when the live visits are at the
 	// limit.
-	ErrTeamsFull = errors.New("the demonstration holds as many live teams as it may")
+	ErrVisitsFull = errors.New("the demonstration holds as many live visits as it may")
 )
 
-// CreateDemoTeam stores a team, its personas and their role
-// grants, all or nothing, in one transaction: refused with ErrTeamsFull
-// when max teams are live, and with ErrAddressTaken when any address
+// CreateDemoVisit stores a visit, its personas and their role
+// grants, all or nothing, in one transaction: refused with ErrVisitsFull
+// when max visits are live, and with ErrAddressTaken when any address
 // is held by a persona or a tombstone. Each grant is a person assignment
-// ending at the team's expiry.
-func (s *SQLite) CreateDemoTeam(ctx context.Context, w DemoTeam, grants []RoleAssignment, max int) error {
+// ending at the visit's expiry.
+func (s *SQLite) CreateDemoVisit(ctx context.Context, w DemoVisit, grants []RoleAssignment, max int) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -97,7 +97,7 @@ func (s *SQLite) CreateDemoTeam(ctx context.Context, w DemoTeam, grants []RoleAs
 		return err
 	}
 	if live >= max {
-		return ErrTeamsFull
+		return ErrVisitsFull
 	}
 	for _, p := range w.Personas {
 		var n int
@@ -133,10 +133,10 @@ func (s *SQLite) CreateDemoTeam(ctx context.Context, w DemoTeam, grants []RoleAs
 	return tx.Commit()
 }
 
-// DemoTeamByID returns a team and its live personas; ok is false
+// DemoVisitByID returns a visit and its live personas; ok is false
 // for one that was never made.
-func (s *SQLite) DemoTeamByID(ctx context.Context, id string) (DemoTeam, bool, error) {
-	w := DemoTeam{ID: id}
+func (s *SQLite) DemoVisitByID(ctx context.Context, id string) (DemoVisit, bool, error) {
+	w := DemoVisit{ID: id}
 	var created, expires, revoked int64
 	err := s.db.QueryRowContext(ctx, `SELECT created_at, expires_at, revoked_at FROM demo_workspaces WHERE id = ?`, id).Scan(&created, &expires, &revoked)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -164,14 +164,14 @@ func (s *SQLite) DemoTeamByID(ctx context.Context, id string) (DemoTeam, bool, e
 	return w, true, rows.Err()
 }
 
-// RetireDemoTeam retires a team's personas, in one transaction:
+// RetireDemoVisit retires a visit's personas, in one transaction:
 // their codes, wrong-code counts and role assignments are deleted, their
 // rows are deleted, a tombstone is kept for each address, and the
-// team's handoffs are deleted. It does not
-// mark the team revoked (MarkDemoTeamRevoked), which comes once
-// the sessions are ended. It is idempotent: a team already retired, or
+// visit's handoffs are deleted. It does not
+// mark the visit revoked (MarkDemoVisitRevoked), which comes once
+// the sessions are ended. It is idempotent: a visit already retired, or
 // never made, changes nothing. It returns the addresses it retired.
-func (s *SQLite) RetireDemoTeam(ctx context.Context, id string, now time.Time) ([]string, error) {
+func (s *SQLite) RetireDemoVisit(ctx context.Context, id string, now time.Time) ([]string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -215,9 +215,9 @@ func (s *SQLite) RetireDemoTeam(ctx context.Context, id string, now time.Time) (
 	return addrs, tx.Commit()
 }
 
-// ExpiredDemoTeams lists the live teams whose expiry has passed
+// ExpiredDemoVisits lists the live visits whose expiry has passed
 // at now.
-func (s *SQLite) ExpiredDemoTeams(ctx context.Context, now time.Time) ([]string, error) {
+func (s *SQLite) ExpiredDemoVisits(ctx context.Context, now time.Time) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id FROM demo_workspaces WHERE revoked_at = 0 AND expires_at <= ? ORDER BY expires_at`, now.Unix())
 	if err != nil {
 		return nil, err
@@ -242,15 +242,33 @@ func (s *SQLite) DemoTombstoned(ctx context.Context, address string) (bool, erro
 }
 
 // DemoPersonaByAddress returns the live persona with this address and its
-// team; ok is false for an address no live persona holds.
+// visit; ok is false for an address no live persona holds.
 func (s *SQLite) DemoPersonaByAddress(ctx context.Context, address string) (DemoPersona, string, bool, error) {
 	var p DemoPersona
-	var team string
-	err := s.db.QueryRowContext(ctx, `SELECT uid, key, name, address, workspace FROM demo_personas WHERE address = ?`, address).Scan(&p.UID, &p.Key, &p.Name, &p.Address, &team)
+	var visit string
+	err := s.db.QueryRowContext(ctx, `SELECT uid, key, name, address, workspace FROM demo_personas WHERE address = ?`, address).Scan(&p.UID, &p.Key, &p.Name, &p.Address, &visit) // retired-term-ok
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, "", false, nil
 	}
-	return p, team, err == nil, err
+	return p, visit, err == nil, err
+}
+
+// DemoLiveAddresses returns the address of every live persona.
+func (s *SQLite) DemoLiveAddresses(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT address FROM demo_personas`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var a string
+		if err := rows.Scan(&a); err != nil {
+			return nil, err
+		}
+		out[a] = true
+	}
+	return out, rows.Err()
 }
 
 // PruneDemoTombstones deletes the tombstones of addresses retired before
@@ -260,29 +278,29 @@ func (s *SQLite) PruneDemoTombstones(ctx context.Context, cutoff time.Time) erro
 	return err
 }
 
-// MarkDemoTeamRevoked marks a team revoked, once; a later call
+// MarkDemoVisitRevoked marks a visit revoked, once; a later call
 // keeps the first time.
-func (s *SQLite) MarkDemoTeamRevoked(ctx context.Context, id string, now time.Time) error {
+func (s *SQLite) MarkDemoVisitRevoked(ctx context.Context, id string, now time.Time) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE demo_workspaces SET revoked_at = ? WHERE id = ? AND revoked_at = 0`, now.Unix(), id)
 	return err
 }
 
 // DemoHandoff is a handoff's record.
 type DemoHandoff struct {
-	Team     string
+	Visit    string
 	UID      string
 	Redirect string
 	Expires  time.Time
 }
 
-// ErrHandoffsFull refuses a handoff for a team that already holds max
+// ErrHandoffsFull refuses a handoff for a visit that already holds max
 // unused ones.
-var ErrHandoffsFull = errors.New("the team holds as many unused handoffs as it may")
+var ErrHandoffsFull = errors.New("the visit holds as many unused handoffs as it may")
 
 // CreateDemoHandoff stores a handoff under the hash of its token, for a live
-// persona of a live team, refusing it with ErrHandoffsFull when the
-// team holds max unexpired ones. ok is false when the persona is not a
-// live persona of that team.
+// persona of a live visit, refusing it with ErrHandoffsFull when the
+// visit holds max unexpired ones. ok is false when the persona is not a
+// live persona of that visit.
 func (s *SQLite) CreateDemoHandoff(ctx context.Context, hash []byte, h DemoHandoff, max int, now time.Time) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -291,20 +309,20 @@ func (s *SQLite) CreateDemoHandoff(ctx context.Context, hash []byte, h DemoHando
 	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
 	var n int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM demo_personas p JOIN demo_workspaces w ON w.id = p.workspace
-		WHERE p.uid = ? AND p.workspace = ? AND w.revoked_at = 0 AND w.expires_at > ?`, h.UID, h.Team, now.Unix()).Scan(&n); err != nil {
+		WHERE p.uid = ? AND p.workspace = ? AND w.revoked_at = 0 AND w.expires_at > ?`, h.UID, h.Visit, now.Unix()).Scan(&n); err != nil { // retired-term-ok
 		return false, err
 	}
 	if n == 0 {
 		return false, nil
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM demo_handoffs WHERE workspace = ? AND nonce = '' AND expires_at > ?`, h.Team, now.Unix()).Scan(&n); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM demo_handoffs WHERE workspace = ? AND nonce = '' AND expires_at > ?`, h.Visit, now.Unix()).Scan(&n); err != nil { // retired-term-ok
 		return false, err
 	}
 	if n >= max {
 		return false, ErrHandoffsFull
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO demo_handoffs (hash, workspace, uid, rd, expires_at) VALUES (?, ?, ?, ?, ?)`,
-		hash, h.Team, h.UID, h.Redirect, h.Expires.Unix()); err != nil {
+		hash, h.Visit, h.UID, h.Redirect, h.Expires.Unix()); err != nil {
 		return false, err
 	}
 	return true, tx.Commit()
@@ -323,7 +341,7 @@ func (s *SQLite) ConsumeDemoHandoff(ctx context.Context, hash []byte, nonce stri
 	var h DemoHandoff
 	var exp int64
 	err = tx.QueryRowContext(ctx, `UPDATE demo_handoffs SET nonce = ?, consumed_at = ? WHERE hash = ? AND nonce = '' RETURNING workspace, uid, rd, expires_at`,
-		nonce, now.Unix(), hash).Scan(&h.Team, &h.UID, &h.Redirect, &exp)
+		nonce, now.Unix(), hash).Scan(&h.Visit, &h.UID, &h.Redirect, &exp)
 	if errors.Is(err, sql.ErrNoRows) {
 		return h, DemoPersona{}, false, nil
 	}
@@ -339,7 +357,7 @@ func (s *SQLite) ConsumeDemoHandoff(ctx context.Context, hash []byte, nonce stri
 	}
 	var p DemoPersona
 	err = s.db.QueryRowContext(ctx, `SELECT p.uid, p.key, p.name, p.address FROM demo_personas p JOIN demo_workspaces w ON w.id = p.workspace
-		WHERE p.uid = ? AND p.workspace = ? AND w.revoked_at = 0 AND w.expires_at > ?`, h.UID, h.Team, now.Unix()).Scan(&p.UID, &p.Key, &p.Name, &p.Address)
+		WHERE p.uid = ? AND p.workspace = ? AND w.revoked_at = 0 AND w.expires_at > ?`, h.UID, h.Visit, now.Unix()).Scan(&p.UID, &p.Key, &p.Name, &p.Address) // retired-term-ok
 	if errors.Is(err, sql.ErrNoRows) {
 		return h, p, false, nil
 	}

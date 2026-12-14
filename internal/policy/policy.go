@@ -15,7 +15,6 @@ package policy
 
 import (
 	"net/netip"
-	"slices"
 	"strings"
 	"time"
 
@@ -125,12 +124,6 @@ type Input struct {
 	Reader              Reader
 	Manifest            roles.Manifest
 	Grants              Grants
-	// Teams are the team grants, read only for a @team app.
-	Teams roles.Teams
-	// Chosen is the team the session has chosen in the guard's app,
-	// "" for none. It is a choice, never a grant: it counts only while the
-	// reader is a current member of it.
-	Chosen string
 }
 
 // Outcome is what the handler does.
@@ -148,10 +141,6 @@ const (
 	DeniedPersonOnly
 	// Unavailable answers 503: the role data cannot be relied on.
 	Unavailable
-	// ChooseTeam sends a person who is a member of several of a
-	// @team app's teams, and has chosen none of them, to the choice
-	// page.
-	ChooseTeam
 	// DeniedPasskey sends a reader refused by a @require passkey app to the
 	// no-access page, worded for an app that needs a verified passkey.
 	DeniedPasskey
@@ -162,7 +151,7 @@ const (
 )
 
 func (o Outcome) String() string {
-	return [...]string{"allow", "sign in", "denied", "denied (person only)", "unavailable", "choose team", "denied (passkey needed)", "denied (suspended)"}[o]
+	return [...]string{"allow", "sign in", "denied", "denied (person only)", "unavailable", "denied (passkey needed)", "denied (suspended)"}[o]
 }
 
 // The reasons a decision gives, as the decision log names them.
@@ -178,11 +167,6 @@ const (
 	ReasonUnavailable = "unavailable"
 	ReasonUnknownKind = "unknown_kind"
 	ReasonSmoke       = "smoke"
-	// ReasonNoTeam is a person who is a member of no team of a
-	// @team app; ReasonChooseTeam one who is a member of several and
-	// has chosen none.
-	ReasonNoTeam     = "no_team"
-	ReasonChooseTeam = "choose_team"
 	// ReasonPasskey is a session at a @require passkey app that was not started
 	// with a verified passkey.
 	ReasonPasskey = "passkey_needed"
@@ -248,10 +232,6 @@ type Decision struct {
 	// person's groups could change: the reader is a person or a guest whose
 	// session was not renewed in this request.
 	MayRecheck bool
-	// Team is, for an admission to a @team app, the team the note
-	// is signed for: the one whose roles are Roles. It is "" for every
-	// other decision.
-	Team string
 }
 
 // GuardProblem is why the manifest does not allow the guard, or "" when it
@@ -286,7 +266,7 @@ func GuardProblem(m roles.Manifest, g Guard) (app, role, problem string) {
 //     session, are refused. Next comes Standing: a person's own sign-in
 //     (staff, a member or a guest) whose address has its access suspended is
 //     refused with DeniedSuspended, before the role data, the guard, the app,
-//     its conditions, the team and the roles are looked at. The refusal sets
+//     its conditions and the roles are looked at. The refusal sets
 //     no identity, writes no refusal line, offers no recheck and does not
 //     fall through to a network.
 //  1. While the role data is unavailable, a session is answered 503, as is a
@@ -302,12 +282,9 @@ func GuardProblem(m roles.Manifest, g Guard) (app, role, problem string) {
 //     probed.
 //  6. A request with no session is admitted only by a network; otherwise it
 //     is sent to sign in.
-//  7. At a @team app, a person is admitted only within one team
-//     (inTeam), and a card is refused; nothing app-wide gives a role
-//     there.
-//     Before that step, a @require passkey app refuses every session that is not a
-//     person's own sign-in made with a verified passkey, and no network or
-//     card is admitted there at any step.
+//  7. A @require passkey app refuses every session that is not a person's
+//     own sign-in made with a verified passkey, and no network or card is
+//     admitted there at any step.
 //  8. A session is admitted by the declared roles it holds (roles.Held and
 //     roles.Admits); a guest's or member's staff-only lists are left out,
 //     and at a person guard the client's network gives nothing.
@@ -383,9 +360,6 @@ func Decide(in Input) Decision {
 		d.Refusals = append(d.Refusals, Refusal{Kind: RefusedPasskey})
 		return d.refuse(DeniedPasskey, ReasonPasskey)
 	}
-	if ap := in.Manifest.Apps[d.App]; ap.Team {
-		return d.inTeam(in, ap)
-	}
 	held := heldBySession(in, d.Groups)
 	if roles.Admits(in.Manifest.Apps[d.App], held, d.Role) {
 		d.Outcome, d.User, d.Roles, d.Reader = Allow, rd.Email, held, ReaderPerson
@@ -403,42 +377,6 @@ func Decide(in Input) Decision {
 // a guest. A card, the deploy check and a kind the handler does not map are
 // not.
 func personKind(k Kind) bool { return k == Staff || k == Member || k == Guest }
-
-// inTeam decides a session at a @team app. Only a person's own
-// sign-in (staff, a member or a guest) can be admitted, and only within one
-// team they are a current member of: the one they have chosen, or
-// their only one. Someone who is a member of none is refused; someone who
-// is a member of several and has chosen none (or chose one they are no
-// longer a member of) is sent to choose. The roles are that team's
-// alone, and the decision's Team names it.
-func (d *Decision) inTeam(in Input, ap *roles.App) Decision {
-	rd := in.Reader
-	if rd.Kind != Staff && rd.Kind != Member && rd.Kind != Guest {
-		d.Refusals = append(d.Refusals, Refusal{Kind: RefusedRole})
-		return d.refuse(Denied, ReasonNoRole)
-	}
-	mine := in.Teams.MemberOf(ap, rd.Email, in.Now)
-	var team string
-	switch {
-	case in.Chosen != "" && slices.Contains(mine, in.Chosen):
-		team = in.Chosen
-	case len(mine) == 1:
-		team = mine[0]
-	case len(mine) == 0:
-		d.Refusals = append(d.Refusals, Refusal{Kind: RefusedRole})
-		return d.refuse(Denied, ReasonNoTeam)
-	default:
-		d.refuse(ChooseTeam, ReasonChooseTeam)
-		return *d
-	}
-	held := DeclaredOnly(in.Manifest, ap.Name, in.Teams.TeamHeld(ap, rd.Email, team, in.Now))
-	if !roles.Admits(ap, held, d.Role) {
-		d.Refusals = append(d.Refusals, Refusal{Kind: RefusedRole})
-		return d.refuse(Denied, ReasonNoRole)
-	}
-	d.Outcome, d.User, d.Roles, d.Reader, d.Team = Allow, rd.Email, held, ReaderPerson, team
-	return d.reason(ReasonRole)
-}
 
 // cardForGuard reports whether a card's session is admitted as a card at
 // the guard: its card is active and names the app the guard asks for, and
@@ -598,7 +536,7 @@ func (d *Decision) reason(r string) Decision {
 }
 
 func (d *Decision) refuse(o Outcome, r string) Decision {
-	d.Outcome, d.User, d.Roles, d.Reader, d.Team = o, "", nil, "", ""
+	d.Outcome, d.User, d.Roles, d.Reader = o, "", nil, ""
 	if r != "" {
 		d.reason(r)
 	}
