@@ -1,6 +1,7 @@
 package roles
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -43,5 +44,14 @@ func TestManifestRefusesATeamLine(t *testing.T) {
 	m, _ := parseLogged(t, "ledger\tuser\tUser\tledger.{$DOMAIN}", "@teams\tledger")
 	if len(m.Problems) != 0 {
 		t.Errorf("@teams: problems %q, want none", m.Problems)
+	}
+}
+
+// The manifest names each app on a refused line once, in file order, so
+// that the refusal can say what takes effect in it.
+func TestManifestNamesTheAppsOfRefusedTeamLines(t *testing.T) {
+	m, _ := parseLogged(t, "ledger\tuser\tUser\tledger.{$DOMAIN}", "@team\tledger", "@tenant\tledger", "@team\tvault", "@team") // retired-term-ok
+	if want := []string{"ledger", "vault"}; !slices.Equal(m.RemovedTeamApps, want) {
+		t.Errorf("RemovedTeamApps = %q, want %q", m.RemovedTeamApps, want)
 	}
 }

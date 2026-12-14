@@ -1,0 +1,14 @@
+# Teams removed: the refusal names the dormant grants (G94)
+
+- id: SM664
+  control: "The refusal of a team line names the roles given across the app, which take effect once the line is deleted."
+  row: G94
+  asvs: V8.2.1
+  file: internal/server/removed_team_refusal.go
+  package: ./internal/server
+  tests:
+    - TestTeamRefusalNamesTheDormantGrants
+  find: |
+    		add(d.Roles, "role given across the app", "roles given across the app")
+  replace: |
+    		_ = d.Roles

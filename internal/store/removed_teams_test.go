@@ -74,6 +74,10 @@ func TestOpenDropsTheTeamTablesAndKeepsEverythingElse(t *testing.T) {
 	if err := s.RecordAdminEvent(ctx, AdminEvent{Actor: "boss@example.com", Action: "team_create", Target: "ledger:north", Detail: "North", CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
+	// An app whose only team was retired leaves only its audit.
+	if err := s.RecordAdminEvent(ctx, AdminEvent{Actor: "boss@example.com", Action: "team_retire", Target: "archive:old", CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.db.Exec(teamSchemaBefore); err != nil {
 		t.Fatal(err)
 	}
@@ -82,6 +86,7 @@ func TestOpenDropsTheTeamTablesAndKeepsEverythingElse(t *testing.T) {
 		`INSERT INTO team_members (app, team, email, created_at) VALUES ('ledger', 'north', 'amy@example.com', 1)`,
 		`INSERT INTO team_roles (app, team, email, role, created_at) VALUES ('ledger', 'north', 'amy@example.com', 'user', 1)`,
 		`INSERT INTO team_use (app, team, email, last_used) VALUES ('ledger', 'north', 'amy@example.com', 1)`,
+		`INSERT INTO team_use (app, team, email, last_used) VALUES ('vault', 'gone', 'amy@example.com', 1)`,
 		`INSERT INTO team_unused_notices (app, team, email, role, basis, sent_at) VALUES ('ledger', 'north', 'amy@example.com', 'user', 1, 1)`,
 		`INSERT INTO workspaces (app, id, name, created_at) VALUES ('ledger', 'old', 'Old', 1)`, // retired-term-ok
 	} {
@@ -103,10 +108,13 @@ func TestOpenDropsTheTeamTablesAndKeepsEverythingElse(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(old) })
 	for i := range 2 {
 		s, err := OpenSQLite(path)
-		// The first open warns once of the app that held teams; the
-		// second, with nothing left to drop, warns of nothing.
-		if strings.Count(logged.String(), "teams removed") != 1 || !strings.Contains(logged.String(), "app=ledger") {
-			t.Errorf("after open %d the log is %q, want one warning in all, naming ledger", i+1, logged.String())
+		// The first open warns once of each app that had teams, found in
+		// any team table or the audit; the second, with nothing left to
+		// drop, warns of nothing more.
+		got := logged.String()
+		if strings.Count(got, "teams removed") != 3 || !strings.Contains(got, "app=ledger") || !strings.Contains(got, "app=vault") || !strings.Contains(got, "app=archive") ||
+			!strings.Contains(got, "open invitations") || !strings.Contains(got, "card lines") {
+			t.Errorf("after open %d the log is %q, want one warning each for archive, ledger and vault, naming every kind of grant", i+1, got)
 		}
 		if err != nil {
 			t.Fatalf("open: %v", err)
@@ -139,7 +147,7 @@ func TestOpenDropsTheTeamTablesAndKeepsEverythingElse(t *testing.T) {
 		if n := countTableRows(t, s.db, "role_assignments"); n != 1 {
 			t.Errorf("role_assignments holds %d rows, want 1", n)
 		}
-		if n := countTableRows(t, s.db, "admin_events"); n != 1 {
+		if n := countTableRows(t, s.db, "admin_events"); n != 2 {
 			t.Errorf("admin_events holds %d rows, want the team's audit row kept", n)
 		}
 		s.Close()

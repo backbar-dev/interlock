@@ -36,14 +36,18 @@ import (
 
 // KindDemoVisit is the restore guard's record of a visit's
 // revocation: its one argument is the visit's ID. A restore of a
-// database from before the revocation retires the visit again.
-const KindDemoVisit = "demo-visit"
+// database from before the revocation retires the visit again. The kind is
+// still written as "demo-team", the name the release before teams were
+// removed reads, so that a rollback by pin can still replay a revocation
+// this release recorded; renaming it would leave a revoked visit's personas
+// able to sign in after a restore under the older release.
+const KindDemoVisit = "demo-team"
 
-// legacyKindsDemoVisit are the names an earlier release's ledger gives the
-// same record, in lines that are never rewritten: "demo-team" from before
-// teams were removed, and "demo-workspace" from before that. Each is // retired-term-ok
-// registered beside KindDemoVisit with the same replay.
-var legacyKindsDemoVisit = []string{"demo-team", "demo-workspace"} // retired-term-ok
+// legacyKindsDemoVisit are the other names an earlier release's ledger
+// gives the same record, in lines that are never rewritten: "demo-workspace", // retired-term-ok
+// from before the workspace was renamed. Each is registered beside // retired-term-ok
+// KindDemoVisit with the same replay.
+var legacyKindsDemoVisit = []string{"demo-workspace"} // retired-term-ok
 
 func init() {
 	replay := func(ctx context.Context, db restoreguard.DB, args []string) error {

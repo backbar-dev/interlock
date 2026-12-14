@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -179,6 +180,10 @@ type Manifest struct {
 	// with any problem must not be served from: the gateway refuses to
 	// start (loadAppRoles).
 	Problems []string
+	// RemovedTeamApps are the apps named on a @team or @tenant line, which // retired-term-ok
+	// the manifest is refused for, in file order and each once. The refusal
+	// names what takes effect in each once its line is deleted.
+	RemovedTeamApps []string
 }
 
 // ServesHost reports whether host (lower-case, without a port) is one of
@@ -352,7 +357,7 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	apps := map[string]*App{}
 	hosts := map[string]map[string]struct{}{}
 	var keywords []keywordLine
-	var teamProblems []string
+	var teamProblems, teamApps []string
 	sc := bufio.NewScanner(r)
 	n := 0
 	for sc.Scan() {
@@ -368,6 +373,9 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 		if p, ok := removedTeamLine(line, n); ok {
 			logf("app roles: %s", p)
 			teamProblems = append(teamProblems, p)
+			if toks := strings.Fields(line); len(toks) > 1 && !slices.Contains(teamApps, toks[1]) {
+				teamApps = append(teamApps, toks[1])
+			}
 			continue
 		}
 		f := strings.Split(line, "\t")
@@ -460,7 +468,7 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	for _, k := range cards {
 		parseKeyword(apps, k, logf)
 	}
-	return Manifest{Apps: apps, Contract: contract, Problems: problems}
+	return Manifest{Apps: apps, Contract: contract, Problems: problems, RemovedTeamApps: teamApps}
 }
 
 // parseContract reads a @contract line and returns the contract it declares,
