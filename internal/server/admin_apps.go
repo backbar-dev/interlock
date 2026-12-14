@@ -95,8 +95,8 @@ type keyView struct {
 }
 
 type keyStep struct {
-	Step accessStep
-	Bars []bool
+	Step  accessStep
+	Level int
 }
 
 func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
@@ -293,7 +293,7 @@ func (s *Server) key(w *rolesWorld) keyView {
 	k.ShowCard = w.anyCard || cardsDeclared(w.m)
 	for _, st := range s.accessSteps() {
 		r := s.reach(st.Level)
-		k.Steps = append(k.Steps, keyStep{Step: st, Bars: r.Bars})
+		k.Steps = append(k.Steps, keyStep{Step: st, Level: r.Level})
 	}
 	return k
 }

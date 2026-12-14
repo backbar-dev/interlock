@@ -504,3 +504,50 @@ func TestDomainGroupOrganisationName(t *testing.T) {
 		t.Error("the audit page does not label the change")
 	}
 }
+
+// The Apps list is Label's finder and list. Each reach is Label's instrument,
+// drawn at the level the code works out, and each holder is Label's token.
+func TestAppsListUsesLabel(t *testing.T) {
+	// Standard build only: uses the admin pages, which the demonstration build does not route.
+	standardOnly(t)
+	srv, _, c := appsAdmin(t)
+	mustDomainGroup(t, srv, "staff", "example.com")
+	mustAssign(t, srv, store.RoleAssignment{App: "canteen", Role: "user", Kind: store.AssignNetwork, Ref: "RDH"})
+	mustAssign(t, srv, store.RoleAssignment{App: "canteen", Role: "user", Kind: store.AssignDomainGroup, Ref: "staff"})
+	body := c.get("/admin/apps", nil).Body.String()
+	for _, want := range []string{
+		`<div class="bb-finder">`, `<form class="bb-finder-search" method="get" action="/admin/apps" role="search">`,
+		`<input id="apps-q" type="search" name="q" value=""`, `<table class="bb-list applist">`,
+		`<span class="bb-reach" data-level="5" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="bb-ins-word">Network</span>`,
+		`<span class="bb-reach" data-level="0" aria-hidden="true">`, `<span class="bb-ins-word">Closed</span>`,
+		`<span class="bb-reach" data-level="3" aria-hidden="true">`, `<span class="bb-ins-word">Domain</span>`,
+		`class="bb-token tok bb-token--weaker wide`, `class="bb-token tok`, `<span class="bb-token-name l">`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the Apps page lacks %q", want)
+		}
+	}
+	for _, gone := range []string{`class="meter"`, `<span class="meter">`, `class="toolbar"`, `class="tok wide`, `class="rlist"`} {
+		if strings.Contains(body, gone) {
+			t.Errorf("the Apps page still has %q", gone)
+		}
+	}
+	// The filter still narrows the list, by the same query.
+	narrow := c.get("/admin/apps?q=canteen", nil).Body.String()
+	if !strings.Contains(narrow, `value="canteen"`) || !strings.Contains(narrow, "canteen") {
+		t.Error("the filter does not keep its query")
+	}
+	if n, m := strings.Count(narrow, `<tbody>`), strings.Count(body, `<tbody>`); n != 1 || m < 2 {
+		t.Errorf("the filter shows %d of %d apps, want 1 of at least 2", n, m)
+	}
+	// Every reach on the page is drawn from the step the code gives it.
+	for _, st := range srv.accessSteps() {
+		r := srv.reach(st.Level)
+		if r.Level != st.Level || r.Step.Word != st.Word {
+			t.Errorf("reach(%d) = %+v", st.Level, r)
+		}
+	}
+	if r := srv.reach(0); !r.Closed || r.Level != 0 {
+		t.Errorf("reach(0) = %+v, want closed", r)
+	}
+}

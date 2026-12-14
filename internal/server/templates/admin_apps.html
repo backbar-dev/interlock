@@ -1,30 +1,69 @@
 {{define "title"}}{{.Title}}{{end}}
-{{define "head"}}{{template "roles_css"}}<style>.ap-sites { margin-top: 32px; }</style>{{end}}
+{{define "head"}}{{template "roles_css"}}<style>
+  .ap-sites { margin-top: 32px; }
+  /* The Apps list is Label's finder and list. Its holders are Label's tokens,
+     which keep the classes the row-fitting script reads. */
+  .applist { table-layout: fixed; }
+  .applist .c-role { width: 15rem; }
+  .applist .c-reach { width: 11.5rem; }
+  .applist tbody th, .applist thead th { min-width: 0; }
+  .applist tr.approw > * { background: var(--brand-surface-2); }
+  .applist .approw .name { display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; min-width: 0; }
+  .applist .approw .host { font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--brand-muted); overflow: hidden; text-overflow: ellipsis; }
+  .applist .approw .bydesign { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 400; color: var(--brand-muted); flex: none; }
+  .applist .approw .edit { font-size: 13px; font-weight: 700; }
+  .applist th.rrole { display: table-cell; padding-left: var(--bb-space-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .applist .rrole b { font-weight: 700; }
+  .applist .rrole .bb-list-sub { overflow: hidden; text-overflow: ellipsis; }
+  .applist .rrole .bb-list-sub.p { font-family: var(--mono); }
+  .applist tbody tr.dim > th, .applist tbody tr.dim .bb-token, .applist tbody tr.dim .reach { opacity: .38; }
+  .applist tbody tr.hit > :first-child { box-shadow: inset 4px 0 0 var(--brand-focus); }
+  .applist .rwho { display: flex; gap: 8px; align-items: center; overflow: hidden; min-width: 0; min-height: 28px; }
+  .bb-token.tok { max-width: 220px; flex: none; }
+  .bb-token.tok.static { cursor: default; }
+  /* The list sets its links to the ink colour; a token keeps its own. */
+  .bb-list a.bb-token { color: var(--bb-token-ink); }
+  .bb-token .ico { margin-right: .35rem; }
+  .bb-token-name { min-width: 0; }
+  .bb-token-name .lt { overflow: hidden; text-overflow: ellipsis; }
+  .bb-token.tok.card { --bb-token-ink: var(--brand-danger-ink); --bb-token-ground: var(--brand-danger-tint); --bb-token-edge: var(--brand-danger); }
+  .bb-token.tok.on { --bb-token-ink: var(--brand-on-primary); --bb-token-ground: var(--brand-primary); --bb-token-edge: var(--brand-primary); }
+  .bb-token.tok.on .bb-token-count { border-left-color: currentColor; }
+  .rwho .bb-token.tok.shrink { flex: 0 1 auto; min-width: 48px; }
+  .bb-token.tok[hidden], .bb-token.tok.capped { display: none; }
+  .bb-finder-search .bb-button { flex: none; }
+  @media (max-width: 720px) {
+    .applist .c-role { width: 10rem; }
+    .applist .c-reach { width: 9rem; }
+  }
+</style>{{end}}
 {{define "content"}}
 {{template "role_icons"}}
 {{with .Apps}}
-<div class="ptitle"><div><h1>Apps</h1><p>Each app's roles, and who holds them.</p></div></div>
+<div class="ptitle"><div><h1 id="apps-h">Apps</h1><p>Each app's roles, and who holds them.</p></div></div>
 {{if .Attention}}
 <div class="attn">
   {{range .Attention}}<div><i{{if .Bad}} class="bad"{{end}}></i><span>{{.Before}}<a href="{{.Link}}">{{.Name}}</a>{{.After}}</span></div>{{end}}
 </div>
 {{end}}
-<form class="toolbar" method="get" action="/admin/apps" role="search">
-  <input type="text" name="q" value="{{.Filter}}" placeholder="Filter by app, role or group" aria-label="Filter by app, role or group">
-  <a class="btnlink quiet" href="{{.PeopleHref}}">{{.PeopleText}}</a>
+<div class="bb-finder">
+<form class="bb-finder-search" method="get" action="/admin/apps" role="search">
+  <div class="bb-field"><label for="apps-q">Filter by app, role or group</label><input id="apps-q" type="search" name="q" value="{{.Filter}}" autocomplete="off"></div>
+  <a class="bb-button" href="{{.PeopleHref}}">{{.PeopleText}}</a>
 </form>
 {{if .Focus}}<div class="focus on"><span>{{.Focus}}</span><a href="/admin/apps{{if .Filter}}?q={{.Filter}}{{end}}">Clear</a></div>
 {{else}}<div class="focus off"><span>Click a token to see which roles it holds.</span></div>{{end}}
-{{if .Apps}}{{template "rolelist" .Apps}}{{else}}<div class="focus off"><span>No app matches the filter.</span></div>{{end}}
+{{if .Apps}}{{template "applist" .Apps}}{{else}}<div class="focus off"><span>No app matches the filter.</span></div>{{end}}
+</div>
 {{with .Key}}
 <div class="rkey">
-  {{if .ShowAmber}}<div><span>{{range .Amber}}{{template "token" .}}{{end}}</span><span>Amber tokens admit strangers, or people who have not signed in.</span></div>{{end}}
-  <div><span>{{range .Grey}}{{template "token" .}}{{end}}</span><span>Grey tokens admit signed-in staff: everyone at a domain, the people on a list, or people given the role directly.</span></div>
-  {{if .ShowCard}}<div><span>{{template "token" .Card}}</span><span>Red tokens admit whoever carries a break-glass card, who is not identified.</span></div>{{end}}
-  <div><span><span class="tok static">{{template "ico" "k-lock"}}<span class="l">Open to everyone</span></span></span><span>The app leaves these paths open to everyone, with a reason for each.</span></div>
+  {{if .ShowAmber}}<div><span>{{range .Amber}}{{template "apptoken" .}}{{end}}</span><span>Amber tokens admit strangers, or people who have not signed in.</span></div>{{end}}
+  <div><span>{{range .Grey}}{{template "apptoken" .}}{{end}}</span><span>Grey tokens admit signed-in staff: everyone at a domain, the people on a list, or people given the role directly.</span></div>
+  {{if .ShowCard}}<div><span>{{template "apptoken" .Card}}</span><span>Red tokens admit whoever carries a break-glass card, who is not identified.</span></div>{{end}}
+  <div><span><span class="bb-token"><span class="bb-token-name">{{template "ico" "k-lock"}}<span class="lt">Open to everyone</span></span></span></span><span>The app leaves these paths open to everyone, with a reason for each.</span></div>
 </div>
 <div class="rscale"><h4>Reach, from the most people to the fewest</h4><div class="ladder">
-  {{range .Steps}}<div><span class="reach">{{template "ico" .Step.Icon}}<span class="meter">{{range .Bars}}<i{{if .}} class="f"{{end}}></i>{{end}}</span></span><b>{{.Step.Word}}</b><small title="{{.Step.Who}}">{{.Step.Who}}</small></div>{{end}}
+  {{range .Steps}}<div><span class="reach"><span class="bb-ins">{{template "ico" .Step.Icon}}{{template "reachshape" .Level}}<span class="bb-ins-word">{{.Step.Word}}</span></span></span><small title="{{.Step.Who}}">{{.Step.Who}}</small></div>{{end}}
 </div></div>
 {{end}}
 {{if .Sites}}
