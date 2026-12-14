@@ -40,3 +40,9 @@ A release that changes a class name or a token needs a look at the pages, becaus
 ## What has moved
 
 The shared frame (the header, the navigation, the page width, headings, links, tables, buttons and the notices after an action) takes its values from the pack's tokens. The sub-tabs and the notices use Label's classes. The Apps list uses Label's finder, list, token and reach instrument. The other admin pages keep their own style elements, which now read the pack's tokens.
+
+## Nothing scrolls sideways
+
+No admin page or region scrolls sideways at any width. A list or table stacks its rows below 800 pixels, each cell after the first carrying the words of its column in `data-label`, and its text wraps. The Apps list does this with Label's own rules. The other tables do it with a local rule, `table.stack`, which reads the width of the wrapper around the table, and the pages that keep fixed rows let their text wrap below 720 pixels. `TestNoSidewaysScroll` reads every template and every embedded stylesheet, and fails on an overflow that scrolls along the line and on a table cell that is set not to wrap.
+
+Reach bars turn amber, through `bb-ins--weaker`, at the steps that admit people who are not identified, and a break-glass card holder is Label's `bb-token--danger`.

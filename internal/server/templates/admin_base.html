@@ -113,7 +113,7 @@
   .brand .mark { width: 34px; height: 34px; border-radius: var(--r-sm); background: var(--teal); display: inline-flex; align-items: center; justify-content: center; flex: none; }
   .brand .mark svg { width: 18px; height: 18px; stroke: var(--on-bright); }
   .brand .name { font-family: var(--font-head); font-weight: var(--brand-heading-weight); font-size: 19px; line-height: 1.1; min-width: 0; }
-  .brand .name small { display: block; font-family: var(--font); font-weight: 600; font-size: 12px; color: var(--nav-muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .brand .name small { display: block; font-family: var(--font); font-weight: 600; font-size: 12px; color: var(--nav-muted); margin-top: 2px; overflow-wrap: anywhere; }
   nav.side ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
   nav.side ul a {
     display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 12px; border-radius: 12px;
@@ -130,7 +130,7 @@
   .me { margin-top: auto; background: var(--nav-raised); border-radius: 14px; padding: 12px; display: flex; align-items: center; gap: 10px; }
   .me .av { width: 34px; height: 34px; border-radius: 50%; background: var(--highlight); color: var(--on-bright); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; flex: none; }
   .me .who { flex: 1; min-width: 0; font-size: 13px; line-height: 1.35; }
-  .me .who b { display: block; color: var(--nav-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .me .who b { display: block; color: var(--nav-strong); overflow-wrap: anywhere; }
   .me .who a { color: var(--nav-muted); font-weight: 600; }
   .me .who a:hover { color: var(--nav-strong); }
   .me .gear { position: relative; width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; color: var(--nav-muted); flex: none; }
@@ -180,8 +180,8 @@
   .sx-opt[aria-selected=true] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
   .sx-opt.sx-all { min-height: 44px; color: var(--accent); font-weight: 700; }
   .sx-txt { flex: 1 1 auto; min-width: 0; }
-  .sx-txt b { display: block; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sx-txt span { display: block; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sx-txt b { display: block; font-weight: 700; overflow-wrap: anywhere; }
+  .sx-txt span { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
   .sx-ic { width: 32px; height: 32px; border-radius: var(--r-sm); flex: none; display: inline-flex; align-items: center; justify-content: center; font-family: var(--font-head); font-weight: 800; font-size: 13px; line-height: 1; }
   .sx-ic.person { border-radius: 50%; background: var(--highlight); color: var(--on-bright); }
   .sx-ic.group, .sx-ic.domain { background: var(--brand-accent-1); color: var(--brand-on-accent-1); }
@@ -270,25 +270,26 @@
   }
 
   /* Tables. */
-  .tablewrap { overflow-x: auto; }
+  /* No table scrolls sideways: a table marked .stack becomes one card per row below 800px, and cells wrap. */
+  .tablewrap { min-width: 0; container: tw / inline-size; }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--line); font-size: 14px; vertical-align: top; }
   thead th {
     color: var(--muted); font-weight: 700; font-size: 12px; letter-spacing: .02em;
     background: var(--surface-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--border);
-    padding-top: 9px; padding-bottom: 9px; white-space: nowrap;
+    padding-top: 9px; padding-bottom: 9px;
   }
   tbody tr:hover td { background: var(--surface-2); }
-  th[scope=row] { color: var(--muted); font-weight: 500; width: 9em; white-space: nowrap; }
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  td.when { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-  td.actions { text-align: right; white-space: nowrap; }
+  th[scope=row] { color: var(--muted); font-weight: 500; width: 9em; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.when { color: var(--muted); font-variant-numeric: tabular-nums; }
+  td.actions { text-align: right; }
   td .sub2 { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
 
   /* A table marked .stack becomes one card per row on a phone, each cell
      labelled from its data-label. */
-  td code.mono strong, td a code.mono { white-space: nowrap; }
-  @media (max-width: 720px) {
+  td { overflow-wrap: anywhere; }
+  @container tw (max-width: 799.98px) {
     table.stack thead { display: none; }
     table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; width: 100%; }
     table.stack tr { padding: 12px 16px; border-bottom: 1px solid var(--line); }
@@ -399,7 +400,7 @@
   .filters label { margin-top: 0; }
 
   /* Facts about one thing: a fixed grid of labelled cells. */
-  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); margin: 0 0 24px; overflow: hidden; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); margin: 0 0 24px; padding-right: 1px; overflow: hidden; }
   .facts > div { padding: 14px 18px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 0 -1px -1px 0; }
   .facts dt { font-size: 12px; font-weight: 700; color: var(--muted); margin: 0 0 4px; }
   .facts dd { margin: 0; font-size: 14px; }
