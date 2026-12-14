@@ -67,6 +67,17 @@
 :is(.bb-ui, .bb-engineering) .bb-token--off .bb-token-name { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 :is(.bb-ui, .bb-engineering) .bb-kind { display: inline-flex; align-items: center; gap: .35rem; max-width: 100%; color: var(--brand-ink); font-size: .85rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; vertical-align: middle; }
 :is(.bb-ui, .bb-engineering) .bb-kind--quiet { color: var(--brand-muted); font-weight: 500; }
+:is(.bb-ui, .bb-engineering) .bb-confirm { display: grid; grid-template-columns: minmax(0, 56ch) minmax(0, 320px); gap: var(--bb-space-2) var(--bb-space-5, 1.5rem); align-items: end; justify-content: start; margin: var(--bb-space-3) 0; padding: var(--bb-space-1) 0 var(--bb-space-1) var(--bb-space-4, 1rem); border-left: 4px solid var(--brand-danger, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-confirm > :only-child { grid-column: 1 / -1; }
+:is(.bb-ui, .bb-engineering) .bb-confirm p { margin: 0 0 var(--bb-space-2); }
+:is(.bb-ui, .bb-engineering) .bb-confirm--caution { border-left-color: var(--brand-warning, var(--brand-ink)); }
+:is(.bb-ui, .bb-engineering) .bb-empty { display: flex; flex-wrap: wrap; align-items: center; gap: var(--bb-space-3) var(--bb-space-4, 1rem); margin: var(--bb-space-4, 1rem) 0; color: var(--brand-muted); }
+:is(.bb-ui, .bb-engineering) .bb-empty > svg { flex: none; width: 120px; max-width: 40%; height: auto; }
+:is(.bb-ui, .bb-engineering) .bb-empty > p { flex: 1 1 14rem; margin: 0; }
+:is(.bb-ui, .bb-engineering) .bb-choices { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--brand-rule); }
+:is(.bb-ui, .bb-engineering) .bb-choices > li { margin: 0; padding: var(--bb-space-2) 0; border-bottom: 1px solid var(--brand-rule); }
+:is(.bb-ui, .bb-engineering) .bb-choices > li:has(:checked) { box-shadow: inset 4px 0 0 var(--brand-ink); padding-left: var(--bb-space-3); }
+@media (max-width: 720px) { :is(.bb-ui, .bb-engineering) .bb-confirm { grid-template-columns: minmax(0, 1fr); } :is(.bb-ui, .bb-engineering) .bb-confirm > svg { order: -1; max-width: 300px; } }
 :is(.bb-ui, .bb-engineering) .bb-tokens { display: flex; flex-wrap: wrap; gap: var(--bb-space-1) var(--bb-space-2); margin: 0; padding: 0; list-style: none; }
 :is(.bb-ui, .bb-engineering) .bb-tokens > li { margin: 0; padding: 0; }
 

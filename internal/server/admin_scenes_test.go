@@ -143,7 +143,7 @@ func TestPasskeySceneOnlyWithSetupCodeField(t *testing.T) {
 // row that holds it, a frame, a tint or a card. A spot or a vignette sits on
 // the surface the words sit on, so none of its wrappers may carry one.
 func chromeInArtRules(css string) []string {
-	wrappers := regexp.MustCompile(`\.(art|art-spot|art-spot-lg|art-vignette|art-strip|cs-art|pk-spot|emptyline|headart)\b`)
+	wrappers := regexp.MustCompile(`\.(art|art-spot-lg|art-strip|pk-spot|headart)\b`)
 	chrome := regexp.MustCompile(`(?:^|[;{\s])(border(?:-[a-z]+)*|background(?:-[a-z]+)*|box-shadow|outline|border-radius)\s*:`)
 	var bad []string
 	for _, m := range regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`).FindAllStringSubmatch(css, -1) {
@@ -160,13 +160,13 @@ func chromeInArtRules(css string) []string {
 // No rule in the admin pages or the person pages gives a drawing's wrapper a
 // border, a background, a shadow or a radius, and a planted fault is caught.
 func TestDrawingWrappersCarryNoFrame(t *testing.T) {
-	if got := chromeInArtRules(".art-spot { width: 120px; background: #eee }"); len(got) != 1 {
+	if got := chromeInArtRules(".art-spot-lg { width: 140px; background: #eee }"); len(got) != 1 {
 		t.Fatalf("a planted background was not caught: %v", got)
 	}
-	if got := chromeInArtRules(".pv x .emptyline { border-radius: 12px }"); len(got) != 1 {
+	if got := chromeInArtRules(".pv x .headart { border-radius: 12px }"); len(got) != 1 {
 		t.Fatalf("a planted radius was not caught: %v", got)
 	}
-	if got := chromeInArtRules(".art { flex: none; max-width: 100%; } .art-spot { width: 120px; }"); len(got) != 0 {
+	if got := chromeInArtRules(".art { flex: none; max-width: 100%; } .art-spot-lg { width: 120px; }"); len(got) != 0 {
 		t.Fatalf("a plain wrapper was refused: %v", got)
 	}
 	for name, src := range adminSources(t) {

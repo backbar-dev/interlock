@@ -202,7 +202,7 @@
 <section class="fsec danger-zone">
   <details class="confirm">
     <summary>Delete this group</summary>
-    <div class="confirmbody">
+    <section class="bb-confirm"><div>
       {{if .HoldsText}}<p>{{.HoldsText}}</p>
       <div class="roleset">{{range .Roles}}<a class="apptok" href="/admin/apps/{{.App}}">{{template "app_icon"}}<span>{{.Label}}</span></a>{{end}}</div>
       {{else}}
@@ -213,7 +213,7 @@
         <button type="submit" class="danger">Delete {{.Display}}</button>
       </form>
       {{end}}
-    </div>
+    </div></section>
   </details>
 </section>
 {{end}}
