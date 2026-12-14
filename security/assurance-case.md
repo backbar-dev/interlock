@@ -62,7 +62,7 @@ silently fall behind the code.
 ## Claim 1: only the right person reaches an app, with the right role
 
 **1.1 Nobody is admitted without signing in, a card or a network the
-administrator chose.** A guard sends a request with no session to sign in
+sysadmin chose.** A guard sends a request with no session to sign in
 (C5), and no setting admits anyone on its own (see
 [defaults.md](defaults.md)). Evidence: C5, C11, G31, G40; V8.2.1 (automated),
 V8.3.1 (automated).
@@ -79,7 +79,7 @@ user verification on the sign-in host (G17, G18). Evidence: V6.3.1
 **1.3 The sign-in flow does not reveal who may sign in.** Evidence: G11;
 V6.3.8 (automated).
 
-**1.4 A person holds only the roles an administrator gave, for the app the
+**1.4 A person holds only the roles a sysadmin gave, for the app the
 guard names.** The app and role come from the guard, never the client, and a
 guard admits only on its own app's hosts (C4, C10). Roles come from domain
 groups, lists, named people, networks and guests, through one test of who is
@@ -97,7 +97,7 @@ G50, G51.
 without TOTP, and the admin pages need an authenticator code or an admin
 passkey within 12 hours, a form token bound to the session and a same-origin
 post (G4, G5, G6). An authenticator is set up only with a code that reached
-the administrator outside their inbox (G44). Evidence: G4, G5, G6, G19,
+the sysadmin outside their inbox (G44). Evidence: G4, G5, G6, G19,
 G44, G47; V7.5.3 (automated).
 
 **1.7 A path cannot be dressed up to reach another route.** Evidence: G56,
@@ -128,13 +128,13 @@ C7.
 | What is withdrawn | How | Stops working | Evidence |
 |---|---|---|---|
 | One session | Sign out, Your sessions, or the admin Sessions page | At once: the row is deleted and any copy of the cookie admits nothing | G37, G39; V7.4.1 (automated) |
-| All of a person's sessions | "Sign out on every device", or an administrator for that person | At once | G23, G37 |
+| All of a person's sessions | "Sign out on every device", or a sysadmin for that person | At once | G23, G37 |
 | Everyone's sessions | "Sign out everyone" on the admin Sessions page | At once | G37; V7.4.5 (automated) |
-| A passkey | The person or an administrator removes it | At once, for every session it started | G20 |
-| An authenticator | Replaced or removed | At once, for that administrator's stepped-up sessions | G23, G47 |
+| A passkey | The person or a sysadmin removes it | At once, for every session it started | G20 |
+| An authenticator | Replaced or removed | At once, for that sysadmin's stepped-up sessions | G23, G47 |
 | A break-glass card | Withdrawn or replaced | At once, for its scans and its sessions | G7, G23 |
 | A role, list membership or domain group | Changed on the admin pages | At the person's next request | G12, G23; V7.4.2 (automated) |
-| An administrator | Removed from `ADMIN_EMAILS` | At the next request once the gateway has restarted with the new setting | G23 |
+| A sysadmin | Removed from `ADMIN_EMAILS` | At the next request once the gateway has restarted with the new setting | G23 |
 | The admin step | Lapses on its own | 12 hours after it was passed | G5 |
 | An emailed code | Used, or replaced by a new code | At once; otherwise 10 minutes after it was sent | G10; V6.5.1 (automated) |
 | A member reader's token | Replaced as SECURITY.md describes | When the gateway is recreated without it | G78 |
@@ -178,7 +178,7 @@ the break-glass offer and the form token are `__Host-` cookies that a
 sibling cannot set, and every public form refuses a post from a sibling host
 (G3, G58). A passkey is bound to the sign-in host, so a sibling cannot ask
 for it (G17). An app reads group members only with its own token, for the
-groups an administrator approved, on a port Caddy never proxies (G22, G27,
+groups a sysadmin approved, on a port Caddy never proxies (G22, G27,
 G32). Evidence: G3, G17, G22, G27, G32, G58; V8.4.1 (automated).
 
 **Assumptions:** A1, A2. A3 for 3.3.
@@ -204,7 +204,7 @@ a keyed HMAC, an invitation token and an authenticator setup code as SHA-256
 hashes (G30). Evidence: G30, G36; V7.2.3 (automated), V6.4.1 (automated).
 
 **4.2 The two secrets the gateway must read back are sealed.** An
-administrator's authenticator secret and a card's code are sealed with
+sysadmin's authenticator secret and a card's code are sealed with
 AES-256-GCM under `DATA_ENCRYPTION_KEY`, and a value that is not sealed is
 refused, never used (G42). A new authenticator secret is kept sealed and
 server-side until a right code confirms it (G45). Evidence: G42, G45,
@@ -319,9 +319,9 @@ hour), the admin audit and the list reads are kept for a year, and card
 scans indefinitely. Evidence: [log inventory](policies/log-inventory.md);
 V16.3.1 (reviewed), V16.1.1 (reviewed).
 
-**7.2 People and administrators are told of what matters.** A person is
+**7.2 People and sysadmins are told of what matters.** A person is
 emailed when a browser new to them signs in, when a passkey is added or
-removed, and when their authenticator changes; administrators are emailed
+removed, and when their authenticator changes; sysadmins are emailed
 about every admin change, each card scan, and an address that reaches its
 daily cap. Evidence: G26, G28, G69, G70; V6.3.5 (automated), V6.3.7
 (automated).

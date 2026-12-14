@@ -194,7 +194,7 @@ func (s *Server) syncFeedAttempt(ctx context.Context, group, actor, acceptHash s
 		if !accept {
 			note := ""
 			if autoApplied {
-				note = fmt.Sprintf("The change had been held for %s and no administrator kept the current members. ", feedWait(s.cfg.FeedAutoApplyAfter))
+				note = fmt.Sprintf("The change had been held for %s and no sysadmin kept the current members. ", feedWait(s.cfg.FeedAutoApplyAfter))
 			}
 			s.alertApplied(group, note, add, remove)
 		}
@@ -236,9 +236,9 @@ func (s *Server) autoNote(heldSince time.Time, hash, kept string, tooLarge bool)
 	case kept == hash:
 		return feedKeptNote
 	case tooLarge:
-		return " The change would more than halve or more than double the group, so it will be applied only if an administrator accepts it."
+		return " The change would more than halve or more than double the group, so it will be applied only if a sysadmin accepts it."
 	}
-	return " It will be applied automatically at the first sync after " + s.when(heldSince.Add(s.cfg.FeedAutoApplyAfter)) + " unless an administrator keeps the current members."
+	return " It will be applied automatically at the first sync after " + s.when(heldSince.Add(s.cfg.FeedAutoApplyAfter)) + " unless a sysadmin keeps the current members."
 }
 
 // feedWait says a wait in words, for details and the audit.
@@ -281,7 +281,7 @@ func (s *Server) keepHeldChange(ctx context.Context, group, hash string) error {
 	return s.store.SetGroupSyncState(ctx, st)
 }
 
-const feedKeptNote = " An administrator has kept the current members, so the change will be applied only if it is accepted."
+const feedKeptNote = " A sysadmin has kept the current members, so the change will be applied only if it is accepted."
 
 func diffMembers(current, want []string) (add, remove []string) {
 	inWant := make(map[string]bool, len(want))

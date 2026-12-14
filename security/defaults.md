@@ -17,7 +17,7 @@ setting, for the owner to decide.
 |---|---|---|---|
 | `ADMIN_EMAILS` | None; the gateway refuses to start | Yes | Administrators are only the addresses listed (V6.3.2) |
 | `TOTP_ENABLED` | Off, but the gateway refuses to start while it is off | Yes, in effect | `ADMIN_EMAILS` is required, so every gateway runs with TOTP on (G6) |
-| `TOTP_SETUP_CODE` | Unset; no first-administrator code | Yes | When set, it must carry 128 bits and is spent once (G44, G46) |
+| `TOTP_SETUP_CODE` | Unset; no first-sysadmin code | Yes | When set, it must carry 128 bits and is spent once (G44, G46) |
 | `APP_ROLES_FILE` | None; the gateway refuses to start | Yes | A manifest that cannot be read or declares no app also stops the start (G14) |
 | `SESSION_SECRET` | None; the gateway refuses to start | Yes | At least 32 bytes with at least 10 distinct bytes |
 | `DATA_ENCRYPTION_KEY` | None; the gateway refuses to start | Yes | A key check that opens with no key also stops the start (G77) |
@@ -33,7 +33,7 @@ setting, for the owner to decide.
 | `ALLOW_APEX_REDIRECT` | Off | Yes | |
 | `DEFAULT_REDIRECT` | Unset; a sign-in with no destination lands on the auth host | Yes | It also decides where a sign-in with no destination counts as going for guests (G40) |
 | `PASSKEYS_ENABLED` | Off | Yes | The only setting that adds a script to the sign-in pages (G21) |
-| `NETWORK_RANGES` | Empty; no request is admitted by its address | Yes | A network admits only once an administrator gives it a role, and only the User role (G31, C11) |
+| `NETWORK_RANGES` | Empty; no request is admitted by its address | Yes | A network admits only once a sysadmin gives it a role, and only the User role (G31, C11) |
 | `SESSION_TTL` | 1 hour of inactivity | Yes | NIST SP 800-63B-4's AAL2 limit |
 | `SESSION_RENEW_AFTER` | 30 minutes | Yes | Must be less than `SESSION_TTL` |
 | `SESSION_REMEMBER_TTL` | 24 hours of inactivity | No | See below |
@@ -52,10 +52,10 @@ setting, for the owner to decide.
 | `ACCESS_REVIEW_NOTICE` | 14 days | Yes | At most half of `ACCESS_REVIEW_UNUSED`; a removal always waits the whole notice (G86) |
 | `RESTORE_GUARD_DIR` | Unset; a restore is detected only when the restore runs `-after-restore` | No | The reference compose file sets `/guard` on a volume of its own, which the backups must leave out (G87) |
 | `LOG_DECISIONS` | Off | Yes | The access log and the refusal log still record each person's admissions and refusals (G68, G76) |
-| `MEMBER_READERS_FILE` | Unset; no members endpoint | Yes | An app reads a group only once an administrator approves it (G22, G32) |
+| `MEMBER_READERS_FILE` | Unset; no members endpoint | Yes | An app reads a group only once a sysadmin approves it (G22, G32) |
 | `MEMBER_READER_TOKEN_<APP>` | Unset; that app's reads are refused | Yes | Weak or shared tokens are refused (G32) |
 | `GROUP_FEEDS` | Empty | Yes | |
-| `GROUP_FEED_AUTO_APPLY_AFTER` | Unset; every held change waits for an administrator | Yes | When set, at least an hour |
+| `GROUP_FEED_AUTO_APPLY_AFTER` | Unset; every held change waits for a sysadmin | Yes | When set, at least an hour |
 | `GROUP_FEED_ALERT_URL` | Unset | Yes | When set, it must be https |
 | `LISTEN_ADDR` | `:8080` | Yes | Reachable only by Caddy (C9); the members port is refused here (G27) |
 | `OTP_EMAIL_SUBJECT` | `{code} is your sign-in code` | No | See below |
@@ -115,13 +115,13 @@ raises `guardContractMin`.
 ## What holds without any setting
 
 - **There is no public self-registration.** Nobody signs in unless an
-  administrator has given them, their domain, a list they are in or a network
+  sysadmin has given them, their domain, a list they are in or a network
   a role. A stranger can sign in only as a guest, and only towards an app
-  whose role an administrator has given to guests (G40). Guests and networks
+  whose role a sysadmin has given to guests (G40). Guests and networks
   hold only an app's User role (G31).
 - **Network access is off** until `NETWORK_RANGES` names a network and an
-  administrator gives that network a role (C11, G31).
-- **Break-glass cards are off** until an administrator creates one. No setting
+  sysadmin gives that network a role (C11, G31).
+- **Break-glass cards are off** until a sysadmin creates one. No setting
   creates a card, and a card holds one role in one app (G7, G48).
 - **Administrators need a second step.** The gateway refuses to start with
   `TOTP_ENABLED` off, and the admin pages need an authenticator code or an
@@ -188,7 +188,7 @@ are not settings, and each is documented where it is enforced:
 
 - A failed or empty group feed keeps the group's current members, so a
   person removed at the source keeps the group until the feed recovers or an
-  administrator acts (README, "Group members for apps").
+  sysadmin acts (README, "Group members for apps").
 - While the site's daily budget of wrong codes is spent, a new device can
   still sign in after a proof of work, rather than being refused (G60).
 - A card-use webhook saved with an `http://` address is still called, with

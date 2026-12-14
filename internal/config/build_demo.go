@@ -63,7 +63,7 @@ func refuseBuildSettings(environ []string) error {
 	}
 	if len(names) > 0 {
 		sort.Strings(names)
-		return fmt.Errorf("%s: this is the demonstration build of the gateway, which has no administrators, no real mail, no networks, no member readers, no group feeds and no break-glass cards, so it refuses these settings. Remove them from the environment, or run the standard image",
+		return fmt.Errorf("%s: this is the demonstration build of the gateway, which has no sysadmins, no real mail, no networks, no member readers, no group feeds and no break-glass cards, so it refuses these settings. Remove them from the environment, or run the standard image",
 			strings.Join(names, ", "))
 	}
 	if v, _ := os.LookupEnv("DEMO_MODE"); v != "on" {

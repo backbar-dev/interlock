@@ -39,8 +39,8 @@ func main() {
 	healthcheck := flag.Bool("healthcheck", false, "probe the local /healthz endpoint and exit")
 	checkConfig := flag.Bool("check-config", false, "load and check the configuration as a start would, without listening, writing the database or sending mail, and exit")
 	checkGuards := flag.String("check-guards", "", "check the Caddy catalogue at `file` (apps/auth/auth.caddy) against the guard contract its first line declares, print any difference, and exit; it needs no settings")
-	totpEnroll := flag.String("totp-enroll", "", "provision a TOTP secret for an admin `email`, print the otpauth URL, and exit")
-	totpRemove := flag.String("totp-remove", "", "remove the stored TOTP secret for an admin `email`, and exit")
+	totpEnroll := flag.String("totp-enroll", "", "provision a TOTP secret for a sysadmin `email`, print the otpauth URL, and exit")
+	totpRemove := flag.String("totp-remove", "", "remove the stored TOTP secret for a sysadmin `email`, and exit")
 	genSigningKey := flag.Bool("gen-signing-key", false, "print a new AUTH_SIGNING_KEY (hex) on the first line and its signing-keys.pub line on the second, and exit")
 	genSigningKeyMLDSA87 := flag.Bool("gen-signing-key-ml-dsa-87", false, "print a new AUTH_SIGNING_KEY_ML_DSA_87 (hex) on the first line and its signing-keys-ml-dsa-87.pub line on the second, and exit")
 	initPath := flag.String("init", "", "write a new .env at `path` from an example, with new secrets, and the public signing key to signing-keys.pub beside it, and exit; - writes the .env to stdout, which must not be a terminal")
@@ -293,7 +293,7 @@ func runTOTPEnroll(rawEmail string) int {
 		return 1
 	}
 	if !contains(cfg.AdminEmails, emailAddr) {
-		fmt.Fprintf(os.Stderr, "warning: %q is not in ADMIN_EMAILS; the secret is stored but only takes effect once that address is an admin\n", emailAddr)
+		fmt.Fprintf(os.Stderr, "warning: %q is not in ADMIN_EMAILS; the secret is stored but only takes effect once that address is a sysadmin\n", emailAddr)
 	}
 	st, err := store.OpenSQLite(cfg.SQLitePath)
 	if err != nil {

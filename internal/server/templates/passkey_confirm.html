@@ -1,7 +1,7 @@
-{{define "title"}}Add a passkey to your admin account{{end}}
+{{define "title"}}Add a passkey to your sysadmin account{{end}}
 {{define "content"}}
-<h1>Add a passkey to your admin account</h1>
-<p class="lead">Before a passkey can be added to an admin account, enter the 6-digit code from your authenticator app.</p>
+<h1>Add a passkey to your sysadmin account</h1>
+<p class="lead">Before a passkey can be added to a sysadmin account, enter the 6-digit code from your authenticator app.</p>
 <p class="sub">Once the passkey is added, you can sign in on this phone with the passkey alone, without an email code or an authenticator code.</p>
 {{if .Error}}<div class="err" id="code-error">{{.Error}}</div>{{end}}
 <form method="post" action="/passkeys/confirm" autocomplete="off">

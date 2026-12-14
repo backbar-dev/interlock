@@ -83,7 +83,7 @@ hardware keys.
 - *Notification.* The holder is emailed when a passkey is added and when they
   remove one (G26), as Sec. 4.1.2.1 requires. Section 4.6 asks for at least two
   notification addresses; the gateway has one, the sign-in address. When an
-  administrator removes a person's passkeys, the person is not emailed.
+  sysadmin removes a person's passkeys, the person is not emailed.
 - *Recovery.* A person who loses every passkey signs in again by email. Under
   Sec. 4.2 that is recovery, and email alone does not meet the AAL2 recovery
   rules there.
@@ -102,7 +102,7 @@ hardware keys.
 
 ## Admin step with an authenticator app
 
-An administrator who has signed in passes a second step at the admin door,
+A sysadmin who has signed in passes a second step at the admin door,
 either with a six-digit code from an authenticator app (TOTP) or with an admin
 passkey. The step lasts 12 hours (G5, G6).
 
@@ -130,8 +130,8 @@ previous section.
   drift and entry. The gateway accepts one step either side of now, so a code
   is good for up to 90 seconds.
 - *Binding.* An authenticator is set up only with a setup code from another
-  administrator, or the first administrator's `TOTP_SETUP_CODE` (G44). The
-  holder and the other administrators are emailed (G47). That process is sound
+  sysadmin, or the first sysadmin's `TOTP_SETUP_CODE` (G44). The
+  holder and the other sysadmins are emailed (G47). That process is sound
   in itself, but it binds an AAL1 authenticator to an account whose sign-in is
   by email.
 - *Phishing.* A typed code is not phishing-resistant (Sec. 3.2.5).
@@ -147,7 +147,7 @@ uses it, and it names nobody. SP 800-63B is about authenticating a subscriber,
 so a card is outside it and meets no AAL. The card is closest to a shared
 bearer secret. Its 128 bits make guessing infeasible, which is why the per-network
 limit (60 scans in five minutes) is generous; Sec. 3.2.2's throttling concerns
-an account and does not apply. A card is withdrawn by an administrator, which
+an account and does not apply. A card is withdrawn by a sysadmin, which
 ends its sessions at once (G23), and each scan is recorded and notified.
 
 ## Network reader

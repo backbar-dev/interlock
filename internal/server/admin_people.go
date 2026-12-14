@@ -76,7 +76,7 @@ const (
 	msgPersonDevice      = "Device"
 	msgPersonPasskeys    = "Passkeys"
 	msgPersonAuth        = "Authenticator"
-	msgPersonAdmin       = "Administrator"
+	msgPersonAdmin       = "Sysadmin"
 	msgPersonNoSignIn    = "None recorded"
 	msgPersonNoPasskey   = "None"
 	msgPersonNoDevice    = "Not known"

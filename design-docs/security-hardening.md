@@ -19,7 +19,7 @@ other defence on this page follows from that rule.
 | The manifest of app roles cannot be read | Refuses every guard that names an app |
 | The role assignments cannot be read | Keeps the last copy it read for up to 15 minutes, or, with none, admits nobody through a role |
 | A session is of a kind this version does not know | Ends it and asks the person to sign in |
-| The database cannot be reached | Keeps existing sessions working from memory for up to 15 minutes after its last successful read, then answers every check and sign-in with "unavailable" until it can read the database again; a sign-in fails and says so, and so does a sign-out, which leaves the person signed in with a button to try again, a sign-out everywhere or an administrator's ending of sessions |
+| The database cannot be reached | Keeps existing sessions working from memory for up to 15 minutes after its last successful read, then answers every check and sign-in with "unavailable" until it can read the database again; a sign-in fails and says so, and so does a sign-out, which leaves the person signed in with a button to try again, a sign-out everywhere or a sysadmin's ending of sessions |
 | A second-factor attempt cannot be recorded | Does not check the code |
 | The check for a recent code fails | Treats the address as having one, so that a fresh code cannot reset the guess count |
 | A card's scan cannot be recorded | Grants no access |
@@ -117,7 +117,7 @@ does not offer encryption, the gateway refuses to send rather than send the
 code in the clear. Every send has a deadline, and the email is built and sent
 after the sign-in page has answered.
 
-Break-glass notifications can go to a web address chosen by an administrator.
+Break-glass notifications can go to a web address chosen by a sysadmin.
 The gateway refuses to connect to its own host, to cloud metadata addresses
 and to other addresses that should never receive a notification, and it does
 not follow redirects. Line breaks are removed from every email header, so a
@@ -146,7 +146,7 @@ change. Each server pins the image it runs by digest.
 - A person who controls a staff member's inbox can sign in as that staff
   member, because ordinary staff have no second factor.
 - A stolen session cookie works until it expires, until the person may no
-  longer sign in, or until the person or an administrator ends the session.
+  longer sign in, or until the person or a sysadmin ends the session.
 - Anyone on the organisation's network reaches, without signing in, the User role
   of each tool that gives that role to the network.
 - Anyone who photographs a break-glass card can use it within the limits

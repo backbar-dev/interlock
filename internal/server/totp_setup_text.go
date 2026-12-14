@@ -7,8 +7,8 @@ package server
 // msgSetupPendingNote is totpPendingTTL in words.
 const (
 	msgSetupTitle         = "Set up your authenticator"
-	msgSetupSub           = "The admin pages need an authenticator app, which has not been set up for your account yet. Enter the setup code that another administrator created for you."
-	msgSetupNoCode        = "If you do not have a setup code, another administrator can create one for you on the Admin 2FA page."
+	msgSetupSub           = "The admin pages need an authenticator app, which has not been set up for your account yet. Enter the setup code that another sysadmin created for you."
+	msgSetupNoCode        = "If you do not have a setup code, another sysadmin can create one for you on the Admin 2FA page."
 	msgSetupCodeLabel     = "Setup code"
 	msgSetupContinue      = "Continue"
 	msgSetupAddTitle      = "Add your account to your authenticator app"
@@ -30,7 +30,7 @@ const (
 	msgSetupConfirmReused = "Your authenticator has not been saved, because that code has already been used. Wait for the app to show a new code, then enter it."
 	msgSetupConfirmLocked = "Your authenticator has not been saved, because too many codes have been entered. Wait %s, then try again."
 	msgSetupKeyExpired    = "Your authenticator has not been saved, because the setup key has expired. Enter the setup code again to start over."
-	msgSetupCodeGone      = "Your authenticator has not been saved, because the setup code has been used or replaced. Another administrator can create a new setup code for you."
+	msgSetupCodeGone      = "Your authenticator has not been saved, because the setup code has been used or replaced. Another sysadmin can create a new setup code for you."
 	msgSetupFailed        = "Your authenticator has not been saved, because the gateway could not save the authenticator. Try again in a moment."
 )
 
@@ -38,8 +38,8 @@ const (
 // date and time; the first %s in msgTOTPNewCodeHeading and msgTOTPNewCodeNote
 // is the administrator's address.
 const (
-	msgTOTPPageSubOn      = "The admin pages need a second step with an authenticator app. Each administrator sets up their own authenticator, using a setup code from another administrator."
-	msgTOTPPageSubOff     = "Authenticators are not required at present, because TOTP_ENABLED is off. Administrators can still set up an authenticator in advance."
+	msgTOTPPageSubOn      = "The admin pages need a second step with an authenticator app. Each sysadmin sets up their own authenticator, using a setup code from another sysadmin."
+	msgTOTPPageSubOff     = "Authenticators are not required at present, because TOTP_ENABLED is off. Sysadmins can still set up an authenticator in advance."
 	msgTOTPOwnHeading     = "Your authenticator"
 	msgTOTPOwnHas         = "You can replace your authenticator if you have a new phone, or if the old one may be in someone else's hands. Once the new authenticator is saved, your other sessions that have passed the admin step will end."
 	msgTOTPOwnNone        = "Your account does not have an authenticator yet."
@@ -47,8 +47,8 @@ const (
 	msgTOTPOwnSetUp       = "Set up an authenticator"
 	msgTOTPOwnKeep        = "Keep the current authenticator"
 	msgTOTPOwnCancel      = "Cancel"
-	msgTOTPAdminsHeading  = "Administrators"
-	msgTOTPColAdmin       = "Administrator"
+	msgTOTPAdminsHeading  = "Sysadmins"
+	msgTOTPColAdmin       = "Sysadmin"
 	msgTOTPColAuth        = "Authenticator"
 	msgTOTPColCode        = "Setup code"
 	msgTOTPStatusSet      = "Set up"
@@ -60,9 +60,9 @@ const (
 	msgTOTPNewCodeHeading = "Setup code for %s"
 	msgTOTPNewCodeNote    = "Give this code to %s in person or by phone, and never by email. The code works once, only for that address, until %s."
 	msgTOTPNewCodeOnce    = "The gateway shows this code only once."
-	msgTOTPCodeNotAdmin   = "The setup code has not been created, because that address is not one of the administrators in ADMIN_EMAILS."
+	msgTOTPCodeNotAdmin   = "The setup code has not been created, because that address is not one of the sysadmins in ADMIN_EMAILS."
 	msgTOTPCodeHasOne     = "The setup code has not been created, because %s already has an authenticator. If the authenticator has been lost, remove it first."
-	msgTOTPCodeSelf       = "The setup code has not been created, because a setup code is for another administrator. To set up your own authenticator, use the button under Your authenticator."
+	msgTOTPCodeSelf       = "The setup code has not been created, because a setup code is for another sysadmin. To set up your own authenticator, use the button under Your authenticator."
 	msgTOTPOwnExpired     = "Your authenticator has not been saved, because the setup key has expired. Start again with the button under Your authenticator."
 )
 
@@ -70,7 +70,7 @@ const (
 const (
 	msgTOTPNoticeSaved    = "Your authenticator has been saved."
 	msgTOTPNoticeReplaced = "Your new authenticator has been saved, and your other sessions that had passed the admin step have ended."
-	msgTOTPNoticeRemoved  = "The authenticator has been removed, and that administrator's sessions have ended."
+	msgTOTPNoticeRemoved  = "The authenticator has been removed, and that sysadmin's sessions have ended."
 )
 
 // Emails to the other administrators, through msgChangeBody. %s is an
@@ -80,14 +80,14 @@ const (
 	msgTOTPCodeLine         = "A setup code for an authenticator was created for %s, lasting until %s."
 	msgTOTPEnrolSubject     = "An authenticator has been set up for %s"
 	msgTOTPEnrolLineCode    = "%s set up an authenticator with a setup code from %s."
-	msgTOTPEnrolLineFirst   = "%s set up an authenticator with the first-administrator setup code (TOTP_SETUP_CODE)."
+	msgTOTPEnrolLineFirst   = "%s set up an authenticator with the first-sysadmin setup code (TOTP_SETUP_CODE)."
 	msgTOTPEnrolLineOwn     = "%s set up an authenticator from the admin pages."
 	msgTOTPReplaceSubject   = "An authenticator has been replaced for %s"
 	msgTOTPReplaceLine      = "%s replaced their authenticator, and their other sessions that had passed the admin step ended."
 	msgTOTPRemoveSubject    = "An authenticator has been removed for %s"
 	msgTOTPRemoveLine       = "The authenticator for %s was removed, and their sessions ended."
 	msgTOTPAuditFromCode    = "setup code from %s"
-	msgTOTPAuditFromFirst   = "first-administrator setup code"
+	msgTOTPAuditFromFirst   = "first-sysadmin setup code"
 	msgTOTPAuditFromOwn     = "from the admin pages"
 	msgTOTPAuditCodeExpires = "lasts until %s"
 )
@@ -98,14 +98,14 @@ const (
 	msgTOTPMailSubject = "An authenticator has been set up for your account"
 	msgTOTPMailFirst   = "An authenticator app was set up for your account at %s on %s."
 	msgTOTPMailOK      = "If you set up this authenticator, there is nothing more to do."
-	msgTOTPMailNotYou  = "If you did not set it up, contact another administrator at once, so that they can remove the authenticator and end your sessions."
+	msgTOTPMailNotYou  = "If you did not set up this authenticator, contact another sysadmin at once. Another sysadmin can remove the authenticator and end your sessions."
 	msgTOTPMailLink    = "Admin 2FA"
 )
 
 // The start-up log about TOTP_SETUP_CODE.
 const (
-	msgFirstCodeHonoured = "TOTP_SETUP_CODE is set and no administrator has an authenticator, so the gateway will accept it once at the admin door."
-	msgFirstCodeHasOne   = "TOTP_SETUP_CODE is set, but an administrator already has an authenticator, so the gateway will not accept it. Remove TOTP_SETUP_CODE from the gateway's environment."
+	msgFirstCodeHonoured = "TOTP_SETUP_CODE is set and no sysadmin has an authenticator, so the gateway will accept it once at the admin door."
+	msgFirstCodeHasOne   = "TOTP_SETUP_CODE is set, but a sysadmin already has an authenticator, so the gateway will not accept it. Remove TOTP_SETUP_CODE from the gateway's environment."
 	msgFirstCodeSpent    = "TOTP_SETUP_CODE is set, but it has been used, so the gateway will not accept it again. Remove TOTP_SETUP_CODE from the gateway's environment."
 )
 

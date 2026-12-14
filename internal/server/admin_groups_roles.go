@@ -122,7 +122,7 @@ func (s *Server) fillGroupRoles(r *http.Request, view []groupView) error {
 					role = l
 				}
 			}
-			g.Roles = append(g.Roles, appRoleRef{App: a.App, Label: app + ": " + role})
+			g.Roles = append(g.Roles, appRoleRef{App: a.App, Label: role + " in " + app})
 		}
 		sort.Slice(g.Roles, func(i, j int) bool { return g.Roles[i].Label < g.Roles[j].Label })
 		sort.Slice(g.AppLabels, func(i, j int) bool { return strings.ToLower(g.AppLabels[i]) < strings.ToLower(g.AppLabels[j]) })

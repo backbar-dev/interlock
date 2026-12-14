@@ -374,7 +374,7 @@ func capTokens(row *roleRowView) {
 // picker lists the networks, guests, domain groups and lists that do not
 // hold the role yet, under the prototype's headings.
 func (s *Server) picker(w *rolesWorld, a *roles.App, role string, inRow map[string]bool, p *pending) *pickerView {
-	pv := &pickerView{ID: "pick-" + role, Role: role, Title: a.Label + ": " + a.Roles[role],
+	pv := &pickerView{ID: "pick-" + role, Role: role, Title: a.Roles[role] + " in " + a.Label,
 		InviteHref: "/admin/invitations/new?role=" + url.QueryEscape(a.Name+":"+role),
 		Today:      s.now().In(s.tzloc()).Format("2006-01-02"),
 		MsgPending: msgPersonPending, MsgNotAddress: msgPersonNotAddress, MsgPastDate: msgPersonPastDate,

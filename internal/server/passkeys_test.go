@@ -613,7 +613,7 @@ func TestAddingAPasskeySendsANotice(t *testing.T) {
 	for _, want := range []string{
 		"A passkey was added to your account at auth.example.com on 2 November 2026 at 3:14 pm, on an iPhone.",
 		"If you added this passkey, there is nothing more to do.",
-		"If you did not add it, open Your passkeys, remove it, then contact an administrator for assistance.",
+		"If you did not add it, open Your passkeys, remove it, then contact a sysadmin for assistance.",
 		"https://auth.example.com/passkeys",
 	} {
 		if !strings.Contains(notice.Text, want) {
@@ -678,7 +678,7 @@ func TestRemovingAPasskeySendsANotice(t *testing.T) {
 	for _, want := range []string{
 		"A passkey was removed from your account at auth.example.com on 4 November 2026 at 11:52 am, on an iPhone.",
 		"If you removed this passkey, there is nothing more to do.",
-		"If you did not remove it, sign in, check Your passkeys, then contact an administrator for assistance.",
+		"If you did not remove it, sign in, check Your passkeys, then contact a sysadmin for assistance.",
 		"https://auth.example.com/passkeys",
 	} {
 		if !strings.Contains(notice.Text, want) {

@@ -35,7 +35,7 @@ const msgDesignSaveNote = "Saving the design changes the look of %s. The printed
 const (
 	msgCardNoPagesApproved = "The app names no page for a scan to open."
 	msgCardChooseAppFirst  = "Choose an app first to see the pages a scan can open."
-	msgCardPagesHint       = "The app names the pages a scan can open. A card holds the User role in %s, so whoever carries it can reach every page that role reaches, but never an administrator's page or another app."
+	msgCardPagesHint       = "The app names the pages a scan can open. A card holds the User role in %s, so whoever carries the card can reach only the pages that the User role reaches in %s."
 )
 
 // withArticle is "an rdh.org.example" or "a gsh.example": the article as the

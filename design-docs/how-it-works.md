@@ -41,7 +41,7 @@ of its database cannot be used as anyone's session.
 
 The gateway holds its sessions in memory as well as in the database, so the
 check on each request stays fast. Because the gateway keeps each session, an
-administrator can end one session, all of one person's sessions, or everyone's,
+sysadmin can end one session, all of one person's sessions, or everyone's,
 on the Sessions page, and a person can end their own on the Your sessions
 page. The ending takes effect at once on every tool.
 

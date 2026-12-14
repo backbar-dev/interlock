@@ -344,22 +344,22 @@ func (s *Server) noticeStamp(now time.Time) string {
 func (s *Server) passkeyAddedEmail(to, device string, now time.Time) email.Message {
 	return s.passkeyNotice(to, "A passkey has been added to your account", "added to", device,
 		"If you added this passkey, there is nothing more to do.",
-		"If you did not add it, open Your passkeys, remove it, then contact an administrator for assistance.", now)
+		"If you did not add it, open Your passkeys, remove it, then contact a sysadmin for assistance.", now)
 }
 
 func (s *Server) passkeyRemovedEmail(to, device string, now time.Time) email.Message {
 	return s.passkeyNotice(to, "A passkey has been removed from your account", "removed from", device,
 		"If you removed this passkey, there is nothing more to do.",
-		"If you did not remove it, sign in, check Your passkeys, then contact an administrator for assistance.", now)
+		"If you did not remove it, sign in, check Your passkeys, then contact a sysadmin for assistance.", now)
 }
 
 // The owner's approved wording for the notice that an administrator removed
 // every passkey of an account (ASVS V6.3.7).
 const (
 	msgPkAdminRemovedSubject = "Your passkeys have been removed"
-	msgPkAdminRemovedFirst   = "An administrator removed every passkey from your account at %s on %s."
+	msgPkAdminRemovedFirst   = "A sysadmin removed every passkey from your account at %s on %s."
 	msgPkAdminRemovedOK      = "You can still sign in with a code sent to this address, then add a new passkey on Your passkeys."
-	msgPkAdminRemovedNotYou  = "If you did not ask for your passkeys to be removed, you can contact an administrator for assistance."
+	msgPkAdminRemovedNotYou  = "If you did not ask for your passkeys to be removed, you can contact a sysadmin for assistance."
 )
 
 // notifyPasskeysRemovedByAdmin emails the account holder that an

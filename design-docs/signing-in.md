@@ -36,7 +36,7 @@ at most about two chances in ten thousand a day of guessing one code. Guesses
 from the organisation's network still count towards the two hundred, but are not
 stopped by it, so there only the limit for each address and each network
 applies. An attacker can cause either pause again each day, and passkeys,
-authenticator codes and cards are never affected. The administrators are emailed when
+authenticator codes and cards are never affected. The sysadmins are emailed when
 an address reaches either daily limit, when codes are paused, or when a code
 is destroyed. The other limits stop one network or one attacker from
 wearing down the defences or flooding an inbox.
@@ -128,7 +128,7 @@ for confirmation first, so a link alone cannot sign anyone out.
 Signing out also leaves a mark in the browser that holds only the time of
 the sign-out. The static sites read it and delete the staff pages they saved
 on that device for offline use, and their list of pages recently viewed. A
-session ended some other way, by an administrator or from another device,
+session ended some other way, by a sysadmin or from another device,
 leaves no mark in the browser it was used in.
 
 The confirmation page also offers to sign out on every device. That ends every
@@ -145,11 +145,11 @@ each time, as it does when a passkey is added, so a stolen session that signs
 its owner out is noticed. Guests have the page too; break-glass cards do not.
 
 The Sessions page lists every session, with the person, when they signed in,
-when the session was last used and the browser. An administrator can sign out
+when the session was last used and the browser. A sysadmin can sign out
 one session, one person on every device, or, in an incident, everyone except
 themselves. Each action is confirmed on the page, recorded in the admin audit
-and emailed to the other administrators. A session also ends at once when the
-person's administrator authenticator is replaced or removed, or when the
+and emailed to the other sysadmins. A session also ends at once when the
+person's sysadmin authenticator is replaced or removed, or when the
 passkey it was started with is removed.
 
 When the gateway began keeping sessions, a person already signed in stayed

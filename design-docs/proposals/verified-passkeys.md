@@ -33,7 +33,7 @@ not a passkey that is not verified, not a listed network, not a break-glass
 card, not the deploy check.
 
 A passkey is verified only when its owner adds it with a **setup code** that
-an administrator created for them. The administrator gives the setup code to
+a sysadmin created for them. The sysadmin gives the setup code to
 the person directly, outside the inbox. The setup code is the second channel:
 an attacker who holds only the mailbox cannot add a verified passkey.
 
@@ -50,9 +50,9 @@ page changes, no handler answers, and no passkey is stored as verified.
    code and stores the passkey in one transaction. The code must be the
    current, unexpired code of the passkey's own address. A code that was
    spent or replaced, or has expired, stores nothing. There is no page to
-   withdraw a code: an administrator replaces it, and the new code is the
+   withdraw a code: a sysadmin replaces it, and the new code is the
    only one that works.
-3. **Only the hash is stored.** The code is shown to the administrator once.
+3. **Only the hash is stored.** The code is shown to the sysadmin once.
    It lasts 24 hours.
 4. **The setup code stands in for the recent emailed code.** An ordinary
    passkey still needs a session that an emailed code started within 15
@@ -60,7 +60,7 @@ page changes, no handler answers, and no passkey is stored as verified.
    sign-in: a session of any age, and one started with a passkey, may add
    a verified passkey. The passkey is stored only while the code is still
    good, so the session gains nothing without the code. The setup code
-   does not stand in for an administrator's second factor.
+   does not stand in for a sysadmin's second factor.
 5. **The session's mark comes from the passkey's row.** At sign-in the
    session row records `passkey_verified` from the passkey that started it.
    The mark is never in a cookie and no renewal changes it. Removing the
@@ -76,8 +76,8 @@ page changes, no handler answers, and no passkey is stored as verified.
    limits of the authenticator setup code.
 9. **A restore voids pending codes**, with the other setup codes.
 10. **Deleting an account deletes its pending code**, and so does an
-    administrator removing a person's passkeys.
-11. **Every code created is in the admin audit**, the other administrators
+    sysadmin removing a person's passkeys.
+11. **Every code created is in the admin audit**, the other sysadmins
     are emailed, and a verified passkey added is recorded with the person as
     the actor.
 
@@ -89,10 +89,10 @@ page changes, no handler answers, and no passkey is stored as verified.
 
 ## What the rule does not do
 
-- It does not defend against an administrator, or against someone who holds
-  an administrator's session at the admin tier. An administrator can give a
+- It does not defend against a sysadmin, or against someone who holds
+  a sysadmin's session at the admin tier. A sysadmin can give a
   role and create a setup code for any address. For that reason an
-  administrator may create a code for themselves: refusing would add a step
+  sysadmin may create a code for themselves: refusing would add a step
   and close nothing.
 - It does not tell the app how the person signed in. The signed note carries
   no new claim. The gateway refuses before the app is reached.

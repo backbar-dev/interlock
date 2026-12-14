@@ -129,8 +129,8 @@ func (s *Server) renderNewCard(w http.ResponseWriter, r *http.Request, status in
 		return
 	}
 	for _, a := range s.appRoles.Sorted() {
-		na := newCardApp{Name: a.Name, Label: a.Label, Token: tokenView{Icon: iconApp, Label: a.Label, Title: a.Label + ": User"},
-			PagesHint: fmt.Sprintf(msgCardPagesHint, a.Label)}
+		na := newCardApp{Name: a.Name, Label: a.Label, Token: tokenView{Icon: iconApp, Label: a.Label, Title: "User in " + a.Label},
+			PagesHint: fmt.Sprintf(msgCardPagesHint, a.Label, a.Label)}
 		n := 0
 		for _, cr := range cardRoles(a) {
 			n += len(world.cardsFor(a.Name, cr))

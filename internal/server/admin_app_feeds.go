@@ -29,7 +29,7 @@ const feedsReadsSince = 30 * 24 * time.Hour
 const (
 	msgFeedsMenu         = "App feeds"
 	msgFeedsTitle        = "Feeds to apps"
-	msgFeedsLead         = "An app feed sends the people in one group to one app. An app receives a feed only once an administrator has started it."
+	msgFeedsLead         = "An app feed sends the people in one group to one app. An app receives a feed only once a sysadmin has started it."
 	msgFeedsAskedOne     = " has asked for a feed of one group."
 	msgFeedsAskedMany    = " has asked for feeds of %s groups."
 	msgFeedsWaitingMany  = "%s feeds"

@@ -83,7 +83,7 @@ const (
 const (
 	msgGiveLongHead     = "Choose how long the role lasts"
 	msgGiveNoEnd        = "No end date"
-	msgGiveNoEndDetail  = "The role lasts until an administrator removes it."
+	msgGiveNoEndDetail  = "The role lasts until a sysadmin removes it."
 	msgGiveUntil        = "Until a date"
 	msgGiveUntilDetail  = "The role ends after the last day you choose."
 	msgGiveUntilLabel   = "Last day"
@@ -93,7 +93,7 @@ const (
 	msgGiveFactLastDay  = "Last day"
 	msgGiveCheckHead    = "Check the change"
 	msgGiveSave         = "Save the change"
-	msgGiveSaveNote     = "When you save, the gateway emails the other administrators and records the change in the admin log."
+	msgGiveSaveNote     = "When you save, the gateway emails the other sysadmins and records the change in the admin log."
 	msgGiveWhatChanges  = "What will change"
 	msgGiveWarningsHead = "Before you save"
 )

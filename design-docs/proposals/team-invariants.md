@@ -25,7 +25,7 @@ on a signed commit and a deploy; the brand pack replaces card designs and the
 logo upload; a team lead acts after a recent sign-in and needs no
 authenticator; the review keeps one clock for each person in each team; a
 suspended person is also refused at sign-in; Sync now goes; includes are
-settled if the export finds any; and administrators manage every team but hold
+settled if the export finds any; and sysadmins manage every team but hold
 no standing access to its records, with reasoned, distinctly
 audited and always-emailed temporary roles, unless they join a team as an ordinary
 member or lead (decision 9). The five later answers are these.
@@ -33,10 +33,10 @@ Circuit asks Interlock whether a team is open just before it runs a team's
 background job, and Interlock pushes nothing. Suspending one person is
 immediate and lasts until lifted, while suspending a whole group, domain,
 network or public app without a deploy is a group suspension that only an
-administrator who has just confirmed with their authenticator may apply, that
+sysadmin who has just confirmed with their authenticator may apply, that
 lapses after 24 hours unless the repository is changed to make it permanent,
 and that the home page shows prominently. A temporary role lasts 8 hours by
-default and 12 at most. Only an administrator may add someone the Theatre does
+default and 12 at most. Only a sysadmin may add someone the Theatre does
 not otherwise admit, as a direct grant with an end date, and a lead may not.
 A stable internal person ID is built now, with teams, in the same signed-claim
 change as the rename.
@@ -51,11 +51,11 @@ identity specialist and the configuration lives in code that the deploy
 checks.
 
 1. **Eligible, not active.** Administrators manage every team but hold no
-   standing access to its records. An administrator who has not joined a
+   standing access to its records. A sysadmin who has not joined a
    team reaches its records only through a temporary role of 8 hours by
    default and 12 at most, with a reason, which the audit records distinctly
-   and which is always emailed to the other administrators and to the team's
-   leads. An administrator may instead join the team as an ordinary member or
+   and which is always emailed to the other sysadmins and to the team's
+   leads. A sysadmin may instead join the team as an ordinary member or
    lead, with a reason (TEAM-59 to TEAM-61).
 2. **Bounded delegation.** Holding a role and being allowed to grant it are
    different. A lead may add people the Theatre already admits, appoint
@@ -90,7 +90,7 @@ container can read, so a deliberately hostile app, or a compromised
 dependency inside it, can read every team. Backbar's answer to hostile code is
 the containment of the whole app (Circuit's grants and the image-label
 check), not the team. A team is also not a boundary against the organisation's
-own administrators, as the teams decision already says. Anyone who needs that
+own sysadmins, as the teams decision already says. Anyone who needs that
 protection gets a separate Theatre.
 
 ## Invariant catalogue
@@ -117,7 +117,7 @@ proposed below, or a drill on the test VPS.
 | TEAM-04 | `policy.Decide` is the only evaluator of admission, and every decision it returns names the deciding stage and, for an admission, the source of each role it grants. There is no separate explanation function. | Interlock | `Decision.Stage` and `Decision.Sources` filled by `Decide` itself. | Reference-model extension comparing stage and sources; mutation entry. |
 | TEAM-05 | `Decide` evaluates the stages in the fixed order suspended, app, team, roles, and the first stage that refuses is the reason given. | Interlock | A single ordered function body, as today. | Reference-model property test over generated inputs. |
 | TEAM-06 | A suspended person is refused at every guard and at sign-in whatever any grant, membership, lead appointment, temporary role or invitation says, and a network admission of their request carries no identity. | Interlock | A suspension stage at the top of `Decide` and in `MaySignIn`. | Property test that adding any suspension only removes admissions; mutation entries. |
-| TEAM-07 | Every explanation an administrator or a lead sees is produced by calling `Decide`, so the explanation cannot differ from the decision. | Interlock | The removal confirmation and the person's page render `Decision` values. | Unit test; mutation entry that breaks a source label. |
+| TEAM-07 | Every explanation a sysadmin or a lead sees is produced by calling `Decide`, so the explanation cannot differ from the decision. | Interlock | The removal confirmation and the person's page render `Decision` values. | Unit test; mutation entry that breaks a source label. |
 | TEAM-08 | A lead's explanation lists only sources inside the lead's team and never says what the person can open elsewhere. | Interlock | The lead view filters `Decision.Sources` to the team. | Unit test. |
 | TEAM-09 | Circuit decides whether a request may touch a record only after Interlock has admitted it to the team, and logs the record-level reason it refused. | Circuit | The ownership check after the claim is verified. | Circuit matrix test (`OwnerElsewhere` row); kitmutate entry. |
 
@@ -125,26 +125,26 @@ proposed below, or a drill on the test VPS.
 
 | ID | Guarantee | Scope | Mechanism | Verified by |
 |---|---|---|---|---|
-| TEAM-10 | An administrator holds no role in any team by being an administrator. | Interlock | G99; no admission path for `ADMIN_EMAILS` in `Decide`. | Existing SM422 and SM424; reference model. |
-| TEAM-11 | An administrator can list a team's members and leads, add and remove members, appoint a lead and close the team without holding any role in it. | Interlock | Team management routes behind the admin step. | Unit tests. |
-| TEAM-12 | An administrator who has not joined a team gains a role in it only through a temporary role that carries a reason and ends within 12 hours at most, with 8 hours as the default, both fixed in code. | Interlock | A temporary role kind of team role with a required reason and a code constant for the default and the ceiling. | Unit tests; mutation entries for the reason and the ceiling. |
-| TEAM-13 | The ordinary add-member and give-role forms refuse the acting administrator's own person ID. An administrator reaches a team's records themselves only through the temporary role or through joining the team with a reason (TEAM-60). | Interlock | A refusal in the team change handlers, which names the two routes. | Unit test; mutation entry. |
-| TEAM-14 | Every temporary role is recorded under its own audit action and is committed in the same transaction as its notification to every other administrator and every lead of the team, and no setting can turn that notification off. | Interlock | A distinct `AdminAction`; the notification enqueued in the grant's transaction. | Unit test; mutation entries for the audit kind and the recipients. |
+| TEAM-10 | A sysadmin holds no role in any team by being a sysadmin. | Interlock | G99; no admission path for `ADMIN_EMAILS` in `Decide`. | Existing SM422 and SM424; reference model. |
+| TEAM-11 | A sysadmin can list a team's members and leads, add and remove members, appoint a lead and close the team without holding any role in it. | Interlock | Team management routes behind the admin step. | Unit tests. |
+| TEAM-12 | A sysadmin who has not joined a team gains a role in it only through a temporary role that carries a reason and ends within 12 hours at most, with 8 hours as the default, both fixed in code. | Interlock | A temporary role kind of team role with a required reason and a code constant for the default and the ceiling. | Unit tests; mutation entries for the reason and the ceiling. |
+| TEAM-13 | The ordinary add-member and give-role forms refuse the acting sysadmin's own person ID. A sysadmin reaches a team's records themselves only through the temporary role or through joining the team with a reason (TEAM-60). | Interlock | A refusal in the team change handlers, which names the two routes. | Unit test; mutation entry. |
+| TEAM-14 | Every temporary role is recorded under its own audit action and is committed in the same transaction as its notification to every other sysadmin and every lead of the team, and no setting can turn that notification off. | Interlock | A distinct `AdminAction`; the notification enqueued in the grant's transaction. | Unit test; mutation entries for the audit kind and the recipients. |
 | TEAM-15 | A temporary role stops counting at its end without any job running, and a restore never lengthens it. | Interlock | `Decide` compares the end with `Now`; the restore ledger's end kind. | Reference model; state-machine model; existing SM117 extended. |
-| TEAM-16 | A temporary role is taken only from an administrator's own sign-in within the admin step's lifetime, never from a card's session. | Interlock | The admin step and `teamPerson`. | Unit test; mutation entry. |
+| TEAM-16 | A temporary role is taken only from a sysadmin's own sign-in within the admin step's lifetime, never from a card's session. | Interlock | The admin step and `teamPerson`. | Unit test; mutation entry. |
 
 ### Leads: bounded delegation
 
 | ID | Guarantee | Scope | Mechanism | Verified by |
 |---|---|---|---|---|
-| TEAM-17 | A lead may add a member only when Interlock's admission policy already admits that person to sign in, apart from any team membership. Only an administrator may add someone it does not admit, as a direct grant to that person with an end date. | Interlock | The lead's add path calls `roles.MaySignIn` without the team grants. | Unit test; mutation entry. |
+| TEAM-17 | A lead may add a member only when Interlock's admission policy already admits that person to sign in, apart from any team membership. Only a sysadmin may add someone it does not admit, as a direct grant to that person with an end date. | Interlock | The lead's add path calls `roles.MaySignIn` without the team grants. | Unit test; mutation entry. |
 | TEAM-18 | A lead may give only a role the app's code declares delegable, and a card role is never delegable. | Interlock, Machine | A delegable marker in the app's manifest lines, refused by the manifest parser and the deploy check for a card role. | Unit test; manifest test; mutation entries. |
 | TEAM-19 | A lead may appoint another lead from the team's current members, and the lead appointment gives no app role by itself. | Interlock | A lead flag on the membership, separate from team roles. | Unit test. |
 | TEAM-20 | Nothing a lead does changes an app-wide grant, a group, another team, a card, a suspension, the admission policy or the set of roles, and every lead route checks the actor's appointment in the team its path names. | Interlock | One lead-change guard that loads the team from the path and the actor's appointment of that team. | Unit test per route; mutation entry for the guard. |
 | TEAM-21 | Teams do not nest, a lead's authority does not chain beyond appointing another lead of the same team, and no person can define a role. | Interlock | No parent column in the team table; roles come only from the manifest. | Schema test; manifest test. |
 | TEAM-22 | A team always keeps at least one lead, so no removal, departure or review removes its last lead; only closing the team ends the last appointment. | Interlock | A check in the store's transaction. | Unit test; state-machine model; mutation entry. |
 | TEAM-23 | A lead acts only from their own sign-in, made within the last 15 minutes, and never from a card's session. | Interlock | The G72 recent-sign-in check on lead routes. | Unit test; mutation entry. |
-| TEAM-24 | Each lead change is recorded in the audit and emailed exactly as an administrator's change would be. | Interlock | The same audit and email calls, with the lead as actor. | Unit test. |
+| TEAM-24 | Each lead change is recorded in the audit and emailed exactly as a sysadmin's change would be. | Interlock | The same audit and email calls, with the lead as actor. | Unit test. |
 | TEAM-25 | Starting a team makes the starter its lead and nothing more, and only a person whom the app's code allows to start one may do so. | Interlock, Circuit | A start-permission line in the app's manifest, checked by the start handler. | Unit test; manifest test. |
 | TEAM-26 | No app-wide grant, from any source, gives a role in a team app. | Interlock | The single rule at role resolution that the teams decision adopts. | Existing SM422 and SM433, consolidated; reference model. |
 
@@ -154,8 +154,8 @@ proposed below, or a drill on the test VPS.
 |---|---|---|---|---|
 | TEAM-27 | A deploy that changes `access.yaml` or the app manifest computes effective access before and after, with the same loader and the same `Decide` the running gateway uses, before the release is switched. | Machine, Interlock | A `-simulate-access` mode of the gateway binary run by the deploy, beside `-check-config`. | Property test that the simulator and the runtime agree on generated stores. |
 | TEAM-28 | The simulation reports people gaining and losing each app, new roles other than User, and changes to public and network admission, and it reports a rule about a domain, a network or the public as a class of people, with the number of identities observed in that class listed separately. | Machine, Interlock | The summary groups changes by source kind. | Golden-output test. |
-| TEAM-29 | The deploy refuses a change that leaves no administrator, gives a crowd any role but User, gives any crowd role in a team app, marks a card role delegable, or was authored by a bot, and it reports every other change without refusing it. | Machine | The validator's refusal list, with `ADMIN_EMAILS` still checked by G14. | Unit test per refusal; mutation entry per refusal. |
-| TEAM-30 | `access.yaml` holds no setting that changes behaviour at run time, so nothing an administrator clicks can widen or break what the file declares. | Interlock | The file is read at start only, as the manifest is (G14). | Unit test that a running gateway keeps the file it started with. |
+| TEAM-29 | The deploy refuses a change that leaves no sysadmin, gives a crowd any role but User, gives any crowd role in a team app, marks a card role delegable, or was authored by a bot, and it reports every other change without refusing it. | Machine | The validator's refusal list, with `ADMIN_EMAILS` still checked by G14. | Unit test per refusal; mutation entry per refusal. |
+| TEAM-30 | `access.yaml` holds no setting that changes behaviour at run time, so nothing a sysadmin clicks can widen or break what the file declares. | Interlock | The file is read at start only, as the manifest is (G14). | Unit test that a running gateway keeps the file it started with. |
 
 ### Freshness
 
@@ -188,8 +188,8 @@ proposed below, or a drill on the test VPS.
 | ID | Guarantee | Scope | Mechanism | Verified by |
 |---|---|---|---|---|
 | TEAM-47 | A suspension only ever removes access, and lifting it restores exactly what it removed. Suspending one person is immediate and lasts until lifted. | Interlock | The suspension stage removes and never adds. | Property test over the reference model's inputs; mutation entries. |
-| TEAM-48 | An administrator cannot suspend themselves or the last administrator who is not suspended. | Interlock | A check in the suspend handler. | Unit test; mutation entries. |
-| TEAM-49 | Suspending a whole group, domain, network or public app only ever removes access. It needs an administrator who has just confirmed with their authenticator. It lapses by itself after 24 hours unless the repository is changed to make it permanent. While it is active the home page lists it. A restore never makes an expired group suspension active again and never drops an active one silently. | Interlock | The group suspension is a suspension source that carries an expiry, which `Decide` compares with `Now`; the confirmation is the admin step's fresh authenticator check; the restore ledger records each group suspension and its end before the group suspension is saved. | Property test that a group suspension never grants; clock-driven test of the lapse; restore test for an expired and for an active group suspension; mutation entries. |
+| TEAM-48 | A sysadmin cannot suspend themselves or the last sysadmin who is not suspended. | Interlock | A check in the suspend handler. | Unit test; mutation entries. |
+| TEAM-49 | Suspending a whole group, domain, network or public app only ever removes access. It needs a sysadmin who has just confirmed with their authenticator. It lapses by itself after 24 hours unless the repository is changed to make it permanent. While it is active the home page lists it. A restore never makes an expired group suspension active again and never drops an active one silently. | Interlock | The group suspension is a suspension source that carries an expiry, which `Decide` compares with `Now`; the confirmation is the admin step's fresh authenticator check; the restore ledger records each group suspension and its end before the group suspension is saved. | Property test that a group suspension never grants; clock-driven test of the lapse; restore test for an expired and for an active group suspension; mutation entries. |
 
 ### Closure and background jobs
 
@@ -201,32 +201,32 @@ proposed below, or a drill on the test VPS.
 
 | ID | Guarantee | Scope | Mechanism | Verified by |
 |---|---|---|---|---|
-| TEAM-51 | Withdrawn 8 Dec 2026, see decision 9. The refusal of a team role for an administrator is replaced by TEAM-59. | Interlock | None. | None. |
-| TEAM-52 | Adding an administrator to any group, by anyone and at any time, gives that administrator no role in a team app. | Interlock | TEAM-26: no group, domain or other app-wide source resolves to a role in a team app. | Property test over the reference model that every group membership leaves team roles unchanged; mutation entry. |
-| TEAM-53 | Withdrawn 8 Dec 2026, see decision 9. The limits on an administrator's lead appointment are replaced by TEAM-59 and TEAM-60. | Interlock | None. | None. |
-| TEAM-58 | Withdrawn 8 Dec 2026, see decision 9. The ending of a team role when a person becomes an administrator is replaced by TEAM-59. | Interlock | None. | None. |
+| TEAM-51 | Withdrawn 8 Dec 2026, see decision 9. The refusal of a team role for a sysadmin is replaced by TEAM-59. | Interlock | None. | None. |
+| TEAM-52 | Adding a sysadmin to any group, by anyone and at any time, gives that sysadmin no role in a team app. | Interlock | TEAM-26: no group, domain or other app-wide source resolves to a role in a team app. | Property test over the reference model that every group membership leaves team roles unchanged; mutation entry. |
+| TEAM-53 | Withdrawn 8 Dec 2026, see decision 9. The limits on a sysadmin's lead appointment are replaced by TEAM-59 and TEAM-60. | Interlock | None. | None. |
+| TEAM-58 | Withdrawn 8 Dec 2026, see decision 9. The ending of a team role when a person becomes a sysadmin is replaced by TEAM-59. | Interlock | None. | None. |
 
 ### Administrators as members and leads
 
 | ID | Guarantee | Scope | Mechanism | Verified by |
 |---|---|---|---|---|
-| TEAM-59 | An administrator may be a member or a lead of a team like anyone else, and the membership stands like anyone else's. On the team's member list, in the administrators' view and the lead's view, the administrator's name always carries a mark that says the person is an administrator. Interlock derives the mark from current administrator status each time it draws the list and never stores it, so the mark ends when administrator status ends. Becoming an administrator changes no team membership, role or lead appointment, and the last-lead rule (TEAM-22) counts an administrator who leads like any other lead. | Interlock | The member list reads `ADMIN_EMAILS` at render time. No column holds the mark, and no code changes a membership because of administrator status. | Unit tests; state-machine model; mutation entries. |
-| TEAM-60 | When an administrator adds themselves to a team, or appoints themselves its lead, Interlock requires a reason, records the action under its own audit action, and emails the team's other leads and the other administrators, in the same transaction as the change. If the team has no other lead and no other administrator exists, nobody receives an email and the audit record alone suffices. When someone else adds an administrator or appoints one as lead, the change is an ordinary grant with no reason required of the administrator and no extra notice, and the mark in TEAM-59 provides the visibility. | Interlock | A join route on the team page for an administrator, with a required reason, whose notification is enqueued in the change's transaction. The ordinary add and appoint forms treat an administrator as any other person. | Unit tests; mutation entries. |
-| TEAM-61 | The administrator's forms for a team offer the 8-hour temporary role first, as the way to look into a team without joining it, and offer joining second. The temporary role keeps every rule of TEAM-12 to TEAM-16. | Interlock | The order of the two routes on the team page and in the refusal that TEAM-13 shows. | Unit test. |
+| TEAM-59 | A sysadmin may be a member or a lead of a team like anyone else, and the membership stands like anyone else's. On the team's member list, in the sysadmins' view and the lead's view, the sysadmin's name always carries a mark that says the person is a sysadmin. Interlock derives the mark from current sysadmin status each time it draws the list and never stores it, so the mark ends when sysadmin status ends. Becoming a sysadmin changes no team membership, role or lead appointment, and the last-lead rule (TEAM-22) counts a sysadmin who leads like any other lead. | Interlock | The member list reads `ADMIN_EMAILS` at render time. No column holds the mark, and no code changes a membership because of sysadmin status. | Unit tests; state-machine model; mutation entries. |
+| TEAM-60 | When a sysadmin adds themselves to a team, or appoints themselves its lead, Interlock requires a reason, records the action under its own audit action, and emails the team's other leads and the other sysadmins, in the same transaction as the change. If the team has no other lead and no other sysadmin exists, nobody receives an email and the audit record alone suffices. When someone else adds a sysadmin or appoints one as lead, the change is an ordinary grant with no reason required of the sysadmin and no extra notice, and the mark in TEAM-59 provides the visibility. | Interlock | A join route on the team page for a sysadmin, with a required reason, whose notification is enqueued in the change's transaction. The ordinary add and appoint forms treat a sysadmin as any other person. | Unit tests; mutation entries. |
+| TEAM-61 | The sysadmin's forms for a team offer the 8-hour temporary role first, as the way to look into a team without joining it, and offer joining second. The temporary role keeps every rule of TEAM-12 to TEAM-16. | Interlock | The order of the two routes on the team page and in the refusal that TEAM-13 shows. | Unit test. |
 
 ### Restore and orphaned team files
 
 | ID | Guarantee | Scope | Mechanism | Verified by |
 |---|---|---|---|---|
-| TEAM-54 | Circuit never opens a team file whose ID Interlock does not know. Circuit moves the file into a quarantine directory, Interlock reports it on the home page, and nobody can reach its records. | Circuit, Interlock | Interlock's open check answers open, closed or unknown. At start and in each sweep, Circuit asks about every file in the teams directory and moves a file whose answer is unknown into `teams/quarantine/`. The path mapping of TEAM-38 refuses any ID in quarantine. Circuit reports the quarantined IDs to Interlock on the call it already makes for the open check, and the home page lists them to administrators. | Circuit test with a restored directory holding an unknown file; kitmutate entry; state-machine model with a restore from before a team's creation. |
-| TEAM-55 | An administrator reconciles each quarantined file by readopting it or retiring it, and Interlock records either choice as a distinct audit action and emails the other administrators. Readopting recreates the team under the file's own ID, which Interlock takes from Circuit's report and never from a form, with no members and one lead whom the administrator names from people the Theatre already admits. Retiring records the ID as a closed team, so that the retention clock starts and Circuit deletes the file by the ordinary rule. | Interlock, Circuit | A reconciliation action on the home page whose only inputs are a reported ID and a choice; TEAM-02 is unchanged for every other creation. | Unit test that the action refuses an ID Circuit did not report; unit test for the audit and email; drill. |
-| TEAM-56 | Circuit never creates an empty file for a team that Interlock knows and that has already been served. Circuit refuses the request with a 503, records the team as missing its file, and Interlock reports it on the home page until an administrator reconciles it by restoring the file, starting the team empty, or closing the team. | Circuit, Interlock | Circuit keeps a registry in the app's main database of each team ID for which it has created a file. A signed claim for a registered team with no file is refused, and a claim for an unregistered team creates the file and its registry row together. | Circuit test that deletes a registered file and sends a claim; kitmutate entry; drill. |
+| TEAM-54 | Circuit never opens a team file whose ID Interlock does not know. Circuit moves the file into a quarantine directory, Interlock reports it on the home page, and nobody can reach its records. | Circuit, Interlock | Interlock's open check answers open, closed or unknown. At start and in each sweep, Circuit asks about every file in the teams directory and moves a file whose answer is unknown into `teams/quarantine/`. The path mapping of TEAM-38 refuses any ID in quarantine. Circuit reports the quarantined IDs to Interlock on the call it already makes for the open check, and the home page lists them to sysadmins. | Circuit test with a restored directory holding an unknown file; kitmutate entry; state-machine model with a restore from before a team's creation. |
+| TEAM-55 | A sysadmin reconciles each quarantined file by readopting it or retiring it, and Interlock records either choice as a distinct audit action and emails the other sysadmins. Readopting recreates the team under the file's own ID, which Interlock takes from Circuit's report and never from a form, with no members and one lead whom the sysadmin names from people the Theatre already admits. Retiring records the ID as a closed team, so that the retention clock starts and Circuit deletes the file by the ordinary rule. | Interlock, Circuit | A reconciliation action on the home page whose only inputs are a reported ID and a choice; TEAM-02 is unchanged for every other creation. | Unit test that the action refuses an ID Circuit did not report; unit test for the audit and email; drill. |
+| TEAM-56 | Circuit never creates an empty file for a team that Interlock knows and that has already been served. Circuit refuses the request with a 503, records the team as missing its file, and Interlock reports it on the home page until a sysadmin reconciles it by restoring the file, starting the team empty, or closing the team. | Circuit, Interlock | Circuit keeps a registry in the app's main database of each team ID for which it has created a file. A signed claim for a registered team with no file is refused, and a claim for an unregistered team creates the file and its registry row together. | Circuit test that deletes a registered file and sends a claim; kitmutate entry; drill. |
 
 ### Group suspension warning
 
 | ID | Guarantee | Scope | Mechanism | Verified by |
 |---|---|---|---|---|
-| TEAM-57 | Before a group suspension lapses, Interlock warns every administrator by email and on the home page, names the incident, and offers one action that renews the group suspension or makes it permanent in the repository. The warning never delays or prevents the lapse. | Interlock | The group suspension records an incident name, which the administrator must give when applying it. A lead time of 4 hours before the end, which the owner decided on 8 December 2026, triggers one email to every administrator and a prominent notice on the home page that stays until the lapse. The action opens a page that offers both choices. Renewing needs the fresh authenticator confirmation that applying needed, extends the end by 24 hours and is audited and emailed as the application was. Making the group suspension permanent shows the change to `access.yaml` for the administrator to commit and sign, because the signed commit is the approval. | Clock-driven test of the warning's timing, recipients and incident name; test that a lapse with no warning sent still lapses; mutation entries. |
+| TEAM-57 | Before a group suspension lapses, Interlock warns every sysadmin by email and on the home page, names the incident, and offers one action that renews the group suspension or makes it permanent in the repository. The warning never delays or prevents the lapse. | Interlock | The group suspension records an incident name, which the sysadmin must give when applying it. A lead time of 4 hours before the end, which the owner decided on 8 December 2026, triggers one email to every sysadmin and a prominent notice on the home page that stays until the lapse. The action opens a page that offers both choices. Renewing needs the fresh authenticator confirmation that applying needed, extends the end by 24 hours and is audited and emailed as the application was. Making the group suspension permanent shows the change to `access.yaml` for the sysadmin to commit and sign, because the signed commit is the approval. | Clock-driven test of the warning's timing, recipients and incident name; test that a lapse with no warning sent still lapses; mutation entries. |
 
 That makes 61 numbered invariants. TEAM-51, TEAM-53 and TEAM-58 are withdrawn and keep their numbers, so 58 stand.
 
@@ -240,7 +240,7 @@ requests 230 and 231 propose, and what is still missing or contradicted.
 | ID | Today | Proposed in 230 or 231 | Missing or contradicted |
 |---|---|---|---|
 | TEAM-01 | Every grant, membership and team role is keyed by the address (`team_members.email`, `role_assignments`). There is no person ID. | Teams step 1 now adds the person ID, as the owner decided. | Missing in code until built. An address change would today strand every grant. The `people` table serves team tables only, with the address kept as an attribute, so that app-wide grants can migrate later. |
-| TEAM-02 | An administrator types the ID (`assertion.ValidTeam`), and `ReserveTeamID` keeps a used ID retired (SM439, SM466, SM467). | 230 generates IDs at random and removes the reservation and the `team-created` ledger kind. | Consistent. The new test must show that a random ID cannot collide across a restore, which replaces SM439 and SM466 to SM467. |
+| TEAM-02 | A sysadmin types the ID (`assertion.ValidTeam`), and `ReserveTeamID` keeps a used ID retired (SM439, SM466, SM467). | 230 generates IDs at random and removes the reservation and the `team-created` ledger kind. | Consistent. The new test must show that a random ID cannot collide across a restore, which replaces SM439 and SM466 to SM467. |
 | TEAM-03 | The note carries `sub` as the address and `tenant` as the typed ID. | 230 renames `tenant` to `bay`. | Teams step 1 adds the `pid` claim. Circuit's ownership columns hold addresses today and change to the person ID in step 5. | <!-- retired-term-ok: quotes the old name -->
 
 ### Decisions and explanations
@@ -258,22 +258,22 @@ requests 230 and 231 propose, and what is still missing or contradicted.
 | ID | Today | Proposed | Missing or contradicted |
 |---|---|---|---|
 | TEAM-10, TEAM-11 | G99 holds. Administrators make, fill and retire teams on the app page. | 230 keeps G99 and adds appointing a lead and closing. | Consistent. |
-| TEAM-12 | An administrator can add themselves as a member and give themselves any role with no end, which is standing access. | 230's lifecycle text said the temporary role is "recorded in the audit like any other grant". The owner's decision of 8 December requires a reasoned temporary role. | **230's wording contradicted the decision, and 230 now carries the corrected rule.** The ceiling of 12 hours is the owner's answer. |
-| TEAM-13 | Nothing refuses the actor's own address in `handleTeamMember` or `handleTeamRole`. | Not proposed. | Missing. Without it the temporary role is optional. Interlock cannot detect a second address the administrator controls, so this invariant deters and records; it does not wall off an administrator, which the teams decision already accepts. |
-| TEAM-14 | `wsDone` emails the other administrators after the change commits, so a failed email leaves a grant with no notice. | The decision requires the email always. | Missing: a distinct audit action, the leads as recipients, and the notification enqueued in the grant's transaction. |
+| TEAM-12 | A sysadmin can add themselves as a member and give themselves any role with no end, which is standing access. | 230's lifecycle text said the temporary role is "recorded in the audit like any other grant". The owner's decision of 8 December requires a reasoned temporary role. | **230's wording contradicted the decision, and 230 now carries the corrected rule.** The ceiling of 12 hours is the owner's answer. |
+| TEAM-13 | Nothing refuses the actor's own address in `handleTeamMember` or `handleTeamRole`. | Not proposed. | Missing. Without it the temporary role is optional. Interlock cannot detect a second address the sysadmin controls, so this invariant deters and records; it does not wall off a sysadmin, which the teams decision already accepts. |
+| TEAM-14 | `wsDone` emails the other sysadmins after the change commits, so a failed email leaves a grant with no notice. | The decision requires the email always. | Missing: a distinct audit action, the leads as recipients, and the notification enqueued in the grant's transaction. |
 | TEAM-15, TEAM-16 | Membership ends are honoured by `Decide` (SM428) and ledgered (SM445). | Not specific to temporary roles. | Reuse the existing end and ledger kinds; add the mutation entries. |
 
 ### Leads
 
 | ID | Today | Proposed | Missing or contradicted |
 |---|---|---|---|
-| TEAM-17 | A team membership that holds a role is itself a reason to sign in (SM451), so whoever adds a member admits a new person to the Theatre. | 231 (e) gives the lead a Give access form with "Email an invitation". | **Contradicts principle 2** for leads. Fix: the lead's add path and the lead's invitation accept only an address that `MaySignIn` admits without team grants. An administrator's add keeps today's behaviour, which the owner confirmed on 8 December 2026 as a direct grant with an end date. |
-| TEAM-18 | No delegable marker exists; an administrator may give any declared non-card role (SM450). | 231 (e): "the role in each app". | **Missing and contradicted.** Fix: a delegable marker in the app's manifest lines, the lead's form limited to delegable roles, and the parser refusing a delegable card role. |
-| TEAM-19 | No lead exists. | 230 lists appointing a lead among the administrators' rights; 231 (e) says "an administrator's team page adds Appoint a lead". | **Contradicts principle 2**, which lets a lead appoint another lead. Fix: Appoint a lead is on the lead's page as well, limited to the team's current members. |
+| TEAM-17 | A team membership that holds a role is itself a reason to sign in (SM451), so whoever adds a member admits a new person to the Theatre. | 231 (e) gives the lead a Give access form with "Email an invitation". | **Contradicts principle 2** for leads. Fix: the lead's add path and the lead's invitation accept only an address that `MaySignIn` admits without team grants. A sysadmin's add keeps today's behaviour, which the owner confirmed on 8 December 2026 as a direct grant with an end date. |
+| TEAM-18 | No delegable marker exists; a sysadmin may give any declared non-card role (SM450). | 231 (e): "the role in each app". | **Missing and contradicted.** Fix: a delegable marker in the app's manifest lines, the lead's form limited to delegable roles, and the parser refusing a delegable card role. |
+| TEAM-19 | No lead exists. | 230 lists appointing a lead among the sysadmins' rights; 231 (e) says "a sysadmin's team page adds Appoint a lead". | **Contradicts principle 2**, which lets a lead appoint another lead. Fix: Appoint a lead is on the lead's page as well, limited to the team's current members. |
 | TEAM-20, TEAM-21 | Team routes are admin-only and take the app and team from the path. | 230 states "nothing a lead does reaches outside the team". | Missing: one guard that every lead route calls, so a new route cannot skip it. |
 | TEAM-22 | No lead exists. | 230 and 231 (e) both state the last-lead rule, and the review never removes the last lead. | Consistent; needs the store check and a mutation entry. |
 | TEAM-23, TEAM-24 | G72's recent-sign-in check exists for ending sessions. | Decided by the owner. | Consistent. |
-| TEAM-25 | Only administrators make teams. | 230: the app author decides who may start a team. | Missing: where that decision is declared. Fix: one manifest line per app, so Interlock checks it without calling the app. |
+| TEAM-25 | Only sysadmins make teams. | 230: the app author decides who may start a team. | Missing: where that decision is declared. Fix: one manifest line per app, so Interlock checks it without calling the app. |
 | TEAM-26 | Many refusals (SM422, SM423, SM433 to SM436, SM462, SM469). | 230 collapses them into one rule at role resolution. | Consistent. The retired entries need one replacement entry that the rule's test kills. |
 
 ### Simulation
@@ -320,16 +320,16 @@ requests 230 and 231 propose, and what is still missing or contradicted.
 | ID | Today | Proposed | Missing or contradicted |
 |---|---|---|---|
 | TEAM-50 | Circuit's jobs carry the tenant, and nothing checks whether the team is open. No TLA+ specification exists in the repository, and the state-machine model proposed below has not been built. | The owner's decision in G-6 has Circuit ask Interlock just before it runs a team's job. | **Missing.** TEAM-35 covers the check but not the interval between the check and the write. The state-machine model's "run a job" action, as the section below describes it, is one step, so it cannot show the race. The proposed TLA+ specification lists the closure, the check and the restore, and does not yet split the job into check, write and commit. The page chooses a lease that Circuit refreshes by asking again, over a handle that Interlock revokes at closure, because revocation at closure needs Interlock to push a notice and the owner has ruled that out. The window cannot reach zero without Interlock holding the commit, and the page accepts the lease's length as its bound. | <!-- retired-term-ok: Circuit's name or the old wire name -->
-| TEAM-51 | The member and role forms refuse nothing. | None. | Withdrawn 8 Dec 2026, see decision 9. The owner reversed the refusal because a small organisation may have only a few people, so an administrator must be able to work in a team as an ordinary member. |
-| TEAM-52 | Group and domain roles are app-wide, and G99 gives an administrator no role by being one. | TEAM-26 gives no app-wide source a role in a team app. | Consistent. The path is refused by TEAM-26 without any limit, and the property test names the group case, because the single rule's test would otherwise not show it. This page changes nothing about an administrator's group membership in apps that are not team apps. |
-| TEAM-53 | No lead exists. | None. | Withdrawn 8 Dec 2026, see decision 9. The limits on an administrator's lead appointment fall for the same reason as TEAM-51. |
-| TEAM-54 | A restore of Interlock from before a team was made leaves the team's file in Circuit, and nothing says what happens to it. The sweep in G-6 lists only files that no claim has named for the retention period. | The same sweep lists the file on the operator's Monitor and deletes nothing. | **Missing.** The listing waits out the retention period and reaches the operator only. Quarantine acts at once, reports to administrators on the home page, and relies on random IDs never being reused (TEAM-02), so no later claim names the file. |
+| TEAM-51 | The member and role forms refuse nothing. | None. | Withdrawn 8 Dec 2026, see decision 9. The owner reversed the refusal because a small organisation may have only a few people, so a sysadmin must be able to work in a team as an ordinary member. |
+| TEAM-52 | Group and domain roles are app-wide, and G99 gives a sysadmin no role by being one. | TEAM-26 gives no app-wide source a role in a team app. | Consistent. The path is refused by TEAM-26 without any limit, and the property test names the group case, because the single rule's test would otherwise not show it. This page changes nothing about a sysadmin's group membership in apps that are not team apps. |
+| TEAM-53 | No lead exists. | None. | Withdrawn 8 Dec 2026, see decision 9. The limits on a sysadmin's lead appointment fall for the same reason as TEAM-51. |
+| TEAM-54 | A restore of Interlock from before a team was made leaves the team's file in Circuit, and nothing says what happens to it. The sweep in G-6 lists only files that no claim has named for the retention period. | The same sweep lists the file on the operator's Monitor and deletes nothing. | **Missing.** The listing waits out the retention period and reaches the operator only. Quarantine acts at once, reports to sysadmins on the home page, and relies on random IDs never being reused (TEAM-02), so no later claim names the file. |
 | TEAM-55 | No reconciliation exists. | None. | Missing. Interlock cannot restore the team's members from the file, so a readopted team starts with a lead and no members. |
 | TEAM-56 | Circuit creates a file on the first signed claim that names a team, so a file lost from a restore of Circuit is replaced by an empty one without a word. | 230 states the creation rule. | **Missing.** The silent replacement hides the loss of records. The registry lets Circuit tell a new team from a team whose file has gone. A restore of the app's main database from before the file's creation drops the registry row, and Circuit would then create an empty file, which the drill must show. |
 | TEAM-57 | The group suspension does not exist yet. | 231 (a) and TEAM-49: the group suspension lapses after 24 hours and the home page lists it. | **Missing.** Nothing warns before the lapse, so a group suspension that the incident still needs can lapse unnoticed, and a lapse restores access to everyone it removed. |
-| TEAM-58 | A person who holds a team role and later appears in `ADMIN_EMAILS` keeps the role. | None. | Withdrawn 8 Dec 2026, see decision 9. Becoming an administrator now changes no membership (TEAM-59). |
-| TEAM-59 | Today a team member list has no mark, and an administrator who is a member holds an ordinary membership. G99 gives no role by being an administrator. | TEAM-13 refuses the actor's own ID, and TEAM-51, TEAM-53 and TEAM-58 would have refused, limited or ended an administrator's membership. | **Missing.** The member list needs the derived mark, and the tests must show that the mark is never stored and that becoming an administrator moves nothing. The owner decided on 8 December 2026 that an administrator may work in a team as an ordinary member or lead. |
-| TEAM-60 | `wsDone` emails the other administrators after a change, and nothing asks an administrator for a reason when they add themselves. | Not proposed. | **Missing.** Visibility needs a reason, its own audit action and the notice. The notice goes to the team's other leads and the other administrators, and the page states that the audit record alone suffices when nobody else exists. |
+| TEAM-58 | A person who holds a team role and later appears in `ADMIN_EMAILS` keeps the role. | None. | Withdrawn 8 Dec 2026, see decision 9. Becoming a sysadmin now changes no membership (TEAM-59). |
+| TEAM-59 | Today a team member list has no mark, and a sysadmin who is a member holds an ordinary membership. G99 gives no role by being a sysadmin. | TEAM-13 refuses the actor's own ID, and TEAM-51, TEAM-53 and TEAM-58 would have refused, limited or ended a sysadmin's membership. | **Missing.** The member list needs the derived mark, and the tests must show that the mark is never stored and that becoming a sysadmin moves nothing. The owner decided on 8 December 2026 that a sysadmin may work in a team as an ordinary member or lead. |
+| TEAM-60 | `wsDone` emails the other sysadmins after a change, and nothing asks a sysadmin for a reason when they add themselves. | Not proposed. | **Missing.** Visibility needs a reason, its own audit action and the notice. The notice goes to the team's other leads and the other sysadmins, and the page states that the audit record alone suffices when nobody else exists. |
 | TEAM-61 | No temporary role exists. | TEAM-12 to TEAM-16. | Missing: the order of the two routes in the forms. |
 
 ### Conflicts with the principles, and how each is settled
@@ -340,14 +340,14 @@ the eighth's open point.
 1. **230, Lifecycle, first bullet.** The temporary role was "recorded in the audit
    like any other grant". Pull request 230 now says that a temporary role is
    temporary, needs a reason, has its own audit record and is always emailed
-   to the other administrators and the team's lead.
+   to the other sysadmins and the team's lead.
 2. **231 (b), `roles.Explain`.** Pull request 231 drops it. `Decide` returns
    the stage and the sources, and the confirmation renders those.
 3. **231 (a), the suspension filter after `roles.Held`.** Suspension is now the
    first stage of `Decide`, in the order suspended, app, team, roles, record.
 4. **231 (a), suspension of a domain, a network or one app's public access at
    run time.** The owner kept it, as a group suspension with limits: only an
-   administrator who has just confirmed with their authenticator may apply
+   sysadmin who has just confirmed with their authenticator may apply
    it, it lapses after 24 hours unless the repository is changed, and the home
    page shows it prominently. The lapse removes the second, permanent source of
    policy that this page feared, and the reconciliation rows for these
@@ -356,7 +356,7 @@ the eighth's open point.
 5. **231 (e), the lead's Give access form.** A lead gives only delegable roles
    and adds only people whom the Theatre already admits (TEAM-17, TEAM-18).
 6. **230 and 231 (e), Appoint a lead.** A lead may appoint another lead from
-   the team's current members, and an administrator may too (TEAM-19).
+   the team's current members, and a sysadmin may too (TEAM-19).
 7. **231 (c), the effective-changes summary.** The deploy computes it before
    the release switch with `-simulate-access`, and Interlock only delivers it
    (TEAM-27).
@@ -403,10 +403,10 @@ invariant whose test must kill it.
 | `TestAdministratorHoldsNoTeamRole` | Kept from today. | SM422, SM424. |
 | `TestTemporaryRoleNeedsReasonAndEnds` | A temporary role with no reason, or beyond 12 hours, is refused, and the default is 8 hours. | SM-B10: reason check removed. SM-B11: ceiling raised. |
 | `TestAdministratorCannotAddThemselves` | The ordinary member and role forms refuse the actor's own person ID and name the temporary role and the join route. | SM-B12. |
-| `TestTemporaryRoleIsAuditedAndMailedInOneTransaction` | The grant, its distinct audit action and its notification to the other administrators and the leads commit together. | SM-B13: ordinary audit action used. SM-B14: leads omitted. SM-B15: notification sent after commit. |
+| `TestTemporaryRoleIsAuditedAndMailedInOneTransaction` | The grant, its distinct audit action and its notification to the other sysadmins and the leads commit together. | SM-B13: ordinary audit action used. SM-B14: leads omitted. SM-B15: notification sent after commit. |
 | `TestTemporaryRoleNeedsAdminStepAndPerson` | A card session, or an expired admin step, cannot take a temporary role. | SM-B16. |
-| `TestLeadAddsOnlyAdmittedPeople` | A lead cannot add or invite an address that the admission policy does not admit without teams, and an administrator can add one only as a direct grant with an end date. | SM-B17: the lead path uses `Teams.MaySignIn`. |
-| `TestLeadGivesOnlyDelegableRoles` | A lead's give of a non-delegable role is refused; an administrator's is not. | SM-B18. |
+| `TestLeadAddsOnlyAdmittedPeople` | A lead cannot add or invite an address that the admission policy does not admit without teams, and a sysadmin can add one only as a direct grant with an end date. | SM-B17: the lead path uses `Teams.MaySignIn`. |
+| `TestLeadGivesOnlyDelegableRoles` | A lead's give of a non-delegable role is refused; a sysadmin's is not. | SM-B18. |
 | `TestDelegableCardRoleRefused` | The manifest parser and the deploy check refuse a card role marked delegable. | SM-B19. |
 | `TestLeadAppointsLeadWithinTeam` | A lead appoints a current member and cannot appoint a non-member or act in another team. | SM-B20: the guard checks lead of any team. |
 | `TestEveryLeadRouteUsesTheLeadGuard` | A table of every lead route, each called by a lead of another team, is refused. | SM-B20. |
@@ -414,14 +414,14 @@ invariant whose test must kill it.
 | `TestLeadNeedsRecentOwnSignIn` | A lead's change from a session older than 15 minutes, or from a card, is refused. | SM-B22. |
 | `TestOneRuleRefusesAppWideInTeamApp` | Every source of an app-wide grant gives nothing in a team app. | SM-B23, which replaces SM433 and SM434. |
 | `TestRemovalStopsNextRequest` | Each removal kind, the lead's included, refuses the next `/verify`. | SM452, SM463. |
-| `TestGroupMembershipGivesAdministratorNoTeamRole` (property) | Over the reference model's inputs, adding an administrator to any group leaves their team roles unchanged. | SM-B44: a group source resolves in a team app. |
-| `TestAdministratorMemberListMark` | The member list shows the mark against an administrator who is a member or a lead, in the administrators' view and the lead's view, derived from current status, and a person whose administrator status ends loses the mark with no write to the store. | SM-B60: the mark is stored on the membership. SM-B61: the mark remains after administrator status ends. SM-B62: the lead's view omits the mark. |
-| `TestBecomingAnAdministratorChangesNoMembership` | Adding a person to `ADMIN_EMAILS` leaves their memberships, roles and lead appointments as they were, and an administrator who leads counts towards the last-lead rule. | SM-B63: administrator status removes or alters a membership. SM-B21 also applies to the last-lead count. |
-| `TestAdministratorJoinNeedsReason` | An administrator who adds themselves to a team, or appoints themselves its lead, is refused without a reason. | SM-B64: the reason check removed. |
-| `TestAdministratorJoinNoticeRecipients` | The join is recorded under its own audit action and emailed to the team's other leads and the other administrators in the same transaction. When no other lead and no other administrator exists, the join succeeds with the audit record alone and no email. | SM-B65: the ordinary audit action used. SM-B66: the other leads omitted. SM-B67: the join refused when nobody else exists. |
-| `TestGrantByAnotherToAdministratorIsOrdinary` | When another person adds an administrator or appoints one as lead, the change needs no reason, takes the ordinary audit action and notices, and the member list shows the mark. | SM-B68: the change demands a reason or takes the join route's audit action. |
-| `TestTemporaryRoleOfferedFirst` | The administrator's team forms list the 8-hour temporary role before joining. | SM-B69: the order reversed. |
-| `TestGroupSuspensionWarningNamesIncidentAndPrecedesLapse` (clock-driven) | One email to every administrator and a home-page notice appear at the lead time before the end, both name the incident, and a group suspension whose warning failed to send still lapses on time. | SM-B49: the incident name omitted. SM-B50: an administrator omitted from the email. SM-B51: the warning blocks the lapse. SM-B52: no home-page notice. |
+| `TestGroupMembershipGivesAdministratorNoTeamRole` (property) | Over the reference model's inputs, adding a sysadmin to any group leaves their team roles unchanged. | SM-B44: a group source resolves in a team app. |
+| `TestAdministratorMemberListMark` | The member list shows the mark against a sysadmin who is a member or a lead, in the sysadmins' view and the lead's view, derived from current status, and a person whose sysadmin status ends loses the mark with no write to the store. | SM-B60: the mark is stored on the membership. SM-B61: the mark remains after sysadmin status ends. SM-B62: the lead's view omits the mark. |
+| `TestBecomingAnAdministratorChangesNoMembership` | Adding a person to `ADMIN_EMAILS` leaves their memberships, roles and lead appointments as they were, and a sysadmin who leads counts towards the last-lead rule. | SM-B63: sysadmin status removes or alters a membership. SM-B21 also applies to the last-lead count. |
+| `TestAdministratorJoinNeedsReason` | A sysadmin who adds themselves to a team, or appoints themselves its lead, is refused without a reason. | SM-B64: the reason check removed. |
+| `TestAdministratorJoinNoticeRecipients` | The join is recorded under its own audit action and emailed to the team's other leads and the other sysadmins in the same transaction. When no other lead and no other sysadmin exists, the join succeeds with the audit record alone and no email. | SM-B65: the ordinary audit action used. SM-B66: the other leads omitted. SM-B67: the join refused when nobody else exists. |
+| `TestGrantByAnotherToAdministratorIsOrdinary` | When another person adds a sysadmin or appoints one as lead, the change needs no reason, takes the ordinary audit action and notices, and the member list shows the mark. | SM-B68: the change demands a reason or takes the join route's audit action. |
+| `TestTemporaryRoleOfferedFirst` | The sysadmin's team forms list the 8-hour temporary role before joining. | SM-B69: the order reversed. |
+| `TestGroupSuspensionWarningNamesIncidentAndPrecedesLapse` (clock-driven) | One email to every sysadmin and a home-page notice appear at the lead time before the end, both name the incident, and a group suspension whose warning failed to send still lapses on time. | SM-B49: the incident name omitted. SM-B50: a sysadmin omitted from the email. SM-B51: the warning blocks the lapse. SM-B52: no home-page notice. |
 | `TestGroupSuspensionRenewalAndPermanence` | Renewing needs a fresh authenticator confirmation, extends the end by 24 hours and is audited and emailed, and making the group suspension permanent changes nothing until a signed commit lands. | SM-B53: renewal without confirmation. SM-B54: the action makes the group suspension permanent without a commit. |
 | `TestReconcileQuarantinedTeam` | Readopting takes the ID only from Circuit's report, gives no members and one named lead, and retiring starts the retention clock. Each choice is audited and emailed. | SM-B55: the action accepts a typed ID. SM-B56: retiring starts no clock. |
 | `TestRestoreNeverRestoresRevocation` | After a restore from before each removal kind, the removal is made again, and a lifted suspension is not replayed. | SM442 to SM445; SM-B24 (lead end); SM-B25 (temporary role shortened); SM-B26 (suspension). |
@@ -479,11 +479,11 @@ Withdrawn on 8 December 2026 (decision 9). These IDs are not reused.
 - Apply a group suspension and show that the warning email and the home-page notice appear
   at the lead time, that renewing extends the group suspension, and that the group suspension lapses
   on time when the warning has not been sent (TEAM-57).
-- Join a team as an administrator with a reason and confirm that the team's other
-  leads and the other administrators receive the email, that the member list
+- Join a team as a sysadmin with a reason and confirm that the team's other
+  leads and the other sysadmins receive the email, that the member list
   shows the mark, and that the mark disappears when the person is removed from
   `ADMIN_EMAILS` while the membership stands (TEAM-59, TEAM-60).
-- Take a temporary role and confirm that the other administrators and the lead
+- Take a temporary role and confirm that the other sysadmins and the lead
   receive the email, and that the grant ends at its end time (TEAM-12,
   TEAM-14, TEAM-15).
 
@@ -499,7 +499,7 @@ The model holds people, teams, memberships, lead appointments, team roles,
 temporary roles with ends, suspensions, sessions with a chosen team, Circuit's open
 handles and queued jobs, the restore ledger and a backup snapshot. Its
 actions are add, remove, give, take, appoint, leave, temporary role, suspend,
-lift, apply a group suspension, renew a group suspension, join as an administrator, close, switch, request, start a job, write for a job,
+lift, apply a group suspension, renew a group suspension, join as a sysadmin, close, switch, request, start a job, write for a job,
 commit a job's write, advance the clock, take a backup, restore, and sweep a team directory. A job's
 start, write and commit are three steps, so that the model can interleave a closure
 between them. After every action it checks these invariants: TEAM-12, TEAM-15,
@@ -521,12 +521,12 @@ The owner answered this page's five questions on 8 December 2026.
    background job. Interlock pushes no notice (G-6, TEAM-35).
 2. Suspending one person is immediate and lasts until lifted. Suspending a
    whole group, domain, network or public app without a deploy is an emergency
-   group suspension: only an administrator who has just confirmed with their
+   group suspension: only a sysadmin who has just confirmed with their
    authenticator may apply it, it lapses after 24 hours unless the repository
    is changed to make it permanent, and the home page shows it prominently
    while it is active (TEAM-49).
 3. A temporary role lasts 8 hours by default and 12 at most (TEAM-12).
-4. Only an administrator may add someone the Theatre does not otherwise admit,
+4. Only a sysadmin may add someone the Theatre does not otherwise admit,
    as a direct grant to that person with an end date. A lead may not
    (TEAM-17).
 5. Interlock builds a stable internal person ID now, with teams, in the same
@@ -536,24 +536,24 @@ The owner answered this page's five questions on 8 December 2026.
 The owner decided three further points on 8 December 2026.
 
 6. A job's write lease is 30 seconds (TEAM-50).
-7. Interlock warns administrators 4 hours before a group suspension lapses
+7. Interlock warns sysadmins 4 hours before a group suspension lapses
    (TEAM-57).
 8. A team role that a person already holds ends when that person becomes an
-   administrator, and from then on the administrator reaches records only
+   sysadmin, and from then on the sysadmin reaches records only
    through a temporary role (TEAM-58). Decision 9 withdraws this.
 
 The owner reversed one decision on 8 December 2026.
 
-9. An administrator may be a member or lead of a team like anyone else, because
+9. A sysadmin may be a member or lead of a team like anyone else, because
    the small organisations Backbar targets may have only a few people, so an
-   administrator must be able to work in a team. This withdraws TEAM-58, the
-   refusal of roles for administrators in TEAM-51, and the limits on an
-   administrator's lead appointment in TEAM-53. The member list marks each
-   administrator (TEAM-59). An administrator who adds themselves or appoints
+   sysadmin must be able to work in a team. This withdraws TEAM-58, the
+   refusal of roles for sysadmins in TEAM-51, and the limits on an
+   sysadmin's lead appointment in TEAM-53. The member list marks each
+   sysadmin (TEAM-59). A sysadmin who adds themselves or appoints
    themselves lead gives a reason, and the action is audited and emailed
    (TEAM-60). The 8-hour temporary role stays as the way to look into a team without
    joining it, and the forms offer it first (TEAM-61). The last-lead rule is
-   unaffected, and becoming an administrator changes no membership.
+   unaffected, and becoming a sysadmin changes no membership.
 
 ## Points still open
 
