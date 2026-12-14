@@ -75,9 +75,18 @@
 :is(.bb-ui, .bb-engineering) .bb-empty > svg { flex: none; width: 120px; max-width: 40%; height: auto; }
 :is(.bb-ui, .bb-engineering) .bb-empty > p { flex: 1 1 14rem; margin: 0; }
 :is(.bb-ui, .bb-engineering) .bb-choices { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--brand-rule); }
-:is(.bb-ui, .bb-engineering) .bb-choices > li { margin: 0; padding: var(--bb-space-2) 0; border-bottom: 1px solid var(--brand-rule); }
-:is(.bb-ui, .bb-engineering) .bb-choices > li:has(:checked) { box-shadow: inset 4px 0 0 var(--brand-ink); padding-left: var(--bb-space-3); }
-@media (max-width: 720px) { :is(.bb-ui, .bb-engineering) .bb-confirm { grid-template-columns: minmax(0, 1fr); } :is(.bb-ui, .bb-engineering) .bb-confirm > svg { order: -1; max-width: 300px; } }
+:is(.bb-ui, .bb-engineering) .bb-choices > :is(li, .bb-choice) { margin: 0; padding: var(--bb-space-2) 0; border-bottom: 1px solid var(--brand-rule); }
+:is(.bb-ui, .bb-engineering) .bb-choices > :is(li, .bb-choice):has(:checked) { box-shadow: inset 4px 0 0 var(--brand-ink); padding-left: var(--bb-space-3); }
+:is(.bb-ui, .bb-engineering) .bb-choices > :is(li, .bb-choice):focus-within { outline: 2px solid var(--brand-ink); outline-offset: -2px; }
+:is(.bb-ui, .bb-engineering) .bb-choice--row { flex-wrap: wrap; align-items: center; gap: var(--bb-space-2) var(--bb-space-3); }
+:is(.bb-ui, .bb-engineering) .bb-choice--row > input { margin: 0; }
+:is(.bb-ui, .bb-engineering) .bb-choice--row:has(> input:disabled) > :is(.bb-choice-main, .bb-choice-end, .bb-choice-lead) { border-bottom: 0; align-self: center; }
+:is(.bb-ui, .bb-engineering) .bb-choice-lead { flex: none; display: block; width: 48px; }
+:is(.bb-ui, .bb-engineering) .bb-choice-lead > :is(img, svg) { display: block; width: 100%; height: auto; }
+:is(.bb-ui, .bb-engineering) .bb-choice-main { flex: 1 1 12rem; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--bb-space-2); overflow-wrap: anywhere; }
+:is(.bb-ui, .bb-engineering) .bb-choice-main > .bb-choice-note { flex: 1 1 10rem; margin-top: 0; }
+:is(.bb-ui, .bb-engineering) .bb-choice-end { flex: 0 1 auto; margin-left: auto; display: flex; align-items: center; gap: var(--bb-space-2); min-width: 0; }
+@media (max-width: 720px) { :is(.bb-ui, .bb-engineering) .bb-choice-end { flex-basis: 100%; margin-left: calc(1.15rem + var(--bb-space-3)); } :is(.bb-ui, .bb-engineering) .bb-confirm { grid-template-columns: minmax(0, 1fr); } :is(.bb-ui, .bb-engineering) .bb-confirm > svg { order: -1; max-width: 300px; } }
 :is(.bb-ui, .bb-engineering) .bb-tokens { display: flex; flex-wrap: wrap; gap: var(--bb-space-1) var(--bb-space-2); margin: 0; padding: 0; list-style: none; }
 :is(.bb-ui, .bb-engineering) .bb-tokens > li { margin: 0; padding: 0; }
 

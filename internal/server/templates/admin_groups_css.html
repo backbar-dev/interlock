@@ -4,14 +4,6 @@
   .fsec h2 span.step { width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-size: 13px; flex: none; }
   .fsec .hint { margin: 0; }
   .fsec input[type=text] { max-width: 520px; }
-  .choice { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 52px; padding: 8px 12px; cursor: pointer; margin: 0; font-weight: 400; }
-  .choice input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
-  .choice .r { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--input-border); }
-  .choice:has(input:checked) .r { border: 5px solid var(--accent); }
-  .choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .choice .cl { display: grid; min-width: 0; }
-  .choice .cl b { font-size: 14px; }
-  .choice .cl small { color: var(--muted); font-size: 12px; }
   .segs { display: inline-flex; border: 1px solid var(--input-border); border-radius: var(--r-sm); overflow: hidden; width: fit-content; }
   .segs span { height: 34px; display: flex; align-items: center; padding: 0 14px; font-size: 13px; white-space: nowrap; }
   .segs span + span { border-left: 1px solid var(--input-border); }

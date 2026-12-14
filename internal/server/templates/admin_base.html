@@ -381,11 +381,6 @@
   .confirmbox .acts, .confirm .confirmbody .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .confirmbox form, .confirm .confirmbody form, .confirm .bb-confirm form { margin: 0; }
   .confirmbox button, .confirm .confirmbody button, .confirm .bb-confirm button { margin: 0; }
-  /* Choices inside a section: no frame round each one. Thin dividers separate them and the chosen one has a rule on its left edge, which is the same shape the radio dot makes, so the choice never rests on colour alone. */
-  .fsec > .choice { margin: -4px 0; }
-  .choice, .dchoice { border-bottom: 1px solid var(--line); }
-  :not(.choice) + .choice, :not(.dchoice) + .dchoice { border-top: 1px solid var(--line); }
-  .choice:has(input:checked), .dchoice:has(input:checked) { box-shadow: inset 4px 0 0 var(--accent); }
   .inlineform { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
   .inlineform input[type=text], .inlineform input[type=email], .inlineform select { flex: 1 1 220px; width: auto; padding: 7px 10px; font-size: 14px; }
   .inlineform button { margin-top: 0; }
