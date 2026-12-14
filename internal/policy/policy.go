@@ -6,8 +6,11 @@
 // read of the person's groups could change is decided a second time, by an
 // explicit second call (Decision.MayRecheck).
 //
-// Session lookup, standing and renewal are not decided here: they stay in
-// the server, before the admission step.
+// Session lookup and renewal are not decided here: they stay in the server,
+// before the admission step. The standing of the person's address is read
+// by the handler, which sets Reader.Suspended, and the first step after the
+// refusals of a kind of session is a refusal of a suspended address
+// (DeniedSuspended); the sign-in pages decide the rest of standing.
 package policy
 
 import (
@@ -91,6 +94,11 @@ type Reader struct {
 	// that was added with an administrator's setup code. Only a @require passkey
 	// app reads it.
 	VerifiedPasskey bool
+	// Suspended is set when the session's address has its access suspended.
+	// The handler sets it for a person's own sign-in (staff, a member or a
+	// guest); it is not read for a card, a request with no session or the
+	// deploy check.
+	Suspended bool
 }
 
 // Grants are the role data the decision reads. Every list and group name in
@@ -147,10 +155,14 @@ const (
 	// DeniedPasskey sends a reader refused by a @require passkey app to the
 	// no-access page, worded for an app that needs a verified passkey.
 	DeniedPasskey
+	// DeniedSuspended refuses a person whose address has its access
+	// suspended. The handler ends the session and sends the request to
+	// sign in.
+	DeniedSuspended
 )
 
 func (o Outcome) String() string {
-	return [...]string{"allow", "sign in", "denied", "denied (person only)", "unavailable", "choose team", "denied (passkey needed)"}[o]
+	return [...]string{"allow", "sign in", "denied", "denied (person only)", "unavailable", "choose team", "denied (passkey needed)", "denied (suspended)"}[o]
 }
 
 // The reasons a decision gives, as the decision log names them.
@@ -174,6 +186,9 @@ const (
 	// ReasonPasskey is a session at a @require passkey app that was not started
 	// with a verified passkey.
 	ReasonPasskey = "passkey_needed"
+	// ReasonSuspended is a person's session whose address has its access
+	// suspended.
+	ReasonSuspended = "suspended"
 )
 
 // The readers an admission names in Remote-Reader.
@@ -267,6 +282,13 @@ func GuardProblem(m roles.Manifest, g Guard) (app, role, problem string) {
 // Decide decides the admission step. The order is the order of the checks
 // in /verify, and each step can end the decision:
 //
+//  0. A session of a kind the handler does not map, and the deploy check's
+//     session, are refused. Next comes Standing: a person's own sign-in
+//     (staff, a member or a guest) whose address has its access suspended is
+//     refused with DeniedSuspended, before the role data, the guard, the app,
+//     its conditions, the team and the roles are looked at. The refusal sets
+//     no identity, writes no refusal line, offers no recheck and does not
+//     fall through to a network.
 //  1. While the role data is unavailable, a session is answered 503, as is a
 //     request with no session at a guard that names an app and does not ask
 //     for a person; any other request with no session is sent to sign in.
@@ -308,6 +330,12 @@ func Decide(in Input) Decision {
 	// answer, and the refusal writes no refusal line and offers no recheck.
 	if rd.Kind == Smoke {
 		return d.refuse(Denied, ReasonSmoke)
+	}
+	// Standing: a suspended person is refused before anything else is read,
+	// so that no role, list, domain group, guests grant or network can
+	// admit the address, and no recheck is offered.
+	if personKind(rd.Kind) && rd.Suspended {
+		return d.refuse(DeniedSuspended, ReasonSuspended)
 	}
 
 	if rd.Kind == NoSession {

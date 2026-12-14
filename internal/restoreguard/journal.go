@@ -25,6 +25,11 @@ const (
 	KindRoleUntil     = "role-until"    // app, role, kind, holder, the new end (Unix seconds)
 	KindReader        = "reader"        // app, group
 	KindGuest         = "guest"         // address, the lists it was taken off
+	// KindSuspend is an address's access suspended (standing): the address,
+	// with any +tag removed. It is replayed by writing the suspension again
+	// and ending the address's sessions. Restoring access is never recorded,
+	// since a replay only narrows what is held.
+	KindSuspend = "suspend" // address
 	// Teams of a @team app. A retirement is replayed as a retirement,
 	// inserting the retired row when the restored database lacks it, so
 	// that the ID is never used again. A membership's removal is replayed as

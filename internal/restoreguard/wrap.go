@@ -102,6 +102,14 @@ func (r *recording) DeleteGuestAccount(ctx context.Context, email string, keep f
 	return out, err
 }
 
+// SuspendAccess records the suspension before the row is written, so that a
+// restore from before it makes it again (KindSuspend). RestoreAccess is not
+// recorded: a replay only narrows. The address is recorded as given, which
+// the caller has already reduced to its stored form.
+func (r *recording) SuspendAccess(ctx context.Context, email, by string, at time.Time) error {
+	return r.simple(ctx, func() error { return r.Store.SuspendAccess(ctx, email, by, at) }, one(KindSuspend, strings.ToLower(email)))
+}
+
 func (r *recording) cardChange(ctx context.Context, id int64, kind string, change func() error) error {
 	return r.g.Revoke(ctx, func() ([]Removal, error) {
 		c, found, err := r.Store.GetBreakGlassCode(ctx, id)

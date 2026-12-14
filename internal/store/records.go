@@ -161,6 +161,10 @@ const (
 	AdminActionBrandingUpdate     = "branding_update"
 	AdminActionCodeBranding       = "break_glass_branding"
 	AdminActionPasskeysRemove     = "passkeys_remove"
+	// Standing: an address's access suspended or restored (target the
+	// address in its stored form, with any +tag removed).
+	AdminActionAccessSuspend = "access_suspend"
+	AdminActionAccessRestore = "access_restore"
 	// App roles: an app role given to or taken from a holder (target
 	// "app:role", detail "kind ref"), and a domain rule added to or removed
 	// from a domain group (target the group, detail the domain), and a
