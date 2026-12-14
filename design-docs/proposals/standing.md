@@ -1,109 +1,125 @@
-# Standing: suspending one person's access
+# Standing: suspending one address's access
 
-Status: a design, approved in direction by the owner on 14 December 2026.
-Nothing here is built. The tests are written from this page before the code.
+Status: a design. The owner approved the direction and the words on
+14 December 2026, and answered the three questions that the independent
+review raised. [The review](standing-review.md) lists its findings, and the
+tests beside the code were written from this design before any code.
 
 ## The problem
 
-Interlock has no way to stop one person with one action. To stop a person
-today, a sysadmin ends their sign-ins, takes each role, and removes them from
-each list and team. A person at a trusted organisation can still sign in
-afterwards, and everything taken away has to be given again by hand if the
-stop was a mistake. The approved access model has five stations (Badge,
-Standing, Door, Team, Role), and the second has nothing behind it.
+A sysadmin cannot stop one person with one action. Stopping a person today
+means ending their sign-ins, taking each role, and removing them from each
+list and team. A person at a trusted organisation can still sign in
+afterwards. Everything taken away must be given again by hand if the stop was
+a mistake.
 
 ## The rule
 
-A person is either **in good standing** or has their **access suspended**. A
-sysadmin suspends access for one email address and restores it later. The
-words on the pages are "In good standing", "Access suspended", "Suspend
-access" and "Restore access".
+An email address is either **in good standing** or has its **access
+suspended**. A sysadmin suspends access for one address, and restores it
+later. The pages say "In good standing", "Access suspended", "Suspend access"
+and "Restore access".
 
 While an address is suspended:
 
-1. Every sign-in of the address ends at the moment of suspension.
-2. No new sign-in of the address can start, by emailed code, by passkey or by
-   an invitation.
-3. No request of the address is admitted to any app, whatever role, list,
-   team or organisation would otherwise admit it.
+1. Every sign-in of the address has ended.
+2. The address cannot start a sign-in, by emailed code, passkey or
+   invitation.
+3. Interlock refuses every request from the address at every app.
 4. An app that reads a list's members from Interlock is not given the
    address.
+5. Interlock only emails the address a sign-in code that the person asks for.
 
-Suspension keeps everything the person holds: roles, list and team
-memberships, passkeys, end dates and open invitations. Restoring access
-returns the person to exactly what they held, less anything that ended in the
-meantime.
+A suspension keeps everything the address holds: roles, places on lists and
+in teams, passkeys, end dates and open invitations. Restoring access returns
+what the address still holds.
 
-## What holds
+## What a suspension covers
 
-1. **One stored fact.** A row for the address in one table is the whole of
-   the state. It is never in a cookie or a session, and it has no end date.
-2. **Sessions end first.** Suspending ends the address's sessions and writes
-   the row under the lock that every sign-in takes, in the manner of
-   `revokeAnd`. If the sessions cannot be ended, the row is not written and
-   the sysadmin sees the failure. No session of the address can begin in
-   between.
-3. **A new session is refused under the same lock.** The check that a
-   sign-in's passkey or card is still good (`grantStillValid`) also refuses a
-   suspended address, so every way of starting a person's session is covered
-   by one check.
-4. **Admission refuses as well.** `policy.Decide` refuses a suspended
-   person's session at a Standing step, after the checks on the kind of
-   session and before the app, its conditions, the team and the roles. The
-   refusal has its own outcome and reason, and is written to the access log.
-   Since rule 2 ends the sessions, this step is defence in depth, and it is
-   what the path instrument reads.
-5. **It applies to a person's own sign-in only.** Staff, visiting and guest
-   sessions are refused. A break-glass card and a listed network identify
-   nobody, so suspension cannot stop the person from using either. The page
-   says so when a sysadmin suspends access.
-6. **A sysadmin cannot be suspended.** An address in the server's list of
-   sysadmins is refused, the sysadmin's own address included. A sysadmin is
-   removed in the server's settings.
-7. **Any address can be suspended**, whether or not Interlock has seen it,
-   so that a guest's address or a person who has not yet signed in can be
-   stopped.
-8. **The person learns of it only after proving the address.** The sign-in
-   page answers a suspended address as it answers any other, and the code or
-   passkey is checked as usual. Only then is the person shown that access is
-   suspended. Someone who does not hold the mailbox or the passkey learns
-   nothing.
-9. **Nothing is spent.** A refused sign-in does not accept an invitation,
-   spend a passkey setup code or add a passkey.
-10. **Suspending and restoring are recorded** in the admin audit, and the
-    other sysadmins are emailed, as for every change a sysadmin makes.
-11. **Deleting a guest's details does not lift a suspension.**
-12. **It fails closed.** If the store cannot be read to answer whether an
-    address is suspended, a sign-in is refused and admission answers that
-    the service is unavailable, as for any other fault in the role data.
+- **One address, in every tagged form.** Suspending `amy@example.com` also
+  stops `amy+anything@example.com`. Interlock removes the tag and ignores
+  capitals before it stores or compares the address.
+- **Not a second mailbox.** A person with two mailboxes at a trusted
+  organisation can still sign in with the other one. The confirmation page
+  says that a suspension stops one address and not a person.
+- **Not a card or a network.** A break-glass card and a listed network
+  identify nobody, so a suspended person can still use either. The
+  confirmation page says so.
+- **Not a sysadmin.** Interlock refuses to suspend an address in the server's
+  list of sysadmins, in any tagged form. The settings decide: if a suspended
+  address is later added to the list, the suspension is not applied, Interlock
+  logs one warning at start-up, and the person's page shows why.
+- **Any other address**, whether or not Interlock has seen it.
 
-## What it does not do
+## How Interlock enforces it
 
-- It does not remove anything. A final removal of every role and membership
-  is a different action and is not built.
+1. **One stored fact.** One row for the address is the whole state. A
+   suspension has no end date and is never held in a cookie or a session.
+2. **Suspending ends the sign-ins first.** Interlock ends the address's
+   sessions and writes the row under the lock that every sign-in takes. The
+   address is also given a cutoff, which refuses an old cookie and a sign-in
+   already under way. If the sessions cannot be ended, the row is not written.
+   If the row cannot be written, the sysadmin is told that the suspension was
+   not saved.
+3. **Proof comes first, then the check.** The sign-in pages treat a suspended
+   address like any other until the person has proved the address with a code
+   or a passkey. Nothing before proof reads the standing, so a person without
+   the mailbox or the passkey learns nothing, and the timing does not differ.
+4. **The check runs twice after proof.** Interlock checks the standing
+   straight after proof, before an invitation is accepted or anything is
+   spent. Interlock checks again under the session lock when the session would
+   start, and this second check decides. An invitation is only accepted for an
+   address in good standing.
+5. **A refused sign-in has its own answer.** The person sees "Access
+   suspended". No session starts, no invitation is accepted, no passkey setup
+   code is spent and no passkey is added.
+6. **Admission refuses at a Standing step.** The step follows the checks on
+   the kind of session and comes before the app, its conditions, the team and
+   the roles. The refusal has its own outcome and reason, sends the app no
+   identity, offers no recheck, and does not fall through to a network. The
+   gateway ends a session refused at this step. The step applies to staff,
+   visiting and guest sessions only.
+7. **Admission reads the standing from the role data in memory.** Interlock
+   updates that copy under the lock when the row is written. During a store
+   outage admission answers as the role data's outage rules already say.
+   Sign-in and the members answer read the store directly, and refuse when
+   the store cannot be read.
+8. **A backup restore keeps a suspension.** Interlock records each suspension
+   in the restore guard's ledger and makes it again after a restore, ending
+   the address's sessions. A restore of access is not replayed, and the
+   restore report says so.
+9. **Each change is recorded and announced.** Suspending and restoring are
+   written to the admin audit under their own names, and the other sysadmins
+   are emailed.
+10. **Deleting a guest's details keeps the suspension.**
+
+## Mail to a suspended address
+
+Interlock holds back reminders, the access review's notice, team notices and
+the new-browser notice. Interlock refuses a new invitation to a suspended
+address on the page that checks the invitation. The access review still
+removes unused access on time, and the summary to sysadmins names what was
+removed without a notice.
+
+## What a suspension does not do
+
+- It removes nothing. A final removal of every role is not built.
 - It does not suspend a group, an app or a team.
-- It does not expire. A suspension lasts until a sysadmin restores access.
-- It does not pause the review that removes access unused for 180 days. A
-  role can therefore be removed while its holder is suspended.
-
-## Questions for review
-
-- **A restore from a backup taken before the suspension** brings back a
-  store without the row. The restore should say so, or the row should be
-  carried across.
-- **The cache of role data** lasts 15 seconds. Rule 2 makes the cache
-  harmless for sessions that exist, and rule 3 reads the store directly. The
-  review should confirm no path admits a suspended person inside that
-  window.
-- **Email to the person.** The design sends none, because a suspension may
-  follow a compromised mailbox. The person learns at their next sign-in.
+- It does not expire.
+- It does not pause the access review, so a long suspension can outlast an
+  unused role. Restoring access returns what the address still holds, and the
+  confirmation page says so.
+- It does not reach past the gateway. A request already being answered
+  finishes, and a signed note already issued lasts up to 60 seconds. Interlock
+  asks each site to delete what it saved for the person, as it does when any
+  sign-in ends.
 
 ## The pages
 
 - A person's page shows the standing beside "Credentialed as", with the
-  action. The page that confirms a suspension states rule 5 and what is
-  kept.
+  action.
+- The confirmation page says what a suspension covers and what it keeps.
 - The People list filters by standing.
-- The path instrument stops at Standing for a suspended person.
+- The path instrument stops at Standing for a suspended address.
 
-The wording is the owner's to approve, string by string.
+The owner approves each string before it is wired in.
