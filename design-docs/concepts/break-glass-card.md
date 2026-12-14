@@ -1,6 +1,6 @@
 ---
 title: Break-glass card
-summary: A printed code that opens one page of one app for whoever scans it and confirms.
+summary: A printed code that opens one page of one app for whoever scans the code and confirms.
 status: live
 contact: The platform's owner
 decided-by: The platform's owner
@@ -10,30 +10,30 @@ lastmod: 2026-12-14
 
 *The key in the glass box on the wall.*
 
-## What it is
+## Definition
 
-A break-glass card is a printed code that opens one page of one app for whoever scans it.
+A break-glass card is a printed code that opens one page of one app for whoever scans the code.
 
 ## Stations
 
 - Badge
 - Door
 
-## It can
+## Allowed
 
-- A card opens its page with the User role, or with a role that the app reserves for cards.
-- A sysadmin can scan a card to test it, which opens nothing.
+- A card opens the card's one page with the User role, or with a role that the app reserves for cards.
+- A sysadmin can scan a card to test the card, and the test scan opens nothing.
 
-## It can never
+## Never allowed
 
-- A card never expires by itself, and only withdrawing or replacing the card stops it.
+- A card never expires, and only withdrawing or replacing the card stops the card working.
 - Looking at a card's code never gives access, because the person must confirm on the page.
-- A card never opens anything outside its own app.
+- A card never opens anything outside the card's own app.
 - A card never opens anything in an app that uses teams or that needs an approved passkey.
 - Access from a card never lasts more than 12 hours, lasts 8 hours by default, and is never renewed.
 - Access from a card is never given before the use is written to the log.
 
-## It ends when
+## Ends when
 
 - A sysadmin withdraws or replaces the card, and the access that the card has already given ends at once.
 - The time allowed for the access runs out.
@@ -46,12 +46,12 @@ A break-glass card is a printed code that opens one page of one app for whoever 
 
 ## Easily mistaken
 
-A lost card stays good until a sysadmin withdraws it.
+A lost card stays good until a sysadmin withdraws the card.
 
 ## Today
 
-- The code counts no uses of a card, so a card can be scanned many times, but no test scans one card twice, so the register does not list that as a rule.
-- A card can be made for an app that uses teams or that needs an approved passkey, but it opens nothing there.
+- The code counts no uses of a card, so a card can be scanned many times, but no test scans one card twice, so the register does not list repeated use as a rule.
+- A card can be made for an app that uses teams or that needs an approved passkey, but the card opens nothing in that app.
 
 ## Evidence
 

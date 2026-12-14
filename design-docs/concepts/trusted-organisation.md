@@ -1,6 +1,6 @@
 ---
 title: Trusted organisation
-summary: A set of email domains whose people sign in as staff, and what that does and does not give them.
+summary: A set of email domains whose people sign in as staff, and what staff sign-in does and does not give those people.
 status: live
 contact: The platform's owner
 decided-by: The platform's owner
@@ -8,9 +8,9 @@ weight: 1
 lastmod: 2026-12-14
 ---
 
-*The employer that credentials its own staff.*
+*The employer that credentials the employer's own staff.*
 
-## What it is
+## Definition
 
 A trusted organisation is a set of email domains whose people are staff.
 
@@ -19,31 +19,31 @@ A trusted organisation is a set of email domains whose people are staff.
 - Badge
 - Role
 
-## It can
+## Allowed
 
 - A person at one of the organisation's domains signs in as staff once the organisation holds a role across a whole app.
 - A trusted organisation can hold any ordinary role in an app that does not use teams.
 
-## It can never
+## Never allowed
 
 - A webmail domain, such as gmail.com, is never accepted as a domain of a trusted organisation.
-- A trusted organisation never makes anyone staff until it holds a role across a whole app, and a role inside an app that uses teams does not count.
+- A trusted organisation never makes anyone staff until the organisation holds a role across a whole app, and a role inside an app that uses teams does not count.
 - A role given to a trusted organisation never has an end date.
 
-## It ends when
+## Ends when
 
 - A sysadmin removes the domain from the organisation, or takes the role from the organisation.
-- A trusted organisation can be deleted only after its roles have been taken.
-- People signed in through the organisation stop being staff at their next request, and are signed out unless they hold a role another way.
+- A trusted organisation can be deleted only after the organisation's roles have been taken.
+- Each person signed in through the organisation stops being staff at the person's next request, and is signed out unless the person holds a role another way.
 
 ## The pages must show
 
-- Whether the organisation makes anyone staff yet, and which role does it.
+- Whether the organisation makes anyone staff yet, and which role makes people staff.
 - How many people from the domain have signed in.
 
 ## Easily mistaken
 
-Adding a domain does not, by itself, let anyone sign in.
+Adding a domain alone does not let anyone sign in.
 
 ## Today
 

@@ -10,7 +10,7 @@ lastmod: 2026-12-14
 
 *The credentialing office.*
 
-## What it is
+## Definition
 
 A sysadmin is an email address named in the server's settings, who signs in and then passes a second step.
 
@@ -18,23 +18,23 @@ A sysadmin is an email address named in the server's settings, who signs in and 
 
 - Badge
 
-## It can
+## Allowed
 
 - A sysadmin can change everything on the administration pages.
 
-## It can never
+## Never allowed
 
 - No role and no page makes a sysadmin, because only the server's settings do.
 - The administration pages are never opened without the second step, passed in the last 12 hours.
 - A change to who holds a role is never made without a record, and the other sysadmins are emailed once.
 
-## It ends when
+## Ends when
 
 - The address is removed from the server's settings, and the person loses the sysadmin tier at the latest when the sign-in is next renewed.
 
 ## The pages must show
 
-- Who the sysadmins are, and which of them has an authenticator.
+- Who the sysadmins are, and which sysadmins have an authenticator.
 
 ## Easily mistaken
 
@@ -42,7 +42,7 @@ An app's Administrator role does not make a person a sysadmin of Interlock.
 
 ## Today
 
-- The pages and the code still use the word administrator for this person. The register says sysadmin, and no string was changed.
+- The pages and the code still use the word administrator for the sysadmin. The register says sysadmin, and no string was changed.
 - Not every kind of change emails the other sysadmins. A change to the members of a list, for example, is recorded and not emailed.
 
 ## Evidence
