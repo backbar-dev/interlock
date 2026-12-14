@@ -35,7 +35,7 @@ import (
 // slots (DefaultSlots), so all of them full at once hold about 140 MB, under
 // a third of a 512 MB server. Ordinary use is far below the
 // bound: the busiest limiter, keyed by address and client IP, holds the pairs
-// seen in its last 15 minutes, which for a hospital's staff is hundreds. A
+// seen in its last 15 minutes, which for a club's staff is hundreds. A
 // higher bound would make the refusal of new keys (makeRoom) dearer to force,
 // at the cost of that memory.
 const DefaultMaxKeys = 50_000

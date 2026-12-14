@@ -1,5 +1,7 @@
 # Working in Interlock
 
+Use the [Backbar engineering handbook](https://github.com/backbar-dev/engineering) for shared practices. If available, run `backbar guide interlock`. Follow this repository’s checks and release rules.
+
 This repository is the sign-in gateway, called Interlock. The
 [Backbar charter](https://github.com/backbar-dev/machine/blob/main/docs/charter.md)
 sets out the principles that every change keeps, and says which changes an
