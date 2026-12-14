@@ -8,9 +8,9 @@ weight: 4
 lastmod: 2026-12-14
 ---
 
-*A letter that becomes a named pass when the person brings it in.*
+*A letter that becomes a named pass when the person brings the letter in.*
 
-## What it is
+## Definition
 
 An invitation is an emailed link that gives one person one role in one app, once the person signs in with the invited address.
 
@@ -19,12 +19,12 @@ An invitation is an emailed link that gives one person one role in one app, once
 - Badge
 - Role
 
-## It can
+## Allowed
 
 - Any address can be invited, including a webmail address.
 - The access can have an end date.
 
-## It can never
+## Never allowed
 
 - Opening the link never gives access, because the person must sign in with a code sent to the invited address.
 - The link never works for a different address.
@@ -32,10 +32,10 @@ An invitation is an emailed link that gives one person one role in one app, once
 - An invitation is never for a role reserved for cards, or for a role inside an app that uses teams.
 - The link never works after 14 days.
 
-## It ends when
+## Ends when
 
 - The person accepts, and the invitation becomes individual access.
-- The link expires, the email cannot be delivered, a sysadmin withdraws the invitation, or a sysadmin sends it again, which ends the earlier link.
+- The link expires, the email cannot be delivered, a sysadmin withdraws the invitation, or a sysadmin sends the invitation again. Sending again ends the earlier link.
 
 ## The pages must show
 
@@ -49,7 +49,7 @@ Opening the link is not accepting, because nothing is given until the person sig
 ## Today
 
 - The invitations list has no search or filter.
-- One form invites up to 100 people at once. The code enforces the limit, and no test names it, so the register does not list it as a rule.
+- One form invites up to 100 people at once. The code enforces the limit, and no test covers the limit, so the register does not list the limit as a rule.
 
 ## Evidence
 

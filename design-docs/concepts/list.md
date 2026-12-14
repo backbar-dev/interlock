@@ -10,7 +10,7 @@ lastmod: 2026-12-14
 
 *A roster pinned to a department door.*
 
-## What it is
+## Definition
 
 A list is a named set of email addresses that can hold roles.
 
@@ -18,28 +18,28 @@ A list is a named set of email addresses that can hold roles.
 
 - Role
 
-## It can
+## Allowed
 
 - A list can hold a role in any app that does not use teams.
 - A list can include other lists.
 - A list can be kept by hand or filled from a feed.
 - A person on a list who is not staff signs in as visiting.
 
-## It can never
+## Never allowed
 
 - A list that holds any role above User never accepts an outside address, which is refused or left out.
 - A list filled from a feed is never edited by hand.
-- A feed change that adds or removes more than a quarter of a list, allowing a few members in a small list, is never applied until a sysadmin accepts it or the wait set in the server's settings has passed.
+- A feed change that adds or removes more than a quarter of a list, allowing a few members in a small list, is never applied until a sysadmin accepts the change or the wait set in the server's settings has passed.
 - A role given to a list never has an end date.
 
-## It ends when
+## Ends when
 
 - A sysadmin removes the person from the list, or takes the role from the list.
-- A list can be deleted only after its roles have been taken.
+- A list can be deleted only after the list's roles have been taken.
 
 ## The pages must show
 
-- A staff-only mark on the list, with the role that causes it.
+- A staff-only mark on the list, with the role that causes the mark.
 - For a list filled from a feed: when the feed was last read, and whether a change is being held.
 
 ## Easily mistaken

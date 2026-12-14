@@ -10,33 +10,33 @@ lastmod: 2026-12-14
 
 *Scope of practice.*
 
-## What it is
+## Definition
 
-A role is a named permission that an app declares, and the app also declares which role each of its pages needs.
+A role is a named permission that an app declares, and the app also declares which role each of the app's pages needs.
 
 ## Stations
 
 - Door
 - Role
 
-## It can
+## Allowed
 
 - Holding any ordinary role also opens the pages of the User role.
 
-## It can never
+## Never allowed
 
-- A sysadmin never changes roles or pages on the pages, because the app declares them.
-- A role never opens another role's pages, because roles are not a ladder and a role opens only its own pages and the User pages.
-- A role that an app no longer declares never admits anyone, even if someone still holds it.
+- A sysadmin never changes roles or paths on the administration pages, because the app declares the roles and the paths.
+- A role never opens another role's pages, because roles are not a ladder: a role opens only that role's pages and the User pages.
+- A role that an app no longer declares never admits anyone, even if someone still holds the role.
 
-## It ends when
+## Ends when
 
 - The app's author removes the role in a new release.
 
 ## The pages must show
 
-- Each role with its pages, its holders and its reach, as the apps list shows them today.
-- Each role written with the app's name, as in "Administrator in Fellowship enquiries", so that it is not taken for the sysadmin.
+- Each role with the role's pages, holders and reach, as the apps list shows today.
+- Each role written with the app's name, as in "Administrator in Fellowship enquiries", so that the app's role is not taken for the sysadmin.
 
 ## Easily mistaken
 

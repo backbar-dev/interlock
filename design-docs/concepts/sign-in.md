@@ -10,26 +10,26 @@ lastmod: 2026-12-14
 
 *One visit, from walking in to walking out.*
 
-## What it is
+## Definition
 
-A sign-in is one person signed in on one browser, and the records call it a session.
+A sign-in is one person signed in on one browser, and the records call a sign-in a session.
 
 ## Stations
 
 - Badge
 
-## It can
+## Allowed
 
 - A sign-in lasts 1 hour and is renewed while in use.
 - A sign-in made with "remember me" stays valid for 24 hours between uses.
 
-## It can never
+## Never allowed
 
-- By default a sign-in never lasts more than 7 days in all, however often it is renewed.
-- A sign-in never outlives the reason for it: when the last role that let the person sign in is taken, or the passkey or card behind the sign-in is removed, the sign-in ends at the next request.
+- By default a sign-in never lasts more than 7 days in all, however often the sign-in is renewed.
+- A sign-in never outlives the reason for the sign-in: when the last role that let the person sign in is taken, or the passkey or card behind the sign-in is removed, the sign-in ends at the next request.
 - Access from a card is never renewed.
 
-## It ends when
+## Ends when
 
 - The person signs out, the time runs out, or a sysadmin ends the sign-in.
 

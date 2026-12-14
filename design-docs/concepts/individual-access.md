@@ -8,9 +8,9 @@ weight: 3
 lastmod: 2026-12-14
 ---
 
-*A named pass for one department, with a date on it.*
+*A dated pass, in one person's name, for one department.*
 
-## What it is
+## Definition
 
 Individual access is one role in one app, given to one email address.
 
@@ -18,19 +18,19 @@ Individual access is one role in one app, given to one email address.
 
 - Role
 
-## It can
+## Allowed
 
 - The person can hold any ordinary role in an app that does not use teams.
 - The access can have an end date.
 - A person who is not staff signs in as visiting.
 
-## It can never
+## Never allowed
 
 - Individual access never makes a person staff.
 - A role reserved for cards is never given to a person.
 - In an app that uses teams, access is given inside a team and never across the whole app.
 
-## It ends when
+## Ends when
 
 - The end date passes, and 7 days before that Interlock emails the person and the sysadmin who gave the access.
 - A sysadmin takes the access away.
@@ -38,9 +38,9 @@ Individual access is one role in one app, given to one email address.
 
 ## The pages must show
 
-- The time left on the access, and the date it was last used.
+- The time left on the access, and the date the access was last used.
 - When unused access will be removed.
-- Who gave the access, and whether it came from an invitation.
+- Who gave the access, and whether the access came from an invitation.
 
 ## Easily mistaken
 
