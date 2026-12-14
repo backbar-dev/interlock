@@ -355,8 +355,16 @@ type reachView struct {
 	Closed bool
 	Step   accessStep
 	Level  int
+	// Weaker is true for the steps that admit people who are not identified.
+	// It comes from the level of the Guests holder, the lowest step whose
+	// token is drawn amber, so the bars and the tokens always agree.
+	Weaker bool
 	Title  string
 }
+
+// weakerReach reports whether a step admits people who are not identified:
+// the step of the Guests holder and every wider one.
+func weakerReach(level int) bool { return level >= holderLevel[store.AssignGuests] }
 
 // msgNobodyHolds and msgOnlyOtherRoles are the empty user row's wording. The
 // second, approved on 13 November 2026, says that a user role with no holders
@@ -375,10 +383,10 @@ func (s *Server) reach(level int) reachView {
 	}
 	for _, st := range s.accessSteps() {
 		if st.Level == level {
-			return reachView{Step: st, Level: level, Title: fmt.Sprintf("Step %d of 6: %s", level, st.Who)}
+			return reachView{Step: st, Level: level, Weaker: weakerReach(level), Title: fmt.Sprintf("Step %d of 6: %s", level, st.Who)}
 		}
 	}
-	return reachView{Level: level}
+	return reachView{Level: level, Weaker: weakerReach(level)}
 }
 
 // pathsText is a role's paths as a role row shows them: the patterns, or

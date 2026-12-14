@@ -8,33 +8,34 @@
   .applist .c-reach { width: 11.5rem; }
   .applist tbody th, .applist thead th { min-width: 0; }
   .applist tr.approw > * { background: var(--brand-surface-2); }
-  .applist .approw .name { display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; min-width: 0; }
-  .applist .approw .host { font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--brand-muted); overflow: hidden; text-overflow: ellipsis; }
+  .applist .approw .name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; overflow-wrap: anywhere; }
+  .applist .approw .host { font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--brand-muted); }
   .applist .approw .bydesign { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 400; color: var(--brand-muted); flex: none; }
-  .applist .approw .edit { font-size: 13px; font-weight: 700; }
-  .applist th.rrole { display: table-cell; padding-left: var(--bb-space-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .applist .approw .edit { font-size: 13px; font-weight: 700; margin-left: auto; }
+  .applist th.rrole { display: table-cell; padding-left: var(--bb-space-3); overflow-wrap: anywhere; }
   .applist .rrole b { font-weight: 700; }
-  .applist .rrole .bb-list-sub { overflow: hidden; text-overflow: ellipsis; }
   .applist .rrole .bb-list-sub.p { font-family: var(--mono); }
   .applist tbody tr.dim > th, .applist tbody tr.dim .bb-token, .applist tbody tr.dim .reach { opacity: .38; }
   .applist tbody tr.hit > :first-child { box-shadow: inset 4px 0 0 var(--brand-focus); }
-  .applist .rwho { display: flex; gap: 8px; align-items: center; overflow: hidden; min-width: 0; min-height: 28px; }
+  .applist .rwho { display: flex; gap: 8px; align-items: center; overflow: hidden; min-width: 0; height: auto; min-height: 28px; }
   .bb-token.tok { max-width: 220px; flex: none; }
   .bb-token.tok.static { cursor: default; }
   /* The list sets its links to the ink colour; a token keeps its own. */
   .bb-list a.bb-token { color: var(--bb-token-ink); }
   .bb-token .ico { margin-right: .35rem; }
   .bb-token-name { min-width: 0; }
-  .bb-token-name .lt { overflow: hidden; text-overflow: ellipsis; }
-  .bb-token.tok.card { --bb-token-ink: var(--brand-danger-ink); --bb-token-ground: var(--brand-danger-tint); --bb-token-edge: var(--brand-danger); }
+  .bb-token-name .lt { overflow-wrap: anywhere; }
   .bb-token.tok.on { --bb-token-ink: var(--brand-on-primary); --bb-token-ground: var(--brand-primary); --bb-token-edge: var(--brand-primary); }
   .bb-token.tok.on .bb-token-count { border-left-color: currentColor; }
-  .rwho .bb-token.tok.shrink { flex: 0 1 auto; min-width: 48px; }
+  /* The one token left in a row too narrow for it wraps its label. */
+  .rwho .bb-token.tok.shrink { flex: 0 1 auto; min-width: 48px; height: auto; max-width: 100%; }
+  .rwho .bb-token.tok.shrink .bb-token-name { min-width: 0; white-space: normal; }
   .bb-token.tok[hidden], .bb-token.tok.capped { display: none; }
   .bb-finder-search .bb-button { flex: none; }
-  @media (max-width: 720px) {
-    .applist .c-role { width: 10rem; }
-    .applist .c-reach { width: 9rem; }
+  /* Stacked, each row's holders take what is left of the line. */
+  @container bb-rows (max-width: 799.98px) {
+    .applist .rwho { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; overflow: visible; }
+    .applist th.rrole { padding-left: 0; }
   }
 </style>{{end}}
 {{define "content"}}
@@ -63,7 +64,7 @@
   <div><span><span class="bb-token"><span class="bb-token-name">{{template "ico" "k-lock"}}<span class="lt">Open to everyone</span></span></span></span><span>The app leaves these paths open to everyone, with a reason for each.</span></div>
 </div>
 <div class="rscale"><h4>Reach, from the most people to the fewest</h4><div class="ladder">
-  {{range .Steps}}<div><span class="reach"><span class="bb-ins">{{template "ico" .Step.Icon}}{{template "reachshape" .Level}}<span class="bb-ins-word">{{.Step.Word}}</span></span></span><small title="{{.Step.Who}}">{{.Step.Who}}</small></div>{{end}}
+  {{range .Steps}}<div><span class="reach"><span class="bb-ins{{if .Weaker}} bb-ins--weaker{{end}}">{{template "ico" .Step.Icon}}{{template "reachshape" .Level}}<span class="bb-ins-word">{{.Step.Word}}</span></span></span><small title="{{.Step.Who}}">{{.Step.Who}}</small></div>{{end}}
 </div></div>
 {{end}}
 {{if .Sites}}

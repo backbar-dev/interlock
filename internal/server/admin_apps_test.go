@@ -28,7 +28,7 @@ const testAppRolesWithPaths = "enquiries\tuser\tUser\tenquiries.{$DOMAIN}\n" +
 	"canteen\tuser\tUser\tcanteen.{$DOMAIN}\n" +
 	"@path\tcanteen\t*\tuser\n"
 
-// appsAdmin is a server with the manifest above, a network "RDH", two
+// appsAdmin is a server with the manifest above, a network "Campus", two
 // administrators, and a client signed in as the first.
 func appsAdmin(t *testing.T) (*Server, *captureSender, *client) {
 	t.Helper()
@@ -36,14 +36,14 @@ func appsAdmin(t *testing.T) (*Server, *captureSender, *client) {
 	if err := os.WriteFile(path, []byte(testAppRolesWithPaths), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ranges, err := config.ParseNetworkRanges("RDH=10.0.0.0/8")
+	ranges, err := config.ParseNetworkRanges("Campus=10.0.0.0/8")
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv, sender := testServerNoStaff(t, func(c *config.Config) {
 		c.AppRolesFile = path
 		c.NetworkRanges = ranges
-		c.NetworkNames = config.NetworkNamesAsWritten("RDH=10.0.0.0/8")
+		c.NetworkNames = config.NetworkNamesAsWritten("Campus=10.0.0.0/8")
 		c.AdminEmails = []string{"admin@example.com", "boss@example.com"}
 	})
 	c := newClient(t, srv.Handler())
@@ -88,7 +88,7 @@ func TestAppsOverview(t *testing.T) {
 		"Each app's roles, and who holds them.",
 		"Nobody holds the User role in ", ">canteen</a>, so nobody can reach it.",
 		"Nobody holds this role.", "Closed", "Everything else", "/admin/*", "One open to everyone",
-		"Reach, from the most people to the fewest", "Anyone on the RDH network",
+		"Reach, from the most people to the fewest", "Anyone on the Campus network",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("overview lacks %q", want)
@@ -125,12 +125,12 @@ func TestReviewWarnings(t *testing.T) {
 	// giving the user role to a network and to guests opens every other path.
 	page := reviewOf(t, c, "enquiries", url.Values{
 		"roles":  {"user", "admin"},
-		"r.user": {"network:rdh", "guests:"},
+		"r.user": {"network:campus", "guests:"},
 	})
 	for _, want := range []string{
 		"Review the changes",
 		"Nobody will hold Administrator once this is saved, so /admin/* will be closed to everyone.",
-		"Anyone on the RDH network will reach every other path without signing in.",
+		"Anyone on the Campus network will reach every other path without signing in.",
 		"Anyone who confirms an email address will reach every other path.",
 		"Once this is saved, anyone who confirms an email address at enquiries.example.com will be signed in as a guest.",
 		msgSaveNote, "Keep editing", "Save the changes", "Give to", "Take from",
@@ -277,15 +277,15 @@ func TestAppPageListsPeopleGroupsPathsAndOrphans(t *testing.T) {
 	mustAssign(t, srv, store.RoleAssignment{App: "enquiries", Role: "admin", Kind: store.AssignPerson, Ref: "p@example.org", How: store.AssignedByAdmin, CreatedBy: "smithteam@example.com"})
 	mustDomainGroup(t, srv, "staff", "example.com")
 	mustAssign(t, srv, store.RoleAssignment{App: "enquiries", Role: "editor", Kind: store.AssignDomainGroup, Ref: "staff"})
-	mustAssign(t, srv, store.RoleAssignment{App: "enquiries", Role: "user", Kind: store.AssignNetwork, Ref: "rdh"})
+	mustAssign(t, srv, store.RoleAssignment{App: "enquiries", Role: "user", Kind: store.AssignNetwork, Ref: "campus"})
 	body := html.UnescapeString(c.get("/admin/apps/enquiries", nil).Body.String())
 	for _, want := range []string{
 		"User and Administrator", "One path, listed below",
 		"People given a role directly", "p@example.org", "By smithteam, ", "No end date",
-		"Groups and settings", "Anyone on the RDH network, without signing in",
+		"Groups and settings", "Anyone on the Campus network, without signing in",
 		msgLeftoverHeading, msgLeftoverNote, "editor",
 		"Nothing: open to everyone", "Read before signing in", "The Administrator role", "The User role, or any other",
-		`name="r.user" value="network:rdh" checked data-held="1"`,
+		`name="r.user" value="network:campus" checked data-held="1"`,
 		`href="#pick-admin"`, "Give this role",
 	} {
 		if !strings.Contains(body, want) {
@@ -512,7 +512,7 @@ func TestAppsListUsesLabel(t *testing.T) {
 	standardOnly(t)
 	srv, _, c := appsAdmin(t)
 	mustDomainGroup(t, srv, "staff", "example.com")
-	mustAssign(t, srv, store.RoleAssignment{App: "canteen", Role: "user", Kind: store.AssignNetwork, Ref: "RDH"})
+	mustAssign(t, srv, store.RoleAssignment{App: "canteen", Role: "user", Kind: store.AssignNetwork, Ref: srv.networkNames()[0]})
 	mustAssign(t, srv, store.RoleAssignment{App: "canteen", Role: "user", Kind: store.AssignDomainGroup, Ref: "staff"})
 	body := c.get("/admin/apps", nil).Body.String()
 	for _, want := range []string{
