@@ -9,6 +9,6 @@
   tests:
     - TestStandingHoldsBackTheNewBrowserNotice
   find: |
-    		if held, err := s.suspendedIn(ctx, st, addr); err != nil || held {
+    		if held, err := st.Suspended(ctx, standingKey(addr)); err != nil || held {
   replace: |
-    		if _, err := s.suspendedIn(ctx, st, addr); err != nil {
+    		if _, err := st.Suspended(ctx, standingKey(addr)); err != nil {

@@ -265,18 +265,21 @@ func (s *Server) sendInvitations(invs []store.Invitation, tokens []string) {
 	for i, v := range invs {
 		msgs[i] = inviteMail{inv: v, msg: s.invitationEmail(v, tokens[i])}
 	}
+	// The store and the sender are taken here, on the request, as the notice
+	// for a new browser takes them.
+	st, sender := s.store, s.sender
 	s.sendNotice(fmt.Sprintf("%d invitations", len(msgs)), func(ctx context.Context) error {
 		failed := 0
 		for _, m := range msgs {
-			if err := s.sender.Send(ctx, m.msg); err != nil {
+			if err := sender.Send(ctx, m.msg); err != nil {
 				failed++
 				slog.Error("send invitation", "email", logValue(m.inv.Email), "err", logErr(err))
-				if err := s.store.MarkInvitationUndelivered(context.Background(), m.inv.ID, m.inv.TokenHash); err != nil {
+				if err := st.MarkInvitationUndelivered(context.Background(), m.inv.ID, m.inv.TokenHash); err != nil {
 					slog.Error("record undelivered invitation", "email", logValue(m.inv.Email), "err", logErr(err))
 				}
 				continue
 			}
-			if err := s.store.MarkInvitationDelivered(context.Background(), m.inv.ID, m.inv.TokenHash); err != nil {
+			if err := st.MarkInvitationDelivered(context.Background(), m.inv.ID, m.inv.TokenHash); err != nil {
 				slog.Error("record delivered invitation", "email", logValue(m.inv.Email), "err", logErr(err))
 			}
 		}

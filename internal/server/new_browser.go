@@ -48,11 +48,14 @@ func (s *Server) notifyNewBrowser(addr, device string, passkey bool, now time.Ti
 	// reads the branding as the code email does (publicBrandingAt), through
 	// its cache, which reads s.store on a miss.
 	st, sender := s.store, s.sender
+	sysadmin := s.isSysadminAddress(addr)
 	s.sendNotice("new browser notice to "+addr, func(ctx context.Context) error {
 		// Nothing is sent to an address whose access has been suspended
 		// since the sign-in, or whose standing cannot be read.
-		if held, err := s.suspendedIn(ctx, st, addr); err != nil || held {
-			return err
+		if !sysadmin {
+			if held, err := st.Suspended(ctx, standingKey(addr)); err != nil || held {
+				return err
+			}
 		}
 		earlier, err := st.HasLoginBefore(ctx, addr, now)
 		if err != nil || !earlier {
