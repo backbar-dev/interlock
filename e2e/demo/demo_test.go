@@ -1,9 +1,10 @@
 //go:build e2e
 
 // Package demo tests the demonstration build end to end, through the
-// production Caddy: that Caddy cannot reach the personas API (P14), and that
-// a persona signs in from a handoff to the club app, and the note the app
-// receives carries no team or tenant claim. Run it with scripts/e2e-demo.sh, not directly. // retired-term-ok
+// production Caddy: a visitor signs in as each shared account, reaches the
+// club app as that account with its roles, and switches account; no page
+// may be framed, and Your sessions is closed. Run it with
+// scripts/e2e-demo.sh, not directly.
 package demo
 
 import (
@@ -12,14 +13,12 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
 	"os"
-	"os/exec"
 	"regexp"
 	"slices"
 	"strings"
@@ -28,86 +27,9 @@ import (
 )
 
 const (
-	personasAPI = "http://172.30.0.2:8082"
-	captureHTTP = "http://172.30.0.3:8025"
-	frontDesk   = "https://www.demo.test"
+	auth = "https://auth.demo.test"
+	club = "https://club.demo.test/"
 )
-
-// compose runs a command in a service's container and returns its output
-// and whether it succeeded.
-func compose(t *testing.T, service string, args ...string) (string, bool) {
-	t.Helper()
-	parts := strings.Fields(os.Getenv("E2E_COMPOSE"))
-	cmd := exec.Command(parts[0], append(append(parts[1:], "exec", "-T", service), args...)...)
-	out, err := cmd.CombinedOutput()
-	return string(out), err == nil
-}
-
-// api calls the personas API from the Front desk's place on its network.
-func api(t *testing.T, method, path, body string) (int, string) {
-	t.Helper()
-	out, ok := compose(t, "frontdesk", "/stub", "call", method, personasAPI+path, os.Getenv("E2E_PERSONAS_TOKEN"), body)
-	if !ok {
-		t.Fatalf("%s %s: %s", method, path, out)
-	}
-	status, rest, _ := strings.Cut(out, "\n")
-	code := 0
-	for _, c := range strings.TrimSpace(status) {
-		code = code*10 + int(c-'0')
-	}
-	return code, rest
-}
-
-// The listeners Caddy must not reach: the personas API and the capture
-// listener's SMTP port, by their addresses on the Front desk's network.
-var frontDeskOnly = []string{"172.30.0.2:8082", "172.30.0.3:2525"}
-
-// dialFrom makes a raw TCP connection to addr from the network position of
-// a service's container, with the stub's dialler run in that container's
-// network namespace, and reports whether it connected. A refusal, a timeout
-// or no route is "not reached"; any other outcome, such as a missing image
-// or a malformed address, fails the test rather than passing it.
-func dialFrom(t *testing.T, service, addr string) bool {
-	t.Helper()
-	parts := strings.Fields(os.Getenv("E2E_COMPOSE"))
-	id, err := exec.Command(parts[0], append(parts[1:], "ps", "-q", service)...).Output()
-	if err != nil || strings.TrimSpace(string(id)) == "" {
-		t.Fatalf("no running %s container: %v", service, err)
-	}
-	img := os.Getenv("E2E_STUB_IMAGE")
-	if img == "" {
-		t.Fatal("E2E_STUB_IMAGE is not set; run scripts/e2e-demo.sh")
-	}
-	cmd := exec.Command("docker", "run", "--rm", "--network", "container:"+strings.TrimSpace(string(id)), "--entrypoint", "/stub", img, "dial", addr)
-	out, err := cmd.CombinedOutput()
-	var ee *exec.ExitError
-	switch {
-	case err == nil:
-		return true
-	case errors.As(err, &ee) && ee.ExitCode() == 3:
-		return false
-	default:
-		t.Fatalf("dialling %s from %s could not be judged (%v): %s", addr, service, err, out)
-		return false
-	}
-}
-
-// P14: Caddy's container cannot open a TCP connection to the personas API
-// or the capture listener, while the Front desk's place on its network can,
-// in the same run. E2E_EXPECT_CADDY_REACHES=1 runs the negative control:
-// Caddy attached to the Front desk's network, where this check must fail.
-func TestCaddyCannotReachThePersonasListener(t *testing.T) {
-	for _, addr := range frontDeskOnly {
-		if !dialFrom(t, "frontdesk", addr) {
-			t.Fatalf("the Front desk's place cannot reach %s, so the check below proves nothing", addr)
-		}
-	}
-	for _, addr := range frontDeskOnly {
-		if dialFrom(t, "caddy", addr) {
-			t.Errorf("Caddy's container reached %s", addr)
-		}
-	}
-}
 
 // browser is an HTTPS client that reaches every *.demo.test host through
 // the stack's Caddy, trusting its local CA, and keeps cookies.
@@ -142,7 +64,7 @@ func post(t *testing.T, c *http.Client, u, origin string, form url.Values) *http
 		req.Header.Set("Origin", origin)
 	}
 	// What a browser sends: same-origin from the sign-in host's own page,
-	// same-site from the Front desk's.
+	// same-site from an app's.
 	if origin == "https://auth.demo.test" {
 		req.Header.Set("Sec-Fetch-Site", "same-origin")
 	} else {
@@ -161,154 +83,141 @@ func body(res *http.Response) string {
 	return string(b)
 }
 
-type visitView struct {
-	ID       string `json:"workspace"`
-	Personas []struct {
-		UID     string `json:"uid"`
-		Name    string `json:"name"`
-		Address string `json:"address"`
-	} `json:"personas"`
-}
-
-func newVisit(t *testing.T) visitView {
-	t.Helper()
-	code, out := api(t, "POST", "/v1/demo/workspaces", "")
-	if code != http.StatusCreated {
-		t.Fatalf("create: %d %s", code, out)
-	}
-	var visit visitView
-	if err := json.Unmarshal([]byte(out), &visit); err != nil {
-		t.Fatal(err)
-	}
-	return visit
-}
-
-func handoff(t *testing.T, visit visitView, i int) string {
-	t.Helper()
-	code, out := api(t, "POST", "/v1/demo/workspaces/"+visit.ID+"/handoffs", `{"uid":"`+visit.Personas[i].UID+`","rd":"https://club.demo.test/"}`) // retired-term-ok
-	if code != http.StatusCreated {
-		t.Fatalf("handoff: %d %s", code, out)
-	}
-	var h struct{ Handoff string }
-	json.Unmarshal([]byte(out), &h)
-	return h.Handoff
-}
-
 var (
-	codeRE = regexp.MustCompile(`OTP-Token: "([0-9]+)"`)
+	codeRE = regexp.MustCompile(`data-code="([0-9]+)"`)
 	csrfRE = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
 )
 
-// A persona signs in from a handoff to the club app, and the note carries
-// no team or tenant claim; the handoff works once, only from the Front desk's origin, // retired-term-ok
-// and the sign-in pages may be framed only by the Front desk.
-func TestPersonaSignsInFromAHandoff(t *testing.T) {
-	visit := newVisit(t)
-	alex := visit.Personas[0]
-	b := browser(t)
-
-	h := handoff(t, visit, 0)
-	for name, origin := range map[string]string{"no Origin": "", "Origin null": "null", "another site": "https://evil.example", "the app": "https://club.demo.test"} {
-		if res := post(t, b, "https://auth.demo.test/demo/start", origin, url.Values{"h": {h}}); res.StatusCode != http.StatusForbidden {
-			t.Errorf("%s: /demo/start answered %d", name, res.StatusCode)
-		} else {
-			res.Body.Close()
-		}
+func get(t *testing.T, b *http.Client, u string) *http.Response {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodGet, u, nil)
+	res, err := b.Do(req)
+	if err != nil {
+		t.Fatal(err)
 	}
-	res := post(t, b, "https://auth.demo.test/demo/start", frontDesk, url.Values{"h": {h}})
+	return res
+}
+
+// signIn chooses the account as on the sign-in page, sends its code, reads
+// the code from the inbox panel and enters it: the visitor's three clicks.
+func signIn(t *testing.T, b *http.Client, as string) {
+	t.Helper()
+	res := get(t, b, auth+"/login?rd="+url.QueryEscape(club))
 	page := body(res)
-	if res.StatusCode != http.StatusOK || !strings.Contains(page, alex.Name) || !strings.Contains(page, alex.Address) {
-		t.Fatalf("the persona's page: %d %.400s", res.StatusCode, page)
+	if res.StatusCode != http.StatusOK || strings.Contains(page, `name="email"`) {
+		t.Fatalf("the sign-in page: %d %.300s", res.StatusCode, page)
 	}
-	if fa := res.Header.Get("Content-Security-Policy"); !strings.Contains(fa, "frame-ancestors "+frontDesk) || strings.Contains(fa, "frame-ancestors 'none'") {
-		t.Errorf("the sign-in page's frame-ancestors: %q", fa)
+	if xfo, csp := res.Header.Get("X-Frame-Options"), res.Header.Get("Content-Security-Policy"); xfo != "DENY" || !strings.Contains(csp, "frame-ancestors 'none'") {
+		t.Errorf("the sign-in page may be framed: %q %q", xfo, csp)
 	}
-	if xfo := res.Header.Values("X-Frame-Options"); len(xfo) != 0 {
-		t.Errorf("the demonstration build sent X-Frame-Options %q", xfo)
-	}
-	for _, c := range res.Cookies() {
-		if c.SameSite == http.SameSiteNoneMode {
-			t.Errorf("cookie %s is SameSite=None", c.Name)
-		}
-	}
-	// The handoff works once.
-	if again := post(t, b, "https://auth.demo.test/demo/start", frontDesk, url.Values{"h": {h}}); again.StatusCode != http.StatusGone {
-		t.Errorf("a used handoff answered %d", again.StatusCode)
-	} else {
-		again.Body.Close()
-	}
-
 	csrf := csrfRE.FindStringSubmatch(page)
 	if csrf == nil {
-		t.Fatal("the persona page carries no form token")
+		t.Fatal("the sign-in page carries no form token")
 	}
-	if bare := post(t, b, "https://auth.demo.test/demo/send", "https://auth.demo.test", url.Values{}); bare.StatusCode != http.StatusForbidden {
-		t.Errorf("/demo/send without the form token: %d", bare.StatusCode)
-	} else {
-		bare.Body.Close()
-	}
-	res = post(t, b, "https://auth.demo.test/demo/send", "https://auth.demo.test", url.Values{"csrf": {csrf[1]}})
+	res = post(t, b, auth+"/demo/send", auth, url.Values{"csrf": {csrf[1]}, "as": {as}, "rd": {club}})
 	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/demo/code" {
 		t.Fatalf("/demo/send: %d to %q", res.StatusCode, res.Header.Get("Location"))
 	}
 	res.Body.Close()
-	var mail string
-	for range 50 {
-		out, _ := compose(t, "frontdesk", "/stub", "call", "GET", captureHTTP+"/last?to="+url.QueryEscape(alex.Address), "", "")
-		if mail = strings.TrimPrefix(out, "200\n"); codeRE.MatchString(mail) {
-			break
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	m := codeRE.FindStringSubmatch(mail)
-	if m == nil {
-		t.Fatalf("no code arrived for %s: %.300s", alex.Name, mail)
-	}
-	if n := strings.Count(mail, "X-Backbar-Workspace: "); n != 1 || !strings.Contains(mail, "X-Backbar-Workspace: "+visit.ID+"\r\n") { // retired-term-ok
-		t.Errorf("the message names its visit %d times: %.300s", n, mail)
-	}
+	enterCode(t, b)
+}
 
-	// A refresh of the code page sends no second code.
-	get, _ := http.NewRequest(http.MethodGet, "https://auth.demo.test/demo/code", nil)
-	if r2, err := b.Do(get); err != nil || r2.StatusCode != http.StatusOK || r2.Header.Get("Cache-Control") != "no-store" {
-		t.Fatalf("the code page: %v %v", r2, err)
-	} else {
-		r2.Body.Close()
+// enterCode reads the code page's inbox panel and enters its code.
+func enterCode(t *testing.T, b *http.Client) {
+	t.Helper()
+	res := get(t, b, auth+"/demo/code")
+	page := body(res)
+	m := codeRE.FindStringSubmatch(page)
+	if res.StatusCode != http.StatusOK || res.Header.Get("Cache-Control") != "no-store" || m == nil {
+		t.Fatalf("the code page: %d %.600s", res.StatusCode, page)
 	}
-
-	res = post(t, b, "https://auth.demo.test/verify-code", "https://auth.demo.test", url.Values{"code": {m[1]}, "rd": {"https://club.demo.test/"}})
-	if loc := res.Header.Get("Location"); res.StatusCode/100 != 3 || !strings.HasPrefix(loc, "https://club.demo.test/") {
+	res = post(t, b, auth+"/verify-code", auth, url.Values{"code": {m[1]}, "rd": {club}})
+	if loc := res.Header.Get("Location"); res.StatusCode/100 != 3 || !strings.HasPrefix(loc, club) {
 		t.Fatalf("/verify-code: %d to %q", res.StatusCode, loc)
 	}
 	res.Body.Close()
+}
 
-	app, _ := http.NewRequest(http.MethodGet, "https://club.demo.test/", nil)
-	res, err := b.Do(app)
-	if err != nil {
-		t.Fatal(err)
-	}
+// appSees is what the club app receives, or "" when the visitor does not
+// reach it.
+func appSees(t *testing.T, b *http.Client) string {
+	t.Helper()
+	res := get(t, b, club)
 	echo := body(res)
-	if res.StatusCode != http.StatusOK || !strings.Contains(echo, "Remote-User: "+alex.Address) {
-		t.Fatalf("the club app: %d %.400s", res.StatusCode, echo)
+	if res.StatusCode != http.StatusOK {
+		return ""
 	}
-	if keys := claimKeys(t, echo); slices.ContainsFunc(keys, func(k string) bool {
-		k = strings.ToLower(k)
-		return strings.Contains(k, "team") || strings.Contains(k, "tenant") // retired-term-ok
-	}) {
-		t.Errorf("the assertion carries a team or tenant claim: %v", keys) // retired-term-ok
+	return echo
+}
+
+// A visitor signs in as each shared account and reaches the club app as
+// that account with its roles; the note carries no team or tenant claim. // retired-term-ok
+// The switch link changes nothing until its confirmation is sent, and the
+// confirmation signs the visitor in as the other account.
+func TestVisitorSignsInAsEachAccount(t *testing.T) {
+	for _, tc := range []struct{ as, address, roles string }{
+		{"admin", "admin@example.com", "admin,user"},
+		{"member", "member@example.com", "user"},
+	} {
+		t.Run(tc.as, func(t *testing.T) {
+			b := browser(t)
+			signIn(t, b, tc.as)
+			echo := appSees(t, b)
+			if !strings.Contains(echo, "Remote-Email: "+tc.address) || !strings.Contains(echo, "Remote-Roles: "+tc.roles) {
+				t.Fatalf("the club app: %.600s", echo)
+			}
+			if keys := claimKeys(t, echo); slices.ContainsFunc(keys, func(k string) bool {
+				k = strings.ToLower(k)
+				return strings.Contains(k, "team") || strings.Contains(k, "tenant") // retired-term-ok
+			}) {
+				t.Errorf("the assertion carries a team or tenant claim: %v", keys) // retired-term-ok
+			}
+		})
 	}
 
-	// Revoking the visit signs the persona out of the app.
-	if code, out := api(t, "POST", "/v1/demo/workspaces/"+visit.ID+"/revoke", ""); code != http.StatusOK { // retired-term-ok
-		t.Fatalf("revoke: %d %s", code, out)
+	b := browser(t)
+	signIn(t, b, "admin")
+	// The switch link only shows the confirmation.
+	res := get(t, b, auth+"/demo/switch?as=member&rd="+url.QueryEscape(club))
+	page := body(res)
+	csrf := csrfRE.FindStringSubmatch(page)
+	if res.StatusCode != http.StatusOK || csrf == nil || !strings.Contains(appSees(t, b), "Remote-Email: admin@example.com") {
+		t.Fatalf("the switch link: %d %.300s", res.StatusCode, page)
 	}
-	res, err = b.Do(app)
-	if err != nil {
-		t.Fatal(err)
+	// A cross-site post of the confirmation ends nothing.
+	if res := post(t, b, auth+"/demo/switch", "https://evil.example", url.Values{"csrf": {csrf[1]}, "as": {"member"}}); res.StatusCode != http.StatusForbidden {
+		t.Errorf("a cross-site switch: %d", res.StatusCode)
+	} else {
+		res.Body.Close()
+	}
+	if !strings.Contains(appSees(t, b), "Remote-Email: admin@example.com") {
+		t.Fatal("a refused switch signed the administrator out")
+	}
+	res = post(t, b, auth+"/demo/switch", auth, url.Values{"csrf": {csrf[1]}, "as": {"member"}, "rd": {club}})
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/demo/code" {
+		t.Fatalf("the switch: %d to %q", res.StatusCode, res.Header.Get("Location"))
 	}
 	res.Body.Close()
-	if res.StatusCode == http.StatusOK {
-		t.Error("the persona reached the app after the visit was revoked")
+	if appSees(t, b) != "" {
+		t.Error("the administrator is still signed in after the switch")
+	}
+	enterCode(t, b)
+	if echo := appSees(t, b); !strings.Contains(echo, "Remote-Email: member@example.com") {
+		t.Fatalf("after the switch the app sees %.400s", echo)
+	}
+}
+
+// Your sessions, the retired Front desk routes and every route that takes a
+// typed address answer as unknown paths.
+func TestClosedRoutes(t *testing.T) {
+	b := browser(t)
+	signIn(t, b, "member")
+	for _, p := range []string{"/sessions", "/demo/start", "/demo/frame.js", "/request", "/admin/", "/passkeys"} {
+		res := get(t, b, auth+p)
+		res.Body.Close()
+		if res.StatusCode != http.StatusNotFound {
+			t.Errorf("%s: %d", p, res.StatusCode)
+		}
 	}
 }
 

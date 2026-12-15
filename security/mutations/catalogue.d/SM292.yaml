@@ -1,15 +1,17 @@
 # The demonstration sign-in (G98)
 
 - id: SM292
-  control: "A persona address never reaches the log."
+  control: "A throwaway delivery address never reaches the log."
   row: G98
   asvs: V8.2.1
   file: internal/server/signin_demo.go
   package: ./internal/server
   tags: demo
   tests:
-    - TestDemoRedactsPersonaAddresses
+    - TestDemoRedactsDeliveries
   find: |
-    	if strings.HasSuffix(strings.ToLower(v), "@"+demo.AddressDomain) {
+    	if strings.HasSuffix(strings.ToLower(v), "@"+demo.DeliveryDomain) {
+    		return "(a delivery)"
   replace: |
     	if false {
+    		return "(a delivery)"

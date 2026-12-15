@@ -8,6 +8,6 @@ import "database/sql"
 // demonstration build is refused (demo_marker.go).
 const demoBuild = false
 
-// demoTables makes nothing in the standard build, which has no
+// demoTables changes nothing in the standard build, which has no
 // demonstration tables.
 func demoTables(*sql.Tx) error { return nil }

@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM672
+  control: "The account roles name only roles the apps declare."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoRoleMapIsChecked
+  find: |
+    			if !s.appRoles.Has(gr.App, gr.Role) {
+  replace: |
+    			if false && !s.appRoles.Has(gr.App, gr.Role) {

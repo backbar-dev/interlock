@@ -217,9 +217,10 @@ type State struct {
 	// code page counts the resend wait from it, never from the stored code,
 	// which another browser asking for the same address may have replaced.
 	Sent int64 `json:"sent,omitempty"`
-	// Handoff, in a demonstration build, names the handoff this sign-in
-	// began from: a random nonce minted when the handoff was taken, so the
-	// state is one a handoff made, and no other flow's. Empty otherwise.
+	// Handoff, in a demonstration build, is the nonce of this sign-in's
+	// throwaway delivery, minted with it, so that only the browser that
+	// chose the account reads the delivery's message or signs in with its
+	// code. Empty otherwise.
 	Handoff string `json:"ho,omitempty"`
 }
 

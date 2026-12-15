@@ -357,26 +357,12 @@ type Config struct {
 	// restore runs -after-restore.
 	RestoreGuardDir string
 
-	// DemoDomain and DemoFrameOrigin are a demonstration build's DEMO_DOMAIN
-	// and DEMO_FRAME_ORIGIN (build_demo.go); empty in the standard build,
-	// which refuses both settings.
-	DemoDomain      string
-	DemoFrameOrigin string
-
-	// The personas API of a demonstration build (build_demo.go): the one
-	// address it listens on, the private network it answers, the hashes of
-	// the bearer tokens it accepts (the current one, and the next during a
-	// rotation), the role map, and a visit's lifetime and number.
-	// Empty in the standard build.
-	DemoPersonasListen      string
-	DemoPersonasSubnet      netip.Prefix
-	DemoPersonasTokenHashes []string
-	DemoPersonaRolesFile    string
-	DemoVisitMaxAge         time.Duration
-	DemoMaxVisits           int
-	// DemoCaptureSMTP is the capture listener a demonstration build sends
-	// its mail to: one IP and port on the Front desk's network.
-	DemoCaptureSMTP string
+	// DemoDomain is a demonstration build's DEMO_DOMAIN, and
+	// DemoPersonaRolesFile its DEMO_PERSONA_ROLES_FILE, the roles each
+	// shared account is given (build_demo.go). Both are empty in the
+	// standard build, which refuses both settings.
+	DemoDomain           string
+	DemoPersonaRolesFile string
 }
 
 // Load reads configuration from the environment and validates it. The

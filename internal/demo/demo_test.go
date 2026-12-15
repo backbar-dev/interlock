@@ -37,33 +37,3 @@ func TestUnderIsOnALabelBoundary(t *testing.T) {
 		}
 	}
 }
-
-func TestCheckFrameOrigin(t *testing.T) {
-	for _, ok := range []string{"https://backbar.run", "https://www.backbar.run", "https://front.desk.backbar.run"} {
-		if err := CheckFrameOrigin(ok, "backbar.run"); err != nil {
-			t.Errorf("%q: %v", ok, err)
-		}
-	}
-	for _, bad := range []string{
-		"", "*", "https://*", "https://*.backbar.run", "http://www.backbar.run", "https://www.backbar.run/",
-		"https://www.backbar.run/x", "https://www.backbar.run:8443", "https://u@www.backbar.run",
-		"https://www.backbar.run?x", "https://www.backbar.run#x", "https://evilbackbar.run", "https://www.demo.test",
-		"https://www.example.com", "https://WWW.backbar.run", "www.backbar.run", "https://www.backbar.run https://evil.example",
-		"'self'", "https://www.backbar.run%2fevil.example",
-		// Separators that url.Parse keeps in a host and that would end a
-		// source in frame-ancestors.
-		"https://evil.com;x.backbar.run", "https://evil.com,x.backbar.run", "https://evil.com'x.backbar.run",
-		`https://evil.com"x.backbar.run`, "https://evil.com;frame-ancestors *;x.backbar.run",
-		// A query or fragment, even empty, a trailing dot, and a host that
-		// is not ASCII.
-		"https://www.backbar.run?", "https://www.backbar.run#", "https://www.backbar.run.", "https://wwẉ.backbar.run",
-		"https://xn--.backbar.run", "https://-www.backbar.run", "https://www..backbar.run",
-		// A scheme in capitals, which url.Parse lowers, would not be the
-		// origin a browser sends.
-		"HTTPS://www.backbar.run", "Https://www.backbar.run",
-	} {
-		if CheckFrameOrigin(bad, "backbar.run") == nil {
-			t.Errorf("%q passed", bad)
-		}
-	}
-}

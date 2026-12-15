@@ -1,0 +1,17 @@
+# The demonstration sign-in (G98)
+
+- id: SM668
+  control: "The code routes take only a sign-in state that names an open delivery and its nonce."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoVisitorsAreKeptApart
+  find: |
+    		if _, open := s.demo.mail.Account(st.Email, st.Handoff); open {
+    			return true
+  replace: |
+    		if _, open := s.demo.mail.AccountOf(st.Email); open {
+    			return true

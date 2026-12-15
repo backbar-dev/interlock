@@ -235,6 +235,9 @@ func TestOwnSessionsPostsNeedTheFormToken(t *testing.T) {
 // and keeps this browser signed in, under a new token, so a copy of this
 // browser's cookie ends too. It is audited and emailed to the person.
 func TestOwnSignOutEveryOtherDevice(t *testing.T) {
+	// Your sessions and "Sign out on every device" are closed in the
+	// demonstration build, whose visitors share accounts.
+	standardOnly(t)
 	srv, sender := testServer(t)
 	anyGuard(t, srv)
 	phone, tablet, laptop, bob := newClient(t, srv.Handler()), newClient(t, srv.Handler()), newClient(t, srv.Handler()), newClient(t, srv.Handler())

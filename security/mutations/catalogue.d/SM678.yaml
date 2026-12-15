@@ -1,0 +1,21 @@
+# The demonstration sign-in (G98)
+
+- id: SM678
+  control: "A browser's new sign-in closes its previous delivery."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoClientsCannotFillTheDemonstration
+  find: |
+    			s.demo.mail.Close(st.Email)
+    		}
+    	}
+    	address, nonce, err
+  replace: |
+    			_ = st.Email
+    		}
+    	}
+    	address, nonce, err

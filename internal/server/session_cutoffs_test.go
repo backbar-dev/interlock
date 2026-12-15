@@ -25,6 +25,9 @@ func adminCSRF(t *testing.T, c *client, page string) string {
 // "Sign out on every device" on the sign-out page ends the person's sessions
 // everywhere, and nobody else's; they can sign in again at once.
 func TestSignOutEverywhere(t *testing.T) {
+	// Your sessions and "Sign out on every device" are closed in the
+	// demonstration build, whose visitors share accounts.
+	standardOnly(t)
 	srv, sender := testServer(t)
 	phone, laptop, other := newClient(t, srv.Handler()), newClient(t, srv.Handler()), newClient(t, srv.Handler())
 	loginAs(t, phone, sender, "amy@example.com", nil)

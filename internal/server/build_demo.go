@@ -8,6 +8,5 @@ package server
 // admin second factor exists to be skipped.
 const adminPages = false
 
-// personasField is the personas API, set by NewPersonas, which a sign-in
-// consults (personaSignInAllowed).
-type personasField = *Personas
+// demoField is the demonstration sign-in, set by StartDemo (signin_demo.go).
+type demoField = *demoSignIn

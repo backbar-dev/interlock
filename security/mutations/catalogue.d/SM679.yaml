@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM679
+  control: "Every demonstration route has the 64 KiB body ceiling."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/server.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoRoutesHaveTheBodyCeiling
+  find: |
+    	return s.securityHeaders(limitBodies(s.demoFilter(mux)))
+  replace: |
+    	return s.securityHeaders(s.demoFilter(limitBodies(mux)))

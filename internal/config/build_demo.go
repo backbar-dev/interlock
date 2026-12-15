@@ -1,8 +1,8 @@
 //go:build demo
 
 // The demonstration build's own checks. A demonstration gateway serves only
-// a domain the demonstration owns (demo.Domains), sends mail only through
-// the capture transport, and has no administrators, no networks, no member
+// a domain the demonstration owns (demo.Domains), sends no mail (each
+// sign-in's message is kept in the gateway's own mailbox), and has no administrators, no networks, no member
 // readers, no group feeds, no break-glass cards and no seeding, so it
 // refuses each of their settings by name. The standard build has its own
 // (build_standard.go).
@@ -11,14 +11,10 @@ package config
 
 import (
 	"fmt"
-	"net"
-	"net/netip"
 	"net/url"
 	"os"
 	"sort"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/backbar-dev/interlock/internal/demo"
 )
@@ -72,10 +68,29 @@ func refuseBuildSettings(environ []string) error {
 	return nil
 }
 
+// demoRetired are the settings of the demonstration's earlier sign-in,
+// through the Front desk's personas API, its capture listener and its frame,
+// all retired. Each is refused by name, so that an environment written for
+// the earlier sign-in is noticed rather than silently half-used.
+var demoRetired = []string{
+	"DEMO_FRAME_ORIGIN", "DEMO_CAPTURE_SMTP", "DEMO_PERSONAS_LISTEN", "DEMO_PERSONAS_SUBNET",
+	"DEMO_PERSONAS_TOKEN_HASH", "DEMO_PERSONAS_TOKEN_HASH_NEXT",
+	"DEMO_WORKSPACE_MAX_AGE", "DEMO_MAX_WORKSPACES", // retired-term-ok
+}
+
 // checkBuild makes the demonstration build's checks: the domain, the public
-// URL, the cookie domain, the one origin allowed to frame the sign-in
-// pages, and the capture transport.
+// URL, the cookie domain, the default destination, the mail transport and
+// the role map of the two shared accounts.
 func (c *Config) checkBuild() error {
+	var retired []string
+	for _, k := range demoRetired {
+		if _, set := os.LookupEnv(k); set {
+			retired = append(retired, k)
+		}
+	}
+	if len(retired) > 0 {
+		return fmt.Errorf("%s: these settings belonged to the demonstration's earlier sign-in through the Front desk, which has been retired. Remove them from the environment", strings.Join(retired, ", "))
+	}
 	c.DemoDomain = strings.TrimSpace(os.Getenv("DEMO_DOMAIN"))
 	if err := demo.CheckDomain(c.DemoDomain); err != nil {
 		return err
@@ -96,91 +111,12 @@ func (c *Config) checkBuild() error {
 			return fmt.Errorf("DEFAULT_REDIRECT must be an https URL whose host is DEMO_DOMAIN or a name under it")
 		}
 	}
-	c.DemoFrameOrigin = strings.TrimSpace(os.Getenv("DEMO_FRAME_ORIGIN"))
-	if err := demo.CheckFrameOrigin(c.DemoFrameOrigin, c.DemoDomain); err != nil {
-		return err
-	}
-	// The Front desk and the sign-in pages must be one site, so that the
-	// session cookie (SameSite=Lax) is sent inside the Front desk's frame
-	// without any third-party exception: the registrable domains, by the
-	// public suffix list, must be equal.
-	if err := demo.CheckSameSite(c.DemoFrameOrigin, u.Hostname()); err != nil {
-		return err
-	}
 	if c.EmailBackend != "capture" {
-		return fmt.Errorf("EMAIL_BACKEND must be capture: a demonstration gateway sends mail only to its capture mailbox")
-	}
-	return c.checkPersonasAPI()
-}
-
-// The bounds of a visit's lifetime and of the number of live
-// visits.
-const (
-	defaultVisitMaxAge = 2 * time.Hour
-	maxVisitMaxAge     = 24 * time.Hour
-	defaultMaxVisits   = 30
-	maxMaxVisits       = 100
-)
-
-// checkPersonasAPI reads the personas API's settings. The listener must
-// name one address on the private network shared with the Front desk, never
-// a wildcard: the gateway's container is on Caddy's network too, and a
-// wildcard would answer there. The network is given, and every request
-// must come from inside it.
-func (c *Config) checkPersonasAPI() error {
-	c.DemoPersonasListen = strings.TrimSpace(os.Getenv("DEMO_PERSONAS_LISTEN"))
-	host, port, err := net.SplitHostPort(c.DemoPersonasListen)
-	addr, aerr := netip.ParseAddr(host)
-	pn, perr := strconv.Atoi(port)
-	// A 4-in-6 address (::ffff:a.b.c.d) is refused outright, so that a
-	// mapped wildcard such as ::ffff:0.0.0.0 cannot pass as a specific
-	// address, and a zone is refused as it names an interface, not an
-	// address.
-	if err != nil || aerr != nil || perr != nil || pn < 1 || pn > 65535 || addr.IsUnspecified() || addr.Is4In6() || addr.Zone() != "" {
-		return fmt.Errorf("DEMO_PERSONAS_LISTEN must be one IP address and a port on the network shared with the Front desk, such as 172.30.0.2:8082, never 0.0.0.0, :: or an empty host")
-	}
-	subnet, err := netip.ParsePrefix(strings.TrimSpace(os.Getenv("DEMO_PERSONAS_SUBNET")))
-	if err != nil || subnet != subnet.Masked() || subnet.Addr().Is4In6() || !addr.IsPrivate() || !subnet.Addr().IsPrivate() || !subnet.Contains(addr) || subnet.Bits() < 8 {
-		return fmt.Errorf("DEMO_PERSONAS_SUBNET must be the private network shared with the Front desk, in CIDR form such as 172.30.0.0/24, holding the address of DEMO_PERSONAS_LISTEN")
-	}
-	c.DemoPersonasSubnet = subnet
-	c.DemoPersonasTokenHashes = nil
-	for _, k := range []string{"DEMO_PERSONAS_TOKEN_HASH", "DEMO_PERSONAS_TOKEN_HASH_NEXT"} {
-		v := strings.TrimSpace(os.Getenv(k))
-		if v == "" && k == "DEMO_PERSONAS_TOKEN_HASH_NEXT" {
-			continue
-		}
-		if _, err := demo.ParseTokenHash(v); err != nil {
-			return fmt.Errorf("%s %v; make the token with openssl rand -hex 32 and its hash with sha256sum", k, err)
-		}
-		c.DemoPersonasTokenHashes = append(c.DemoPersonasTokenHashes, v)
-	}
-	if len(c.DemoPersonasTokenHashes) == 2 && c.DemoPersonasTokenHashes[0] == c.DemoPersonasTokenHashes[1] {
-		return fmt.Errorf("DEMO_PERSONAS_TOKEN_HASH_NEXT is the same as DEMO_PERSONAS_TOKEN_HASH")
+		return fmt.Errorf("EMAIL_BACKEND must be capture: a demonstration gateway keeps each sign-in's message in its own mailbox and sends no mail")
 	}
 	c.DemoPersonaRolesFile = strings.TrimSpace(os.Getenv("DEMO_PERSONA_ROLES_FILE"))
 	if c.DemoPersonaRolesFile == "" {
-		return fmt.Errorf("DEMO_PERSONA_ROLES_FILE must name the file of the roles each persona is given")
-	}
-	c.DemoVisitMaxAge = defaultVisitMaxAge
-	if v := strings.TrimSpace(os.Getenv("DEMO_WORKSPACE_MAX_AGE")); v != "" {
-		if c.DemoVisitMaxAge, err = time.ParseDuration(v); err != nil || c.DemoVisitMaxAge < time.Minute || c.DemoVisitMaxAge > maxVisitMaxAge {
-			return fmt.Errorf("DEMO_WORKSPACE_MAX_AGE must be a duration from 1m to %s", maxVisitMaxAge) // retired-term-ok
-		}
-	}
-	c.DemoCaptureSMTP = strings.TrimSpace(os.Getenv("DEMO_CAPTURE_SMTP"))
-	if ch, cp, err := net.SplitHostPort(c.DemoCaptureSMTP); err != nil {
-		return fmt.Errorf("DEMO_CAPTURE_SMTP must be the capture listener's IP address and port on the Front desk's network, such as 172.30.0.3:2525")
-	} else if ca, err := netip.ParseAddr(ch); err != nil || ca.Is4In6() || ca.Zone() != "" || !subnet.Contains(ca) || cp == "" {
-		return fmt.Errorf("DEMO_CAPTURE_SMTP must be the capture listener's IP address and port on the Front desk's network, such as 172.30.0.3:2525")
-	} else if n, err := strconv.Atoi(cp); err != nil || n < 1 || n > 65535 {
-		return fmt.Errorf("DEMO_CAPTURE_SMTP must be the capture listener's IP address and port on the Front desk's network, such as 172.30.0.3:2525")
-	}
-	c.DemoMaxVisits = defaultMaxVisits
-	if v := strings.TrimSpace(os.Getenv("DEMO_MAX_WORKSPACES")); v != "" {
-		if c.DemoMaxVisits, err = strconv.Atoi(v); err != nil || c.DemoMaxVisits < 1 || c.DemoMaxVisits > maxMaxVisits {
-			return fmt.Errorf("DEMO_MAX_WORKSPACES must be a whole number from 1 to %d", maxMaxVisits) // retired-term-ok
-		}
+		return fmt.Errorf("DEMO_PERSONA_ROLES_FILE must name the file of the roles each shared account (admin and member) is given")
 	}
 	return nil
 }

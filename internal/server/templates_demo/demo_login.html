@@ -1,6 +1,36 @@
 {{define "title"}}{{.Demo.Title}}{{end}}
 {{define "content"}}
+<style>
+  .demo-choices { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .demo-choices legend { padding: 0; margin: 0 0 10px; color: var(--muted); }
+  .demo-choice { display: flex; align-items: center; gap: 12px; border: 1px solid var(--input-border); border-radius: 12px;
+    padding: 12px 14px; cursor: pointer; margin: 0; }
+  .demo-choice:has(input:checked) { border-color: var(--link); background: var(--soft-bg); }
+  .demo-choice input { margin: 0; flex: none; width: 18px; height: 18px; }
+  .demo-choice b { display: block; font-size: 16px; }
+  .demo-choice small { display: block; font-size: 14px; color: var(--muted); }
+</style>
 <h1>{{.Demo.Title}}</h1>
 <p class="sub">{{.Demo.Body}}</p>
-{{template "demo-frame" .Demo}}
+{{if .Error}}<div class="err" id="choice-error">{{.Error}}</div>{{end}}
+<form method="post" action="/demo/send">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="rd" value="{{.Redirect}}">
+  {{template "pow-send" .PoW}}
+  <fieldset class="demo-choices"{{if .Error}} aria-describedby="choice-error"{{end}}>
+    <legend>{{.Demo.Label}}</legend>
+    {{range .Demo.Choices}}<label class="demo-choice"><input type="radio" name="as" value="{{.Key}}" data-address="{{.Address}}" required{{if .Checked}} checked{{end}}><span><b>{{.Label}}</b><small>{{.Address}}</small></span></label>
+    {{end}}
+  </fieldset>
+  <div id="demo-address-row" hidden>
+    <label for="demo-address">{{.Demo.Field}}</label>
+    {{/* The address the choice fills, shown as a sign-in form shows it. It
+         has no name, so it is never sent: the server takes the account
+         from the choice alone. */}}
+    <input id="demo-address" type="email" readonly tabindex="-1" value="{{.Demo.Address}}">
+  </div>
+  <button type="submit">{{.Demo.Button}}</button>
+</form>
+<p class="sub">{{.Demo.Note}}</p>
+{{template "demo-script" .Demo}}
 {{end}}
