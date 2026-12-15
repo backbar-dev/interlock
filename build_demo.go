@@ -23,9 +23,11 @@ func buildIncomplete() error { return nil }
 // delivery lasts as long as its code.
 const demoMaxSignIns = 500
 
-// demoSignInsPerClient is how many of those one client key (an IPv4
-// address, or an IPv6 /64) may hold; its oldest gives way to a new one.
-const demoSignInsPerClient = 3
+// demoSignInsPerClient is how many of those one visitor may hold, counted
+// by an IPv4 address or an IPv6 /56 (demoCapKey); the oldest gives way to a
+// new one. Ten lets a room of people behind one hospital address sign in
+// together, and filling the 500 needs 50 distinct addresses.
+const demoSignInsPerClient = 10
 
 // newSender is the demonstration's own mailbox: no mail leaves the
 // gateway, and each sign-in's message is kept for its own code page.

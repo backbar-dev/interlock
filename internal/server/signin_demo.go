@@ -32,6 +32,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -487,7 +488,7 @@ func (s *Server) demoBegin(w http.ResponseWriter, r *http.Request, a demo.Accoun
 			s.demo.mail.Close(st.Email)
 		}
 	}
-	address, nonce, err := s.demo.mail.Open(a, clientKey(r))
+	address, nonce, err := s.demo.mail.Open(a, demoCapKey(clientIP(r)))
 	if errors.Is(err, demo.ErrFull) {
 		s.render(w, http.StatusServiceUnavailable, "message", pageData{Title: msgDemoFullTitle, Message: msgDemoFull})
 		return
@@ -603,6 +604,28 @@ func (s *Server) handleDemoSwitch(w http.ResponseWriter, r *http.Request) {
 		s.sessions.ClearSession(w)
 	}
 	s.demoBegin(w, r, a, rd, false)
+}
+
+// demoCapPrefix is the IPv6 network the cap on open deliveries counts as one
+// visitor: a /56, an ordinary allocation to one site, so that one site's
+// many /64s cannot fill the demonstration. The per-client rate limits keep
+// their own key (limitKey, a /64).
+const demoCapPrefix = 56
+
+// demoCapKey is the key the cap on open deliveries counts the client
+// address ip by: an IPv4 address as it is, an IPv4-mapped IPv6 address as
+// its IPv4 address, and any other IPv6 address as its demoCapPrefix
+// network. A value that is not an address is returned as it is.
+func demoCapKey(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	addr = addr.Unmap()
+	if addr.Is4() {
+		return addr.String()
+	}
+	return netip.PrefixFrom(addr.WithZone(""), demoCapPrefix).Masked().String()
 }
 
 // handleDemoResend is "Send a new code" on the demonstration's code page:

@@ -1,0 +1,16 @@
+# The demonstration sign-in (G98)
+
+- id: SM680
+  control: "The cap on open deliveries counts an IPv6 visitor by a /56, not a /64."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoIPv6SiteCannotFillTheDemonstration
+    - TestDemoCapKey
+  find: |
+    const demoCapPrefix = 56
+  replace: |
+    const demoCapPrefix = 64

@@ -76,7 +76,7 @@ func newDemoWorldWith(t *testing.T, maxSignIns int, adjust func(*config.Config))
 		}
 	})
 	withSigner(t, srv)
-	mb := demo.NewMailbox(maxSignIns, 3, srv.cfg.OTPTTL)
+	mb := demo.NewMailbox(maxSignIns, 10, srv.cfg.OTPTTL)
 	srv.sender = mb
 	st, ok := srv.store.(*store.SQLite)
 	if !ok {
@@ -1009,42 +1009,58 @@ func (w *demoWorld) sendFrom(c *client, addr, as string) int {
 	return rec.Code
 }
 
-// M1 (the review of #26): nine clients, each posting /demo/send as often
-// as the per-client request limit allows, can no longer fill the
-// demonstration. Each holds at most three deliveries, an IPv6 /64 counts
-// as one client, and a visitor who presses Send twice holds one.
+// M1 (the review of #26): the cap on open deliveries counts a visitor by an
+// IPv4 address or an IPv6 /56. One /56's 166 /64s hold at most ten; ten
+// browsers behind one IPv4 address all keep their sign-ins; filling the 500
+// needs 50 distinct addresses; and a visitor who presses Send twice holds a
+// single delivery.
 func TestDemoClientsCannotFillTheDemonstration(t *testing.T) {
 	w := newDemoWorldWith(t, 500, func(c *config.Config) {
 		c.RateLimitPerIP = config.RateLimit{Count: 60, Window: 15 * time.Minute}
 	})
-	for ip := 1; ip <= 9; ip++ {
-		addr := "198.51.100." + strconv.Itoa(ip) + ":1234"
-		for i := 0; i < 60; i++ {
-			c := newClient(t, w.srv.Handler())
-			c.get("/login", nil)
-			if code := w.sendFrom(c, addr, "admin"); code != http.StatusSeeOther {
-				t.Fatalf("%s, send %d: %d", addr, i, code)
-			}
-		}
-	}
-	if n := w.mail.Len(); n != 27 {
-		t.Errorf("nine clients hold %d deliveries, not 27", n)
-	}
-	// Addresses in one IPv6 /64 are one client.
-	for i := 1; i <= 10; i++ {
+	send := func(addr, as string) *client {
+		t.Helper()
 		c := newClient(t, w.srv.Handler())
 		c.get("/login", nil)
-		if code := w.sendFrom(c, "[2001:db8:1:2::"+strconv.Itoa(i)+"]:1234", "member"); code != http.StatusSeeOther {
-			t.Fatalf("IPv6 send %d: %d", i, code)
+		if code := w.sendFrom(c, addr, as); code != http.StatusSeeOther {
+			t.Fatalf("a send from %s: %d", addr, code)
+		}
+		return c
+	}
+	// 166 /64s inside one /56, three browsers each, hold ten.
+	for i := 0; i < 166; i++ {
+		for range 3 {
+			send(fmt.Sprintf("[2001:db8:0:%x::1]:1234", i), "admin")
 		}
 	}
-	if n := w.mail.Len(); n != 30 {
-		t.Errorf("one /64 added %d deliveries, not 3", n-27)
+	if n := w.mail.Len(); n != 10 {
+		t.Errorf("one /56 holds %d deliveries, not 10", n)
 	}
-	// A visitor still signs in, and the evicted visitor's sign-in is gone.
-	v := newClient(t, w.srv.Handler())
-	if rec := w.choose(t, v, "member"); rec.Code != http.StatusSeeOther {
-		t.Fatalf("a visitor after the fill: %d", rec.Code)
+	// Ten browsers behind one IPv4 address all keep their sign-ins.
+	var room []*client
+	for range 10 {
+		room = append(room, send("192.0.2.200:1234", "member"))
+	}
+	for i, c := range room {
+		st := w.stateOf(t, c)
+		if _, open := w.mail.Account(st.Email, st.Handoff); !open {
+			t.Errorf("visitor %d of ten behind one address lost the sign-in", i+1)
+		}
+	}
+	// Filling the 500 takes 50 distinct addresses: the /56 and the room
+	// hold 20, and 48 more addresses of ten browsers each hold the rest.
+	for ip := 1; ip <= 48; ip++ {
+		for range 10 {
+			send("198.51.100."+strconv.Itoa(ip)+":1234", "admin")
+		}
+	}
+	if n := w.mail.Len(); n != 500 {
+		t.Fatalf("50 addresses hold %d deliveries, not 500", n)
+	}
+	c := newClient(t, w.srv.Handler())
+	c.get("/login", nil)
+	if code := w.sendFrom(c, "198.51.100.200:1234", "admin"); code != http.StatusServiceUnavailable {
+		t.Errorf("a 51st address with the 500 full: %d", code)
 	}
 
 	// Pressing Send twice in one browser holds a single delivery, and the
@@ -1059,6 +1075,53 @@ func TestDemoClientsCannotFillTheDemonstration(t *testing.T) {
 	}
 	if _, open := w2.mail.Account(first.Email, first.Handoff); open {
 		t.Error("the first delivery is still open")
+	}
+}
+
+// The re-check of #26's IPv6 probe: 200 /64s of one /56, three browsers
+// each, never fill the demonstration and hold ten deliveries, while a
+// visitor in another /56 still signs in.
+func TestDemoIPv6SiteCannotFillTheDemonstration(t *testing.T) {
+	w := newDemoWorldWith(t, 500, func(c *config.Config) {
+		c.RateLimitPerIP = config.RateLimit{Count: 60, Window: 15 * time.Minute}
+	})
+	for i := 0; i < 200; i++ {
+		for range 3 {
+			c := newClient(t, w.srv.Handler())
+			c.get("/login", nil)
+			if code := w.sendFrom(c, fmt.Sprintf("[2001:db8:0:%x::1]:1", i), "admin"); code != http.StatusSeeOther {
+				t.Fatalf("/64 %d: %d", i, code)
+			}
+		}
+	}
+	if n := w.mail.Len(); n != 10 {
+		t.Errorf("one /56 holds %d deliveries, not 10", n)
+	}
+	c := newClient(t, w.srv.Handler())
+	c.get("/login", nil)
+	if code := w.sendFrom(c, "[2001:db8:1::1]:1", "member"); code != http.StatusSeeOther {
+		t.Errorf("a visitor in another /56: %d", code)
+	}
+}
+
+// demoCapKey counts IPv4 by address and IPv6 by /56; the rate limits keep
+// their /64.
+func TestDemoCapKey(t *testing.T) {
+	for ip, want := range map[string]string{
+		"192.0.2.7":             "192.0.2.7",
+		"::ffff:192.0.2.7":      "192.0.2.7",
+		"2001:db8:0:a5::1":      "2001:db8::/56",
+		"2001:db8:0:ff:1:2:3:4": "2001:db8::/56",
+		"2001:db8:0:100::1":     "2001:db8:0:100::/56",
+		"fe80::1%eth0":          "fe80::/56",
+		"not an address":        "not an address",
+	} {
+		if got := demoCapKey(ip); got != want {
+			t.Errorf("demoCapKey(%q) = %q, want %q", ip, got, want)
+		}
+	}
+	if got := limitKey("2001:db8:0:a5::1"); got != "2001:db8:0:a5::/64" {
+		t.Errorf("limitKey changed: %q", got)
 	}
 }
 

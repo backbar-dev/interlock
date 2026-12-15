@@ -1,7 +1,7 @@
 # The demonstration sign-in (G98)
 
 - id: SM677
-  control: "One client key holds at most three open deliveries."
+  control: "One visitor (an IPv4 address or an IPv6 /56) holds at most ten open deliveries."
   row: G98
   asvs: V8.2.1
   file: internal/demo/mailbox.go
