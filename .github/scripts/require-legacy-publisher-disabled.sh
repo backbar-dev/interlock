@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The legacy publisher (uppertoe/vps-scaffold-auth workflow 286302686) must be
+# The legacy publisher (uppertoe/vps-scaffold-auth workflow 286302686) must be # retired-term-ok
 # disabled_manually. Ask with the job's own token (GH_TOKEN), because
 # unauthenticated calls are rate-limited on shared runners. Each call is given
 # 30 seconds. Only HTTP 403 and 429 are retried; a stalled call (exit 124) and
@@ -10,7 +10,7 @@ err="${RUNNER_TEMP:?}/legacy-workflow.stderr"
 legacy=
 for attempt in 1 2 3; do
   status=0
-  legacy=$(timeout 30 gh api repos/uppertoe/vps-scaffold-auth/actions/workflows/286302686 2>"$err") || status=$?
+  legacy=$(timeout 30 gh api repos/uppertoe/vps-scaffold-auth/actions/workflows/286302686 2>"$err") || status=$? # retired-term-ok
   if [[ "$status" = 0 ]]; then
     break
   fi
