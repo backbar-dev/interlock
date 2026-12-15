@@ -20,7 +20,7 @@ const demoRetiredSchema = `
 DROP TABLE IF EXISTS demo_handoffs;
 DROP TABLE IF EXISTS demo_personas;
 DROP TABLE IF EXISTS demo_tombstones;
-DROP TABLE IF EXISTS demo_workspaces;
+DROP TABLE IF EXISTS demo_workspaces; -- retired-term-ok
 DELETE FROM role_assignments WHERE kind = 'person' AND ref LIKE '%@demo.example.invalid';`
 
 // demoTables drops the retired demonstration tables, in the schema's

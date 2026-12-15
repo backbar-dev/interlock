@@ -57,7 +57,7 @@ var demoPanelSRI = func() string {
 }()
 
 // The restore guard's kinds of the retired visits, "demo-team" and its
-// earlier name "demo-workspace", which a ledger written by an earlier
+// earlier name "demo-workspace", which a ledger written by an earlier // retired-term-ok
 // demonstration release may still hold, in lines that are never rewritten.
 // Visits, their personas and their tables are gone, and no address they
 // held can sign in (demoSignInAllowed), so a replay of either makes nothing.
@@ -302,8 +302,8 @@ func (s *Server) demoFilter(next http.Handler) http.Handler {
 		case r.URL.Path == "/logout" && r.Method == http.MethodPost:
 			// Visitors share the accounts, so "Sign out on every device"
 			// would sign out every other visitor: the field is dropped, and
-			// the sign-out ends this browser's session only.
-			r.Body = http.MaxBytesReader(w, r.Body, maxPublicBody)
+			// the sign-out ends this browser's session only. limitBodies
+			// has already capped the body.
 			if err := r.ParseForm(); err != nil {
 				http.Error(w, "Bad Request", http.StatusBadRequest)
 				return
@@ -480,7 +480,14 @@ func (s *Server) demoBegin(w http.ResponseWriter, r *http.Request, a demo.Accoun
 		s.demoGone(w)
 		return
 	}
-	address, nonce, err := s.demo.mail.Open(a)
+	// This browser's sign-in under way, if any, gives its place to the new
+	// one, so that pressing Send twice holds one delivery.
+	if st, ok := s.sessions.ReadState(r, now); ok && demo.ValidDelivery(st.Email) {
+		if _, open := s.demo.mail.Account(st.Email, st.Handoff); open {
+			s.demo.mail.Close(st.Email)
+		}
+	}
+	address, nonce, err := s.demo.mail.Open(a, clientKey(r))
 	if errors.Is(err, demo.ErrFull) {
 		s.render(w, http.StatusServiceUnavailable, "message", pageData{Title: msgDemoFullTitle, Message: msgDemoFull})
 		return

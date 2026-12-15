@@ -76,7 +76,7 @@ func newDemoWorldWith(t *testing.T, maxSignIns int, adjust func(*config.Config))
 		}
 	})
 	withSigner(t, srv)
-	mb := demo.NewMailbox(maxSignIns, srv.cfg.OTPTTL)
+	mb := demo.NewMailbox(maxSignIns, 3, srv.cfg.OTPTTL)
 	srv.sender = mb
 	st, ok := srv.store.(*store.SQLite)
 	if !ok {
@@ -727,7 +727,7 @@ func TestDemoPanelShowsTheLiveCode(t *testing.T) {
 	// An open delivery with no message shows the empty inbox.
 	st := w.stateOf(t, c)
 	w.mail.Close(st.Email)
-	addr, nonce, err := w.mail.Open(demo.Accounts[0])
+	addr, nonce, err := w.mail.Open(demo.Accounts[0], "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -869,7 +869,7 @@ func TestDemoClosedDeliverySignsNobodyIn(t *testing.T) {
 // the route's guard.
 func TestDemoAccountForNeedsAnOpenDelivery(t *testing.T) {
 	w := newDemoWorld(t)
-	addr, nonce, _ := w.mail.Open(demo.Accounts[1])
+	addr, nonce, _ := w.mail.Open(demo.Accounts[1], "test")
 	for _, st := range []session.State{
 		{Email: addr, Handoff: "wrong"}, {Email: addr}, {Email: memberAddr, Handoff: nonce}, {Email: "someone@example.org"},
 	} {
@@ -896,7 +896,7 @@ func TestDemoNoSessionForADelivery(t *testing.T) {
 			t.Errorf("%s: %v", a, err)
 		}
 	}
-	addr, _, _ := w.mail.Open(demo.Accounts[0])
+	addr, _, _ := w.mail.Open(demo.Accounts[0], "test")
 	for _, a := range []string{addr, strings.ToUpper(addr), "x@demo.example.invalid"} {
 		if err := w.srv.demoSignInAllowed(ctx, a); err == nil {
 			t.Errorf("%q may sign in", a)
@@ -989,5 +989,92 @@ func TestDemoLoginPage(t *testing.T) {
 	}
 	if rec := c.postForm("/login", url.Values{"email": {adminAddr}}); rec.Code != http.StatusNotFound {
 		t.Errorf("POST /login: %d", rec.Code)
+	}
+}
+
+// sendFrom posts /demo/send for c as if from the client address addr.
+func (w *demoWorld) sendFrom(c *client, addr, as string) int {
+	req := httptest.NewRequest(http.MethodPost, "/demo/send", strings.NewReader(url.Values{"csrf": {demoCSRF(c)}, "as": {as}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", w.srv.publicOrigin())
+	for _, ck := range c.cookies {
+		req.AddCookie(ck)
+	}
+	req.RemoteAddr = addr
+	rec := httptest.NewRecorder()
+	c.h.ServeHTTP(rec, req)
+	for _, ck := range rec.Result().Cookies() {
+		c.cookies[ck.Name] = ck
+	}
+	return rec.Code
+}
+
+// M1 (the review of #26): nine clients, each posting /demo/send as often
+// as the per-client request limit allows, can no longer fill the
+// demonstration. Each holds at most three deliveries, an IPv6 /64 counts
+// as one client, and a visitor who presses Send twice holds one.
+func TestDemoClientsCannotFillTheDemonstration(t *testing.T) {
+	w := newDemoWorldWith(t, 500, func(c *config.Config) {
+		c.RateLimitPerIP = config.RateLimit{Count: 60, Window: 15 * time.Minute}
+	})
+	for ip := 1; ip <= 9; ip++ {
+		addr := "198.51.100." + strconv.Itoa(ip) + ":1234"
+		for i := 0; i < 60; i++ {
+			c := newClient(t, w.srv.Handler())
+			c.get("/login", nil)
+			if code := w.sendFrom(c, addr, "admin"); code != http.StatusSeeOther {
+				t.Fatalf("%s, send %d: %d", addr, i, code)
+			}
+		}
+	}
+	if n := w.mail.Len(); n != 27 {
+		t.Errorf("nine clients hold %d deliveries, not 27", n)
+	}
+	// Addresses in one IPv6 /64 are one client.
+	for i := 1; i <= 10; i++ {
+		c := newClient(t, w.srv.Handler())
+		c.get("/login", nil)
+		if code := w.sendFrom(c, "[2001:db8:1:2::"+strconv.Itoa(i)+"]:1234", "member"); code != http.StatusSeeOther {
+			t.Fatalf("IPv6 send %d: %d", i, code)
+		}
+	}
+	if n := w.mail.Len(); n != 30 {
+		t.Errorf("one /64 added %d deliveries, not 3", n-27)
+	}
+	// A visitor still signs in, and the evicted visitor's sign-in is gone.
+	v := newClient(t, w.srv.Handler())
+	if rec := w.choose(t, v, "member"); rec.Code != http.StatusSeeOther {
+		t.Fatalf("a visitor after the fill: %d", rec.Code)
+	}
+
+	// Pressing Send twice in one browser holds a single delivery, and the
+	// first sign-in state no longer opens anything.
+	w2 := newDemoWorld(t)
+	d := newClient(t, w2.srv.Handler())
+	w2.choose(t, d, "admin")
+	first := w2.stateOf(t, d)
+	w2.choose(t, d, "admin")
+	if n := w2.mail.Len(); n != 1 {
+		t.Errorf("two sends from one browser hold %d deliveries", n)
+	}
+	if _, open := w2.mail.Account(first.Email, first.Handoff); open {
+		t.Error("the first delivery is still open")
+	}
+}
+
+// L1 (the review of #26): every demonstration route has the 64 KiB body
+// ceiling, including the ones demoFilter answers itself.
+func TestDemoRoutesHaveTheBodyCeiling(t *testing.T) {
+	w := newDemoWorld(t)
+	c := newClient(t, w.srv.Handler())
+	w.choose(t, c, "admin")
+	big := "rd=&pad=" + strings.Repeat("a", 2<<20)
+	for _, p := range []string{"/resend-code", "/verify-code", "/logout", "/demo/send", "/demo/switch"} {
+		req := httptest.NewRequest(http.MethodPost, p, strings.NewReader(big))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", w.srv.publicOrigin())
+		if rec := c.do(req); rec.Code != http.StatusRequestEntityTooLarge {
+			t.Errorf("a 2 MiB POST to %s: %d", p, rec.Code)
+		}
 	}
 }

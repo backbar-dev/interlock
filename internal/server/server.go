@@ -325,7 +325,9 @@ func (s *Server) routes() http.Handler {
 	// A demonstration build's own routes, and the routes it closes
 	// (signin_demo.go); nothing in the standard build.
 	s.demoRoutes(mux)
-	return s.securityHeaders(s.demoFilter(limitBodies(mux)))
+	// limitBodies runs before demoFilter, so that a demonstration route the
+	// filter answers itself has the same body ceiling as every other route.
+	return s.securityHeaders(limitBodies(s.demoFilter(mux)))
 }
 
 // Request-body ceilings. A sign-in form is a few hundred bytes; the admin

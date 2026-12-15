@@ -23,13 +23,17 @@ func buildIncomplete() error { return nil }
 // delivery lasts as long as its code.
 const demoMaxSignIns = 500
 
+// demoSignInsPerClient is how many of those one client key (an IPv4
+// address, or an IPv6 /64) may hold; its oldest gives way to a new one.
+const demoSignInsPerClient = 3
+
 // newSender is the demonstration's own mailbox: no mail leaves the
 // gateway, and each sign-in's message is kept for its own code page.
 func newSender(cfg *config.Config, _ *store.SQLite) (email.Sender, error) {
 	if err := checkSender(cfg); err != nil {
 		return nil, err
 	}
-	return demo.NewMailbox(demoMaxSignIns, cfg.OTPTTL), nil
+	return demo.NewMailbox(demoMaxSignIns, demoSignInsPerClient, cfg.OTPTTL), nil
 }
 
 // checkSender is -check-config's check of the mail transport.

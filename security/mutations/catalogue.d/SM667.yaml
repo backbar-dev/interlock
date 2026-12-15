@@ -12,5 +12,7 @@
     - TestDemoAccountForNeedsAnOpenDelivery
   find: |
     			s.demo.mail.Close(st.Email)
+    			st.Email = a.Address
   replace: |
     			_ = st.Email
+    			st.Email = a.Address

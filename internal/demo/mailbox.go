@@ -4,6 +4,7 @@ package demo
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"strings"
 	"sync"
@@ -21,8 +22,9 @@ import (
 // The mailbox lives in memory only, so a restart forgets every delivery,
 // and the sign-ins under way start again.
 type Mailbox struct {
-	max int
-	ttl time.Duration
+	max       int
+	perClient int
+	ttl       time.Duration
 	// Now is the mailbox's clock; the server sets it to its own.
 	Now func() time.Time
 
@@ -34,6 +36,8 @@ type Mailbox struct {
 type delivery struct {
 	account Account
 	nonce   string
+	client  string    // the client key that opened it
+	opened  time.Time // when it was opened
 	expires time.Time
 	msgs    []Message
 	arrived chan struct{} // signalled, without blocking, on each message
@@ -59,10 +63,11 @@ var (
 	ErrNoDelivery = errors.New("demo: the recipient is not an open delivery")
 )
 
-// NewMailbox makes a mailbox that holds at most max open deliveries, each
-// for ttl after it was opened or last sent to.
-func NewMailbox(max int, ttl time.Duration) *Mailbox {
-	return &Mailbox{max: max, ttl: ttl, Now: time.Now, open: map[string]*delivery{}}
+// NewMailbox makes a mailbox that holds at most max open deliveries, and at
+// most perClient for any one client key, each for ttl after it was opened or
+// last sent to.
+func NewMailbox(max, perClient int, ttl time.Duration) *Mailbox {
+	return &Mailbox{max: max, perClient: perClient, ttl: ttl, Now: time.Now, open: map[string]*delivery{}}
 }
 
 // pruneLocked forgets every delivery past its expiry.
@@ -74,10 +79,12 @@ func (m *Mailbox) pruneLocked(now time.Time) {
 	}
 }
 
-// Open opens a fresh delivery for a sign-in as a, and returns its address
-// and the nonce the sign-in state carries with it. It refuses with ErrFull
-// while max deliveries are open.
-func (m *Mailbox) Open(a Account) (address, nonce string, err error) {
+// Open opens a fresh delivery for a sign-in as a, from the client key
+// client, and returns its address and the nonce the sign-in state carries
+// with it. A client key that already holds perClient open deliveries loses
+// its oldest, so that a few clients cannot fill the mailbox. It refuses with
+// ErrFull while max deliveries are open.
+func (m *Mailbox) Open(a Account, client string) (address, nonce string, err error) {
 	if _, ok := AccountByKey(a.Key); !ok {
 		return "", "", errors.New("demo: not an account")
 	}
@@ -85,6 +92,7 @@ func (m *Mailbox) Open(a Account) (address, nonce string, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.pruneLocked(now)
+	m.makeRoomLocked(client)
 	if len(m.open) >= m.max {
 		return "", "", ErrFull
 	}
@@ -95,14 +103,35 @@ func (m *Mailbox) Open(a Account) (address, nonce string, err error) {
 		}
 	}
 	nonce = NewNonce()
-	m.open[address] = &delivery{account: a, nonce: nonce, expires: now.Add(m.ttl), arrived: make(chan struct{}, 1)}
+	m.open[address] = &delivery{account: a, nonce: nonce, client: client, opened: now, expires: now.Add(m.ttl), arrived: make(chan struct{}, 1)}
 	return address, nonce, nil
+}
+
+// makeRoomLocked closes the oldest open deliveries of client until it holds
+// fewer than perClient.
+func (m *Mailbox) makeRoomLocked(client string) {
+	for {
+		held, oldest := 0, ""
+		for addr, d := range m.open {
+			if d.client != client {
+				continue
+			}
+			held++
+			if oldest == "" || d.opened.Before(m.open[oldest].opened) {
+				oldest = addr
+			}
+		}
+		if held < m.perClient || oldest == "" {
+			return
+		}
+		delete(m.open, oldest)
+	}
 }
 
 // lookupLocked is the open delivery at address whose nonce is nonce.
 func (m *Mailbox) lookupLocked(address, nonce string, now time.Time) (*delivery, bool) {
 	d, ok := m.openLocked(address, now)
-	if !ok || nonce == "" || d.nonce != nonce {
+	if !ok || nonce == "" || subtle.ConstantTimeCompare([]byte(d.nonce), []byte(nonce)) != 1 {
 		return nil, false
 	}
 	return d, true
