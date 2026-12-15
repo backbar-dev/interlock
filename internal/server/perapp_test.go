@@ -239,11 +239,12 @@ func TestGroupGateAdmitsNewMemberWithoutRelogin(t *testing.T) {
 	if !strings.Contains(sessionOf(t, srv, c).Groups, "planka-users") {
 		t.Errorf("groups = %q, want planka-users", sessionOf(t, srv, c).Groups)
 	}
-	if !strings.Contains(rec.Header().Get("Set-Cookie"), session.SessionCookie+"=") {
-		t.Error("renewed session cookie not issued")
+	// The session is renewed with the group, but the cookie is sent again
+	// only at half of SESSION_TTL (A10.3), so this answer carries none.
+	if strings.Contains(rec.Header().Get("Set-Cookie"), session.SessionCookie+"=") {
+		t.Error("a renewal for the groups sent the cookie before it was due")
 	}
-	// The renewed cookie now carries the group, so the next request passes
-	// without another lookup.
+	// The session now carries the group, so the next request passes.
 	if rec := c.get("/verify", groupGuard(t, srv, "planka-users")); rec.Code != http.StatusOK {
 		t.Fatalf("next request = %d, want 200", rec.Code)
 	}

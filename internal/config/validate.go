@@ -158,14 +158,14 @@ func (c *Config) validate() error {
 	if strings.ContainsAny(c.TOTPIssuer, "&=?#:%") {
 		return fmt.Errorf("TOTP_ISSUER must not contain any of & = ? # : %%, which would change the authenticator app's link (got %q)", c.TOTPIssuer)
 	}
-	if c.SessionRememberTTL < c.SessionTTL {
-		return fmt.Errorf("SESSION_REMEMBER_TTL (%s) must be >= SESSION_TTL (%s)", c.SessionRememberTTL, c.SessionTTL)
+	// The idle and absolute limits are both enforced (A10.4): a zero or a
+	// value shorter than the idle limit, written by mistake, would
+	// otherwise remove the absolute limit.
+	if c.SessionTTL <= 0 {
+		return fmt.Errorf("SESSION_TTL (%s) must be longer than zero: it is how long a session lasts without use", c.SessionTTL)
 	}
-	if c.SessionMaxAge < c.SessionRememberTTL {
-		return fmt.Errorf("SESSION_MAX_AGE (%s) must be >= SESSION_REMEMBER_TTL (%s), or a remembered session ends before the time it promised", c.SessionMaxAge, c.SessionRememberTTL)
-	}
-	if c.SessionRenew >= c.SessionTTL {
-		return fmt.Errorf("SESSION_RENEW_AFTER (%s) must be less than SESSION_TTL (%s), or a session expires before it can slide-renew", c.SessionRenew, c.SessionTTL)
+	if c.SessionMaxAge < c.SessionTTL {
+		return fmt.Errorf("SESSION_MAX_AGE (%s) must be at least SESSION_TTL (%s): it is the longest a session lasts from sign-in, however often it is used", c.SessionMaxAge, c.SessionTTL)
 	}
 	return nil
 }

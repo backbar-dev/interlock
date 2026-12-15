@@ -54,7 +54,11 @@ func prepare(cfg *config.Config, skipped func(string, ...any)) (*prepared, error
 	if p.origin = originOf(cfg.PublicURL); p.origin == "" {
 		return nil, fmt.Errorf("AUTH_PUBLIC_URL must be an absolute http or https URL with a host, such as https://auth.example.org")
 	}
-	if p.appRoles, err = loadAppRoles(cfg.AppRolesFile, cfg.Domain, skipped); err != nil {
+	p.appRoles, err = loadAppRoles(cfg.AppRolesFile, cfg.Domain, skipped)
+	if err == nil && cfg.DataClass == config.DataClassHealth {
+		p.appRoles.RequirePasskeyEverywhere(skipped)
+	}
+	if err != nil {
 		if len(p.appRoles.RemovedTeamApps) > 0 {
 			// Read only: the refusal names what each app holds.
 			return nil, fmt.Errorf("%w. %s", err, teamAppRefusal(p.appRoles, cfg.SQLitePath, time.Now()))

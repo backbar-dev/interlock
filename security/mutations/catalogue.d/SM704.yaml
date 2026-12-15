@@ -1,0 +1,14 @@
+# Session lifetimes and the health class (internal/roles/manifest.go)
+
+- id: SM704
+  control: "On a health-class server the card roles are kept, so none is held as an ordinary role."
+  row: G105
+  asvs: V8.2.1
+  file: internal/roles/manifest.go
+  package: ./internal/roles
+  tests:
+    - TestHealthClassKeepsTheCardRoles
+  find: |
+    			a.CardPages = nil
+  replace: |
+    			a.CardPages, a.CardRoles = nil, nil

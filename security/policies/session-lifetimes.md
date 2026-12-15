@@ -8,10 +8,8 @@ signed in".
 
 | Setting | Default | What it does |
 |---|---|---|
-| `SESSION_TTL` | 1 hour | A session ends this long after its last renewal, so it is the inactivity timeout |
-| `SESSION_RENEW_AFTER` | 30 minutes | A session in use is renewed once this has passed |
-| `SESSION_REMEMBER_TTL` | 24 hours | The inactivity timeout when "Keep me signed in" is ticked |
-| `SESSION_MAX_AGE` | The longer of `SESSION_REMEMBER_TTL` and 7 days | No session lasts longer than this from sign-in |
+| `SESSION_TTL` | 1 hour | The idle limit: every session ends this long after it was last used, "Keep me signed in" or not, and each cookie is renewed at half of it |
+| `SESSION_MAX_AGE` | 7 days | No session lasts longer than this from sign-in |
 | Admin step | 12 hours | The admin pages need the second step again after this |
 | Break-glass session | 8 hours, at most 12 | A card's session is never renewed |
 

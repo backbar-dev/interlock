@@ -663,7 +663,7 @@ func TestChain(t *testing.T) {
 
 	t.Run("a renewed session reaches the browser beside the app's own cookie", func(t *testing.T) {
 		before := alice.cookie("app."+domain, cookieKey)
-		time.Sleep(4 * time.Second) // past the stack's 3s renewal interval
+		time.Sleep(21 * time.Second) // past half of the stack's 40s SESSION_TTL
 		r := alice.get("https://app."+domain+"/", nil)
 		appSees(t, r)
 		if len(r.setCookies(cookieKey)) != 1 {
@@ -674,8 +674,8 @@ func TestChain(t *testing.T) {
 		}
 		// The session keeps its token; the renewal sends the cookie again
 		// with a fresh lifetime, which the browser keeps.
-		if sc := r.setCookies(cookieKey)[0]; !strings.Contains(sc, "Max-Age=") || strings.Contains(sc, "Max-Age=0") {
-			t.Errorf("the renewed cookie carries no lifetime: %q", sc)
+		if sc := r.setCookies(cookieKey)[0]; !strings.Contains(sc, "Max-Age=40;") || !strings.Contains(sc, "Priority=High") {
+			t.Errorf("the renewed cookie's Max-Age is not SESSION_TTL, or it lacks Priority=High: %q", sc)
 		}
 		if after := alice.cookie("app."+domain, cookieKey); after == "" || after != before {
 			t.Errorf("the browser's session cookie changed or was lost at renewal")
@@ -1417,7 +1417,7 @@ func TestChain(t *testing.T) {
 		}
 
 		// The owner removes the passkey; the session it started ends at its
-		// next renewal (SESSION_RENEW_AFTER is 3s here).
+		// next request.
 		list := owner.get(authHost+"/passkeys", phone)
 		action := regexp.MustCompile(`action="(/passkeys/\d+/remove)"`).FindStringSubmatch(list.body)
 		if action == nil {

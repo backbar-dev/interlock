@@ -1,0 +1,121 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/backbar-dev/interlock/internal/config"
+	"github.com/backbar-dev/interlock/internal/session"
+	"github.com/backbar-dev/interlock/internal/store"
+)
+
+// Each address's cookie is renewed on the first admitted request after half
+// of SESSION_TTL has passed since that cookie was set or last renewed, and at
+// no other time, with one Set-Cookie whose Max-Age is SESSION_TTL (A10.3).
+func TestCookieRenewsAtHalfTheIdleLimit(t *testing.T) {
+	srv, sender := testServer(t)
+	at := time.Now()
+	onClock(srv, &at)
+	ttl := srv.cfg.SessionTTL
+	guard := anyGuard(t, srv)
+	c := newClient(t, srv.Handler())
+	loginAs(t, c, sender, "user@example.com", nil)
+	if rec := c.get("/verify", guard); rec.Code != http.StatusOK {
+		t.Fatalf("first request: %d", rec.Code)
+	}
+	at = at.Add(ttl/2 - time.Second)
+	if rec := c.get("/verify", guard); rec.Code != http.StatusOK || len(rec.Header().Values("Set-Cookie")) != 0 {
+		t.Fatalf("just before half the idle limit: %d, Set-Cookie %q", rec.Code, rec.Header().Values("Set-Cookie"))
+	}
+	at = at.Add(2 * time.Second)
+	rec := c.get("/verify", guard)
+	sc := rec.Header().Values("Set-Cookie")
+	if rec.Code != http.StatusOK || len(sc) != 1 || !strings.HasPrefix(sc[0], session.SessionCookie+"=") {
+		t.Fatalf("just after half the idle limit: %d, Set-Cookie %q, want one session cookie", rec.Code, sc)
+	}
+	if !strings.Contains(sc[0], "Max-Age="+strconv.Itoa(int(ttl.Seconds()))+";") || !strings.Contains(sc[0], "Priority=High") {
+		t.Errorf("the renewal %q lacks Max-Age=SESSION_TTL or Priority=High", sc[0])
+	}
+	at = at.Add(time.Second)
+	if rec := c.get("/verify", guard); rec.Code != http.StatusOK || len(rec.Header().Values("Set-Cookie")) != 0 {
+		t.Errorf("the request after the renewal: %d, Set-Cookie %q", rec.Code, rec.Header().Values("Set-Cookie"))
+	}
+	// The session lasts while it is used, past the first cookie's Max-Age.
+	for range 4 {
+		at = at.Add(ttl/2 + time.Second)
+		if rec := c.get("/verify", guard); rec.Code != http.StatusOK || len(rec.Header().Values("Set-Cookie")) != 1 {
+			t.Fatalf("in use after %s: %d, Set-Cookie %q", at.Sub(time.Now()).Round(time.Minute), rec.Code, rec.Header().Values("Set-Cookie"))
+		}
+	}
+	// Unused for longer than SESSION_TTL, it has ended.
+	at = at.Add(ttl + time.Second)
+	if rec := c.get("/verify", guard); rec.Code == http.StatusOK {
+		t.Error("a session unused for longer than SESSION_TTL was admitted")
+	}
+}
+
+// A second address's cookie, set later, is renewed on its own time: a
+// renewal at one address neither renews nor delays the other's.
+func TestEachAddressRenewsOnItsOwnTime(t *testing.T) {
+	srv, sender := testServer(t)
+	at := time.Now()
+	onClock(srv, &at)
+	ttl := srv.cfg.SessionTTL
+	one := anyGuard(t, srv)
+	testGuardApp(t, srv, "other")
+	mustAssign(t, srv, store.RoleAssignment{App: "other", Role: "user", Kind: store.AssignGuests})
+	two := guardFor("other")
+	c := newClient(t, srv.Handler())
+	loginAs(t, c, sender, "user@example.com", nil)
+	if rec := c.get("/verify", one); rec.Code != http.StatusOK {
+		t.Fatalf("first address: %d", rec.Code)
+	}
+	at = at.Add(ttl / 4)
+	if rec := c.get("/verify", two); rec.Code != http.StatusOK {
+		t.Fatalf("second address: %d", rec.Code)
+	}
+	at = at.Add(ttl/4 + time.Second) // past half for the first cookie only
+	if rec := c.get("/verify", one); len(rec.Header().Values("Set-Cookie")) != 1 {
+		t.Errorf("the first address was not renewed at its time: %q", rec.Header().Values("Set-Cookie"))
+	}
+	if rec := c.get("/verify", two); rec.Code != http.StatusOK || len(rec.Header().Values("Set-Cookie")) != 0 {
+		t.Errorf("the second address was renewed early: %d, %q", rec.Code, rec.Header().Values("Set-Cookie"))
+	}
+	at = at.Add(ttl / 4)
+	if rec := c.get("/verify", two); len(rec.Header().Values("Set-Cookie")) != 1 {
+		t.Errorf("the second address was not renewed at its time: %q", rec.Header().Values("Set-Cookie"))
+	}
+}
+
+// On a health-class server every app needs an approved passkey, the second
+// factor, so an emailed code alone admits nobody, and GET /features declares
+// second-factor alone (A10.4).
+func TestHealthClassNeedsTheSecondFactor(t *testing.T) {
+	standardOnly(t)
+	srv, sender := rolesServerWith(t, func(c *config.Config) {
+		c.PasskeysEnabled = true
+		c.DataClass = config.DataClassHealth
+	})
+	for name, a := range srv.appRoles.Apps {
+		if name == staffHarnessApp {
+			continue // added by the test harness after the manifest was read
+		}
+		if !a.Passkey || len(a.CardPages) > 0 {
+			t.Errorf("%s on a health-class server: passkey %v, %d card pages", name, a.Passkey, len(a.CardPages))
+		}
+	}
+	mustAssign(t, srv, store.RoleAssignment{App: "canteen", Role: "user", Kind: store.AssignPerson, Ref: "amy@example.com", How: store.AssignedByAdmin})
+	c := newClient(t, srv.Handler())
+	loginAs(t, c, sender, "amy@example.com", nil)
+	if rec := c.get("/verify", guardFor("canteen")); rec.Code == http.StatusOK {
+		t.Error("an emailed code alone was admitted on a health-class server")
+	}
+	var got struct{ Features []string }
+	if err := json.Unmarshal(c.get("/features", nil).Body.Bytes(), &got); err != nil || strings.Join(got.Features, ",") != "second-factor" {
+		t.Errorf("features %v (%v), want second-factor alone", got.Features, err)
+	}
+}

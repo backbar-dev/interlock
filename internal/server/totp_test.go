@@ -123,7 +123,7 @@ func TestAdminTierLapsesAfterTwelveHours(t *testing.T) {
 	standardOnly(t)
 	srv, sender := testServer(t)
 	srv.cfg.TOTPEnabled = true
-	srv.cfg.SessionRememberTTL = 30 * 24 * time.Hour
+	srv.cfg.SessionTTL = 30 * 24 * time.Hour
 	secret := provisionTOTP(t, srv, "admin@example.com")
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "admin@example.com", url.Values{"remember": {"1"}})

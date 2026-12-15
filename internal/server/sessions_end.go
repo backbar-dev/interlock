@@ -105,10 +105,13 @@ func (s *Server) renewSessionRow(w http.ResponseWriter, r *http.Request, id *ses
 	if cur == nil {
 		return false // ended while this request was on its way
 	}
+	// The browser's cookie is sent again only when it is due (cookieDue):
+	// a renewal for any other reason changes the session alone.
+	due := s.cookieDue(r, id, now)
 	next.Kind, next.Groups, next.Renewed = kind, groups, now
-	// A guest never holds the remember-me lifetime (completeLogin), so a
-	// session carried over as a guest's (carriedOverAsGuest) gives it up.
-	if kind == session.KindGuest && s.cfg.SessionTTL > 0 && next.TTL > s.cfg.SessionTTL {
+	// No session outlasts the idle limit without use (A10.4), so a session
+	// given a longer lifetime by an earlier release gives it up here.
+	if next.Kind != session.KindBreakGlass && s.cfg.SessionTTL > 0 && next.TTL > s.cfg.SessionTTL {
 		next.TTL = s.cfg.SessionTTL
 	}
 	next.Expires = s.expiry(next.SignedIn, now, next.TTL)
@@ -121,7 +124,9 @@ func (s *Server) renewSessionRow(w http.ResponseWriter, r *http.Request, id *ses
 	l.mu.Lock()
 	cur.Kind, cur.Groups, cur.Renewed, cur.TTL, cur.Expires = next.Kind, next.Groups, next.Renewed, next.TTL, next.Expires
 	l.mu.Unlock()
-	s.setSessionCookie(w, token, &next, now)
+	if due {
+		s.setSessionCookie(w, token, &next, now)
+	}
 	return true
 }
 

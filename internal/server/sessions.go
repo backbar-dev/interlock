@@ -55,6 +55,12 @@ type liveSessions struct {
 	// address's cookie with it.
 	addrs   map[string]*store.SessionAddress
 	addrsOf map[int64][]string
+	// cookieAt is when the gateway last set each session cookie, by its
+	// token's hash, so that each address's cookie is renewed on its own
+	// time (cookieDue). It is kept in memory only: after a restart a cookie
+	// counts from when its token was made, so it is renewed early, never
+	// late.
+	cookieAt map[string]time.Time
 }
 
 // seenEvery is how often a session's last-seen time is written to the
@@ -94,7 +100,7 @@ func loadSessions(ctx context.Context, st store.Store, now time.Time) (*liveSess
 		return nil, err
 	}
 	l := &liveSessions{byHash: map[string]*store.Session{}, byID: map[int64]*store.Session{}, groupsChangedAt: cut[groupsKey], cutoffs: cut, cutoffAt: map[string]time.Time{}, ended: ended,
-		addrs: map[string]*store.SessionAddress{}, addrsOf: map[int64][]string{}}
+		addrs: map[string]*store.SessionAddress{}, addrsOf: map[int64][]string{}, cookieAt: map[string]time.Time{}}
 	for i := range rows {
 		x := rows[i]
 		l.byHash[string(x.Hash)], l.byID[x.ID] = &x, &x
@@ -396,12 +402,14 @@ func (l *liveSessions) drop(ids []int64) {
 	for _, id := range ids {
 		if x := l.byID[id]; x != nil {
 			delete(l.byHash, string(x.Hash))
+			delete(l.cookieAt, string(x.Hash))
 			delete(l.byID, id)
 		}
 		// Every address's token for the session goes with it; the database
 		// deletes their rows with the session's (ON DELETE CASCADE).
 		for _, h := range l.addrsOf[id] {
 			delete(l.addrs, h)
+			delete(l.cookieAt, h)
 		}
 		delete(l.addrsOf, id)
 	}

@@ -5,13 +5,20 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+
+	"github.com/backbar-dev/interlock/internal/config"
 )
 
 // features is what GET /features declares: the optional extensions of
-// A10.5 this gateway implements, network readers and break-glass cards.
-// The demonstration build has no admin pages, where cards are issued, so it
-// declares none.
+// A10.5 this gateway implements, network readers and break-glass cards, and
+// on a health-class server the second factor (A10.4). A health-class server
+// admits neither networks nor cards, because every app there needs an
+// approved passkey, and declares only the second factor. The demonstration
+// build has no admin pages, where cards are issued, so it declares no cards.
 func (s *Server) features() []string {
+	if s.cfg.DataClass == config.DataClassHealth {
+		return []string{"second-factor"}
+	}
 	f := []string{"network-readers"}
 	if adminPages {
 		f = append(f, "cards")

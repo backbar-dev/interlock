@@ -26,11 +26,20 @@ type RateLimit struct {
 // docs/security-assumptions.md).
 const DefaultOTPPoWBits = 17
 
+// The data classes DATA_CLASS takes, as Machine's data.class.
+const (
+	DataClassNone     = "none"
+	DataClassPersonal = "personal"
+	DataClassHealth   = "health"
+)
+
 // RetiredSettings are the settings this release no longer reads, each with
 // the warning the gateway logs at start while one is still set. A retired
 // setting never stops the gateway starting. Each entry goes one release after
 // it was added, once no server sets the setting.
 var RetiredSettings = []struct{ Name, Warning string }{
+	{"SESSION_RENEW_AFTER", "SESSION_RENEW_AFTER is no longer read, so remove it from the environment. A session cookie is renewed once half of SESSION_TTL has passed since it was set."},
+	{"SESSION_REMEMBER_TTL", "SESSION_REMEMBER_TTL is no longer read, so remove it from the environment. Every session ends after SESSION_TTL without use, including one where the person chose to stay signed in."},
 	{"ALLOW_ADMIN_WITHOUT_TOTP", "ALLOW_ADMIN_WITHOUT_TOTP is no longer read, so remove it from the environment. The gateway starts only with TOTP_ENABLED=true while ADMIN_EMAILS names a sysadmin."},
 	{"BREAKGLASS_REFUSED_GROUPS", "BREAKGLASS_REFUSED_GROUPS is no longer read, so remove it from the environment. A list is staff only when it holds an app role other than User."},
 	{"RATELIMIT_PER_EMAIL_DAILY", "RATELIMIT_PER_EMAIL_DAILY is no longer read, so remove it from the environment. One address is sent at most 20 codes a day."},
@@ -292,6 +301,13 @@ type Config struct {
 	// turns it on deliberately.
 	PasskeysEnabled bool
 
+	// DataClass is the most sensitive information this server holds
+	// (DATA_CLASS: none, the default, personal or health), which Machine
+	// writes from the server's data.class. On a health-class server every
+	// app admits only a sign-in made with an approved passkey, the second
+	// factor (A10.4), so PASSKEYS_ENABLED must be on.
+	DataClass string
+
 	// Break-the-glass QR codes.
 	BreakGlassSessionTTL     time.Duration
 	BreakGlassWebhookTimeout time.Duration
@@ -416,18 +432,22 @@ func LoadLogging(logf func(string, ...any)) (*Config, error) {
 	if c.PasskeysEnabled, err = getbool("PASSKEYS_ENABLED", false); err != nil {
 		return nil, err
 	}
+	switch c.DataClass = strings.ToLower(strings.TrimSpace(getenv("DATA_CLASS", DataClassNone))); c.DataClass {
+	case DataClassNone, DataClassPersonal:
+	case DataClassHealth:
+		if !c.PasskeysEnabled {
+			return nil, fmt.Errorf("DATA_CLASS=health needs PASSKEYS_ENABLED=true: on a health-class server every app admits only a sign-in made with an approved passkey")
+		}
+	default:
+		return nil, fmt.Errorf("DATA_CLASS must be none, personal or health")
+	}
 	if c.SessionTTL, err = getdur("SESSION_TTL", time.Hour); err != nil {
 		return nil, err
 	}
-	// Must stay below SESSION_TTL, or a session expires before it is ever
-	// eligible for sliding renewal (which is also where policy revocation and
-	// group recomputation happen).
-	if c.SessionRenew, err = getdur("SESSION_RENEW_AFTER", 30*time.Minute); err != nil {
-		return nil, err
-	}
-	if c.SessionRememberTTL, err = getdur("SESSION_REMEMBER_TTL", 24*time.Hour); err != nil {
-		return nil, err
-	}
+	// A session is renewed at half of SESSION_TTL (A10.3), and no session
+	// outlasts SESSION_TTL without use, however the person signed in (A10.4).
+	c.SessionRenew = c.SessionTTL / 2
+	c.SessionRememberTTL = c.SessionTTL
 	defaultMaxAge := 7 * 24 * time.Hour
 	if c.SessionRememberTTL > defaultMaxAge {
 		defaultMaxAge = c.SessionRememberTTL

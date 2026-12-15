@@ -261,6 +261,27 @@ func (m Manifest) Passkey(app string) bool {
 	return ok && a.Passkey
 }
 
+// RequirePasskeyEverywhere makes every app admit only a sign-in made with a
+// verified passkey, as a @require passkey line for each would, for a
+// health-class server (A10.4). Such an app admits no card, so each app's
+// card pages are dropped, and logged; its card roles are kept, so that none
+// is held as an ordinary role.
+func (m Manifest) RequirePasskeyEverywhere(logf func(string, ...any)) {
+	if logf == nil {
+		logf = func(string, ...any) {}
+	}
+	for _, a := range m.Apps {
+		a.Passkey = true
+		// The card roles are kept, so that a card role is never given out
+		// as an ordinary role; no card is admitted, since a card is not a
+		// person's own sign-in with a passkey.
+		if len(a.CardPages) > 0 {
+			logf("app roles: %s admits no card on a health-class server, so its card pages are skipped", a.Name)
+			a.CardPages = nil
+		}
+	}
+}
+
 // AnyPasskey reports whether any declared app needs a verified passkey.
 func (m Manifest) AnyPasskey() bool {
 	for _, a := range m.Apps {

@@ -451,7 +451,7 @@ func signedOutLater(srv *Server, c *client) *client {
 func TestNewBrowserNoticeRemembersTheBrowserForMonths(t *testing.T) {
 	// Standard build only: signs in through /request, which the demonstration build closes.
 	standardOnly(t)
-	srv, sender := testServerWith(t, func(c *config.Config) { c.SessionRememberTTL = 30 * 24 * time.Hour })
+	srv, sender := testServerWith(t, func(c *config.Config) { c.SessionTTL, c.SessionRenew = 30*24*time.Hour, 15*24*time.Hour })
 	at := time.Date(2026, 1, 5, 9, 0, 0, 0, srv.loc)
 	onClock(srv, &at)
 	const addr = "user@example.com"

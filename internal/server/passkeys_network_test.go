@@ -219,12 +219,10 @@ func TestAdminComputerOnTheNetworkSpendsNoCode(t *testing.T) {
 	}
 }
 
-// A passkey sign-in on a phone that holds the passkey, away from a known
-// network, keeps the person signed in as "Keep me signed in" would. A phone
-// held up to a computer ("cross-platform"), a browser that does not say, a
-// computer (whose passkey may be a synced one on a shared machine) and any
-// sign-in from a known network get the ordinary session.
-func TestPasskeyOnOwnDeviceIsRemembered(t *testing.T) {
+// A passkey sign-in gives the ordinary session wherever it is made, on the
+// phone that holds the passkey included: no session is longer than
+// SESSION_TTL without use (A10.4).
+func TestPasskeyOnOwnDeviceKeepsTheIdleLimit(t *testing.T) {
 	// Standard build only: passkeys are closed in the demonstration build.
 	standardOnly(t)
 	srv, sender := pkNetworkServer(t, func(c *config.Config) { c.SessionRememberTTL = 720 * time.Hour })
@@ -239,7 +237,7 @@ func TestPasskeyOnOwnDeviceIsRemembered(t *testing.T) {
 		hdr              map[string]string
 		long             bool
 	}{
-		{"on the phone itself", "platform", phone, true},
+		{"on the phone itself", "platform", phone, false},
 		{"a phone held up to a computer", "cross-platform", phone, false},
 		{"a browser that does not say", "", phone, false},
 		{"on the phone, on the organisation's network", "platform", phoneOnNet, false},

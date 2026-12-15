@@ -95,9 +95,10 @@ func loginWithoutCode(t *testing.T, c *client, sender *captureSender, email stri
 	}
 }
 
-func TestRememberMeExtendsCookie(t *testing.T) {
+// "Keep me signed in" gives no longer lifetime: every session ends after
+// SESSION_TTL without use (A10.4), and its cookie's Max-Age is SESSION_TTL.
+func TestRememberMeKeepsTheIdleLimit(t *testing.T) {
 	srv, sender := testServer(t)
-	srv.cfg.SessionRememberTTL = 720 * time.Hour
 	c := newClient(t, srv.Handler())
 
 	loginAs(t, c, sender, "user@example.com", url.Values{"remember": {"1"}})
@@ -105,9 +106,8 @@ func TestRememberMeExtendsCookie(t *testing.T) {
 	if ck == nil {
 		t.Fatal("no session cookie set")
 	}
-	// Remember-me should be far longer than the 1h default TTL.
-	if ck.MaxAge < int((24 * time.Hour).Seconds()) {
-		t.Errorf("remember-me MaxAge = %d, want >= 1 day", ck.MaxAge)
+	if ck.MaxAge != int(srv.cfg.SessionTTL.Seconds()) {
+		t.Errorf("remember-me MaxAge = %d, want SESSION_TTL", ck.MaxAge)
 	}
 }
 

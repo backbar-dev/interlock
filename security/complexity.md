@@ -14,18 +14,18 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/assertion` | 3 | 590 | 401 |
 | `internal/authz` | 1 | 314 | 211 |
 | `internal/breakglass` | 9 | 1947 | 1464 |
-| `internal/config` | 7 | 1622 | 1092 |
+| `internal/config` | 7 | 1642 | 1102 |
 | `internal/netsplit` | 1 | 130 | 91 |
 | `internal/otp` | 1 | 56 | 36 |
 | `internal/passkey` | 1 | 553 | 355 |
 | `internal/policy` | 1 | 599 | 336 |
 | `internal/ratelimit` | 1 | 398 | 254 |
-| `internal/roles` | 2 | 1049 | 729 |
+| `internal/roles` | 2 | 1070 | 741 |
 | `internal/secretbox` | 1 | 184 | 113 |
 | `internal/session` | 6 | 956 | 574 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (38 of its 113 files, below) | 38 | 11613 | 7942 |
-| **Total** | **74** | **20302** | **13806** |
+| `internal/server` (38 of its 114 files, below) | 38 | 11623 | 7945 |
+| **Total** | **74** | **20353** | **13831** |
 
 The files of `internal/server` counted:
 
@@ -61,11 +61,11 @@ The files of `internal/server` counted:
 | `sealed_reseal.go` | 68 | 47 |
 | `seen_browser.go` | 117 | 70 |
 | `server.go` | 427 | 293 |
-| `sessions.go` | 460 | 322 |
-| `sessions_end.go` | 339 | 250 |
+| `sessions.go` | 468 | 325 |
+| `sessions_end.go` | 344 | 253 |
 | `signed_identity.go` | 164 | 113 |
 | `signed_out_mark.go` | 96 | 61 |
-| `signin_code.go` | 768 | 449 |
+| `signin_code.go` | 765 | 446 |
 | `totp_replay.go` | 75 | 46 |
 | `totp_setup.go` | 615 | 460 |
 | `verify.go` | 423 | 222 |
@@ -278,7 +278,7 @@ those two functions that calls either is a way in, and is listed here.
 The environment variables `internal/config` reads, found by its calls to `getenv`, `getbool`, `getint`,
 `getdur`, `gethexkey` and `getrate`, its rate-limit table, and `os.Getenv` and `os.LookupEnv`.
 
-62 settings are read by name, and 3 more are named after an app or a group.
+61 settings are read by name, and 3 more are named after an app or a group.
 
 | Setting |
 |---|
@@ -297,6 +297,7 @@ The environment variables `internal/config` reads, found by its calls to `getenv
 | `BREAKGLASS_WEBHOOK_TIMEOUT` |
 | `COOKIE_DOMAIN` |
 | `COOKIE_INSECURE` |
+| `DATA_CLASS` |
 | `DATA_ENCRYPTION_KEY` |
 | `DATA_ENCRYPTION_KEY_PREVIOUS` |
 | `DEFAULT_REDIRECT` |
@@ -332,8 +333,6 @@ The environment variables `internal/config` reads, found by its calls to `getenv
 | `RESTORE_GUARD_DIR` |
 | `ROUTE_ACCESS_FILE` |
 | `SESSION_MAX_AGE` |
-| `SESSION_REMEMBER_TTL` |
-| `SESSION_RENEW_AFTER` |
 | `SESSION_SECRET` |
 | `SESSION_TTL` |
 | `SMTP_HOST` |
@@ -351,4 +350,4 @@ The environment variables `internal/config` reads, found by its calls to `getenv
 | `MEMBER_READER_TOKEN_<NAME>_NEXT` | `MemberReaderNextTokenEnv` |
 | `MEMBER_READER_TOKEN_<NAME>` | `MemberReaderTokenEnv` |
 
-The gateway also reads 16 retired settings, only to warn that they are still set: `ALLOW_ADMIN_WITHOUT_TOTP`, `AUDIT_RETENTION`, `BREAKGLASS_NOTIFY_EMAILS`, `BREAKGLASS_REDIRECT`, `BREAKGLASS_REFUSED_GROUPS`, `BREAKGLASS_WEBHOOK_URL`, `GROUP_FEED_INTERVAL`, `MEMBERS_LISTEN_ADDR`, `MEMBER_READERS`, `OTP_MAX_DAILY_WRONG`, `OTP_MAX_DAILY_WRONG_SITE`, `OTP_POW_BITS`, `OTP_RESEND_COOLDOWN`, `RATELIMIT_BREAKGLASS_PER_IP`, `RATELIMIT_PER_EMAIL_DAILY`, `RATELIMIT_WRONG_CODES_PER_IP`.
+The gateway also reads 18 retired settings, only to warn that they are still set: `ALLOW_ADMIN_WITHOUT_TOTP`, `AUDIT_RETENTION`, `BREAKGLASS_NOTIFY_EMAILS`, `BREAKGLASS_REDIRECT`, `BREAKGLASS_REFUSED_GROUPS`, `BREAKGLASS_WEBHOOK_URL`, `GROUP_FEED_INTERVAL`, `MEMBERS_LISTEN_ADDR`, `MEMBER_READERS`, `OTP_MAX_DAILY_WRONG`, `OTP_MAX_DAILY_WRONG_SITE`, `OTP_POW_BITS`, `OTP_RESEND_COOLDOWN`, `RATELIMIT_BREAKGLASS_PER_IP`, `RATELIMIT_PER_EMAIL_DAILY`, `RATELIMIT_WRONG_CODES_PER_IP`, `SESSION_REMEMBER_TTL`, `SESSION_RENEW_AFTER`.

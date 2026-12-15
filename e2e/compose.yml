@@ -77,10 +77,10 @@ services:
       - OTP_LENGTH=8
       # The app roles the role guards in e2e/Caddyfile name.
       - APP_ROLES_FILE=/etc/vps-auth/app-roles.tsv
-      # Short renewal so the test can watch a session renew.
-      - SESSION_TTL=10m
-      - SESSION_RENEW_AFTER=3s
-      - SESSION_REMEMBER_TTL=1h
+      # A short idle limit so the test can watch a session renew, at half
+      # of it (A10.3), yet longer than the main pass, whose last case signs
+      # out at the sign-in host with the cookie set at its start.
+      - SESSION_TTL=40s
       # The longest cap on a live server.
       - SESSION_MAX_AGE=2160h
       # Code requests per client IP; the last test spends the rest of it.
