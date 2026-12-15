@@ -2,9 +2,10 @@
 
 // The demonstration build's end-user strings, kept here and nowhere else.
 // The strings marked "approved 8 December 2026" were approved by the owner
-// as written (relayed by the Interlock owner session). Every other string is
-// a draft for the owner's approval, listed with the old strings in the
-// handover's evidence/2026-12-15-demo-signin/STRINGS.md.
+// as written (relayed by the Interlock owner session). Every other string
+// was approved by the owner, 15 December 2026, as written; all of them are
+// listed with the old strings in the handover's
+// evidence/2026-12-15-demo-signin/STRINGS.md.
 
 package server
 
