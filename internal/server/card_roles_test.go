@@ -94,7 +94,18 @@ func newWarehouseCard(t *testing.T, srv *Server, c *client, label, role, page st
 	return code, token
 }
 
-func warehouseGuard(role string) map[string]string { return roleGuard("warehouse", role) }
+// warehouseGuard is the guard of the warehouse path that role guards, as a
+// GET of that role's card page: the warehouse declares card pages, so a
+// card is held to them (A10.5), and these tests are about the roles.
+func warehouseGuard(role string) map[string]string {
+	h := roleGuard("warehouse", role)
+	h["X-Forwarded-Method"] = http.MethodGet
+	h["X-Forwarded-Uri"] = map[string]string{"emergency": "/emergency/start", "drills": "/drills/start"}[role]
+	if h["X-Forwarded-Uri"] == "" {
+		h["X-Forwarded-Uri"] = "/home"
+	}
+	return h
+}
 
 // A card holding a card role reaches the paths that role guards and
 // nothing else: not the User paths, not an administrator's, not another

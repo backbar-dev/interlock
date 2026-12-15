@@ -1,0 +1,15 @@
+# Route readers (internal/policy/policy.go)
+
+- id: SM693
+  control: "A request with no session is admitted by a network only on a route whose X-Auth-Readers lists network."
+  row: G103
+  asvs: V4.1.3
+  file: internal/policy/policy.go
+  package: ./internal/server
+  tests:
+    - TestReadersHeaderLimitsANetwork
+  find: |
+    		if !g.Named || g.Person || !g.admits(ReaderNetwork) {
+  replace: |
+    		if !g.Named || g.Person {
+

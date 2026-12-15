@@ -10,6 +10,6 @@
     - TestDecideExhaustively
     - TestDecideReferenceTable
   find: |
-    		if !g.Named || g.Person {
+    		if !g.Named || g.Person || !g.admits(ReaderNetwork) {
   replace: |
-    		if !g.Named {
+    		if !g.Named || !g.admits(ReaderNetwork) {

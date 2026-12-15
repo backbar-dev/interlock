@@ -18,14 +18,14 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/netsplit` | 1 | 130 | 91 |
 | `internal/otp` | 1 | 56 | 36 |
 | `internal/passkey` | 1 | 553 | 355 |
-| `internal/policy` | 1 | 554 | 318 |
+| `internal/policy` | 1 | 587 | 331 |
 | `internal/ratelimit` | 1 | 398 | 254 |
 | `internal/roles` | 2 | 975 | 682 |
 | `internal/secretbox` | 1 | 184 | 113 |
 | `internal/session` | 6 | 956 | 574 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (38 of its 113 files, below) | 38 | 11535 | 7889 |
-| **Total** | **74** | **20105** | **13688** |
+| `internal/server` (38 of its 113 files, below) | 38 | 11595 | 7929 |
+| **Total** | **74** | **20198** | **13741** |
 
 The files of `internal/server` counted:
 
@@ -35,7 +35,7 @@ The files of `internal/server` counted:
 | `admin.go` | 368 | 277 |
 | `admin_step.go` | 285 | 187 |
 | `admin_totp.go` | 408 | 336 |
-| `admission.go` | 187 | 134 |
+| `admission.go` | 247 | 174 |
 | `app_roles.go` | 441 | 298 |
 | `app_roles_signin.go` | 398 | 255 |
 | `breakglass.go` | 280 | 174 |

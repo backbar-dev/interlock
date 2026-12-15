@@ -601,6 +601,10 @@ func TestChain(t *testing.T) {
 		if got := h.Get("Remote-User"); got != "alice@example.org" {
 			t.Errorf("app saw Remote-User %q", h["Remote-User"])
 		}
+		// The role gate passes the gateway's reader kind (A10.2).
+		if got := h["Remote-Reader"]; len(got) != 1 || got[0] != "person" {
+			t.Errorf("app saw Remote-Reader %q, want exactly person", got)
+		}
 		// The app receives the gateway's assertion of the same identity, and
 		// never the client's.
 		appGotAssertion(t, "alice at the app, with a forged assertion", h, "e2e-app", "person")
@@ -1049,10 +1053,15 @@ func TestChain(t *testing.T) {
 		if got := h.Get("Remote-Groups"); got != "" {
 			t.Errorf("app saw Remote-Groups %q, want none", got)
 		}
-		for _, k := range []string{"X-Auth-App", "X-Auth-Role", "Remote-Reader", "X-Reader"} {
+		for _, k := range []string{"X-Auth-App", "X-Auth-Role", "X-Reader"} {
 			if v := h.Get(k); v != "" {
 				t.Errorf("the client's %s reached the app: %q", k, v)
 			}
+		}
+		// The gate passes the gateway's own Remote-Reader (guard contract 6),
+		// never the client's.
+		if got := h["Remote-Reader"]; len(got) != 1 || got[0] != "person" {
+			t.Errorf("app saw Remote-Reader %q, want exactly the gateway's [person]", got)
 		}
 		if c := strings.Join(h["Cookie"], ";"); strings.Contains(c, cookieKey) {
 			t.Errorf("the session cookie reached the app: %s", c)
@@ -1183,8 +1192,15 @@ func TestChain(t *testing.T) {
 			}
 		}
 
-		// Through the static gates: a card is a card to the role gate, and
-		// the person gate refuses it, whatever the client sends.
+		// The warehouse declares card pages, so a card is held to them on
+		// every route, even where the guard names no readers (A10.5).
+		if r := desk.get("https://warehouse."+domain+"/elsewhere", nil); !strings.HasPrefix(r.location(), authHost+"/denied?") || strings.Contains(r.body, "Hostname:") {
+			t.Errorf("a card with the User role away from the card pages: %d to %q, want no access", r.status, r.location())
+		}
+
+		// Through the static gates: a card is a card to the role gate, at
+		// the front page, which is a card page, and the person gate refuses
+		// it, whatever the client sends.
 		r := desk.get("https://warehousestatic."+domain+"/", map[string]string{"X-Reader": "person"})
 		if got := r.header.Values("X-Reader"); r.status != http.StatusOK || len(got) != 1 || got[0] != "card" {
 			t.Errorf("a card with the User role at the role gate: %d, X-Reader %q, want 200 and exactly [card]", r.status, got)

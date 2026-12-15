@@ -230,6 +230,27 @@ func isSignIn(loc string) bool {
 	return strings.Contains(loc, "/login") || strings.Contains(loc, startPath+"?")
 }
 
+// noReaders, as a guard's X-Auth-Readers in a test, sends the request
+// without the header.
+const noReaders = "test-sends-none"
+
+// asGate gives a guarded request the X-Auth-Readers that the catalogue's
+// gates send, when the test set none: every kind at a role gate, and person
+// at the person gate. A test of a request without the header sets
+// noReaders.
+func asGate(req *http.Request) {
+	switch {
+	case req.URL.Path != "/verify" || req.Header.Get(headerApp) == "":
+	case req.Header.Get(headerReaders) == noReaders:
+		req.Header.Del(headerReaders)
+	case len(req.Header.Values(headerReaders)) > 0:
+	case requiresPerson(req):
+		req.Header.Set(headerReaders, "person")
+	default:
+		req.Header.Set(headerReaders, allReaders)
+	}
+}
+
 // once sends one request with its jar's cookies and keeps the cookies the
 // answer sets.
 func (c *client) once(req *http.Request) *httptest.ResponseRecorder {
@@ -239,6 +260,7 @@ func (c *client) once(req *http.Request) *httptest.ResponseRecorder {
 	if len(req.Header.Values("X-Forwarded-For")) == 0 {
 		req.Header.Set("X-Forwarded-For", "10.0.0.1")
 	}
+	asGate(req)
 	jar := c.jar(req)
 	if c.everywhere != nil {
 		jar = c.everywhere

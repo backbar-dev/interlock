@@ -31,3 +31,4 @@ e2e-warehouse	emergency	Emergency	warehouse.{$DOMAIN}
 @path	e2e-warehouse	*	user
 @card-page	e2e-warehouse	/emergency/start	Emergency start
 @card-page	e2e-warehouse	/home	Warehouse home
+@card-page	e2e-warehouse	/	Warehouse front page

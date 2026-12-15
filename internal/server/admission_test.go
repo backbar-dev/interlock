@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -26,6 +27,10 @@ func TestDecisionInputCarriesTheCardStatus(t *testing.T) {
 	r := httptest.NewRequest("GET", "/verify", nil)
 	r.Header.Set(headerApp, "notebook")
 	r.Header.Set("X-Forwarded-Host", "notebook.example.com")
+	// A GET of a card page: the notebook declares card pages (A10.5).
+	r.Header.Set("X-Forwarded-Method", http.MethodGet)
+	r.Header.Set("X-Forwarded-Uri", "/")
+	asGate(r)
 	card := &session.Identity{Email: "Assembly Lab 1", Kind: session.KindBreakGlass, Card: id}
 
 	in := srv.decisionInput(r, card, false, false)

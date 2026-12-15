@@ -1,0 +1,14 @@
+# Route readers (internal/policy/policy.go)
+
+- id: SM695
+  control: "On a route whose readers leave out network, a person is admitted only by what they hold themselves, not by the network's role."
+  row: G103
+  asvs: V8.2.1
+  file: internal/policy/policy.go
+  package: ./internal/server
+  tests:
+    - TestReadersWithoutNetworkGiveAPersonNoNetworkRole
+  find: |
+    	if in.Guard.Person || in.Manifest.Passkey(in.Guard.App) || !in.Guard.admits(ReaderNetwork) {
+  replace: |
+    	if in.Guard.Person || in.Manifest.Passkey(in.Guard.App) {

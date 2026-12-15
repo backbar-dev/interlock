@@ -159,6 +159,9 @@ func TestGuardContractCheckRefusesEachChange(t *testing.T) {
 		{"a public route's X-Forwarded-* deletion dropped", "(public_route) {", "\n\trequest_header -X-Forwarded-*", ""},
 		{"no /_backbar routing in a guard", "(role) {", "\t\timport backbar_paths\n", ""},
 		{"no /_backbar routing on a public route", "(public_route) {", "\n\timport backbar_paths", ""},
+		{"the X-Auth-Readers deletion dropped", "(strip_client_identity) {", "\trequest_header -X-Auth-Readers\n", ""},
+		{"the role gate names no readers", "(auth_gate_role) {", "\t\theader_up X-Auth-Readers \"person,network,card\"\n", ""},
+		{"the person gate names every kind", "(auth_gate_person) {", "\t\theader_up X-Auth-Readers person\n", "\t\theader_up X-Auth-Readers \"person,network,card\"\n"},
 		// Version 4: white space around the session cookie's name.
 		{"the cookie strip back to version 3", "(strip_auth_cookie) {", `)\s*=[^;]*"`, `)=[^;]*"`},
 		{"the public cookie strip back to version 3", "(strip_public) {", `)\s*=[^;]*"`, `)=[^;]*"`},

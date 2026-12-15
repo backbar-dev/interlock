@@ -807,13 +807,19 @@ headers and Caddy's own `X-Forwarded-For`, `-Proto` and `-Host`.
 
 **Version 6.** This release ships guard contract 6 and needs 6, because the
 gateway no longer reads the earlier shared session cookie. Version 6 changes
-three things. Every guard, after `strip_client_identity`, and `public_route`,
+six things. Every guard, after `strip_client_identity`, and `public_route`,
 last, send `/_backbar`, and every path under it, to the gateway
 (`backbar_paths`). Every renewal matcher names
 `__Host-backbar-session`, and `backbar-session` without TLS. Both strips also
 remove `__Host-backbar-session` and `__Host-backbar-state`, and their names
 without TLS, so that neither an address's session nor a hand-off's state
-reaches an app.
+reaches an app. The role gate and the person gate also pass the gateway's
+`Remote-Reader` to the app, so that an app can tell a person from a network
+or a card. `strip_client_identity` deletes a client's `X-Auth-Readers` by
+name, as it already did under `X-Auth-*`. The role gates send
+`X-Auth-Readers: person,network,card` and the person gate sends `person`,
+because the gateway reads a request without the header as one for people
+only, with no network reader and no card.
 
 #### Rotating the data key
 
