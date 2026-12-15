@@ -5,6 +5,7 @@ package server
 
 import (
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -134,7 +135,7 @@ func (s *Server) decisionInput(r *http.Request, id *session.Identity, renewed bo
 	in.Grants = policy.Grants{
 		Assignments: st.assignments,
 		Domains:     st.domains,
-		Networks:    s.cfg.NetworkRanges,
+		Networks:    s.grantedNetworks(g.App),
 		StaffOnly:   st.staffOnly,
 	}
 	return in
@@ -244,4 +245,21 @@ func (s *Server) logRefusals(r *http.Request, id *session.Identity, d policy.Dec
 			s.logRefusal(refusedRole, r, "the reader holds no role in the app that admits them", "reader", readerKind(id), "email", id.Email, "app", d.App, "role", d.Role, "host", host)
 		}
 	}
+}
+
+// grantedNetworks is NETWORK_RANGES as far as app is granted them by the
+// manifest's @network-grant lines (A10.5): every network when the manifest
+// carries none, and otherwise only those app's line names, whatever roles
+// an administrator has given the others.
+func (s *Server) grantedNetworks(app string) map[string][]netip.Prefix {
+	if !s.appRoles.NetworkGrants {
+		return s.cfg.NetworkRanges
+	}
+	out := map[string][]netip.Prefix{}
+	for name, ps := range s.cfg.NetworkRanges {
+		if s.appRoles.Granted(app, name) {
+			out[name] = ps
+		}
+	}
+	return out
 }

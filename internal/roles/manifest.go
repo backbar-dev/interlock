@@ -46,6 +46,19 @@ import (
 //	                                      administrator gives the role
 //	@require<TAB>app<TAB>condition  a condition every admission to the app
 //	                                  must meet (see Conditions)
+//	@network-grant<TAB>app<TAB>networks  the networks granted to the app,
+//	                                     named as in NETWORK_RANGES and
+//	                                     separated by commas; empty for none
+//
+// Machine writes one @network-grant line for each copy (A10.5). Once the
+// manifest holds any @network-grant line, a network admits a reader to an
+// app only when the app's line grants it, whatever roles an administrator
+// has given the network, and an app with no line is granted no network. A
+// grant line that is malformed, names an app the manifest does not
+// declare, or repeats an app's line is a problem that stops the gateway
+// starting, so a manifest meant to limit the networks never grants them
+// all. A manifest with no @network-grant line at all, as this repository's
+// own renderer writes, grants every network to every app, as before.
 //
 // One more keyword line names no app. It declares which guard contract the
 // Caddy catalogue the manifest was rendered beside keeps: the exact guard,
@@ -116,6 +129,7 @@ const (
 	lineRoleNote = "@role-note"
 	lineContract = "@contract"
 	lineRequire  = "@require"
+	lineGrant    = "@network-grant"
 )
 
 // maxContract is the largest guard contract a manifest may declare, so that
@@ -137,6 +151,9 @@ type App struct {
 	Source    string     // the snippet file, from @source; "" when not given
 	Paths     []Path     // @path and @open lines, in file order
 	CardPages []CardPage // @card-page lines, in file order
+	// Networks are the networks granted to the app by its @network-grant
+	// line, lower-case; nil when it has none.
+	Networks []string
 	// CardRoles are the roles only a break-glass card can hold, from
 	// @card-role lines; never the user role.
 	CardRoles map[string]bool
@@ -180,6 +197,9 @@ type Manifest struct {
 	// with any problem must not be served from: the gateway refuses to
 	// start (loadAppRoles).
 	Problems []string
+	// NetworkGrants is set when any app carries a @network-grant line, and
+	// then each app admits a network only from those it is granted.
+	NetworkGrants bool
 	// RemovedTeamApps are the apps named on a @team or @tenant line, which // retired-term-ok
 	// the manifest is refused for, in file order and each once. The refusal
 	// names what takes effect in each once its line is deleted.
@@ -446,8 +466,14 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 			problems = append(problems, parseRequire(apps, k, logf)...)
 		}
 	}
+	grants := false
 	for _, k := range keywords {
 		if k.f[0] == lineRequire {
+			continue
+		}
+		if k.f[0] == lineGrant {
+			grants = true
+			problems = append(problems, parseGrant(apps, k, logf)...)
 			continue
 		}
 		if k.f[0] == lineContract {
@@ -468,7 +494,21 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	for _, k := range cards {
 		parseKeyword(apps, k, logf)
 	}
-	return Manifest{Apps: apps, Contract: contract, Problems: problems, RemovedTeamApps: teamApps}
+	return Manifest{Apps: apps, Contract: contract, Problems: problems, RemovedTeamApps: teamApps, NetworkGrants: grants}
+}
+
+// Granted reports whether the manifest lets network admit a reader to app:
+// always when no app carries a @network-grant line, and otherwise only when
+// app's line names it.
+func (m Manifest) Granted(app, network string) bool {
+	if !m.NetworkGrants {
+		return true
+	}
+	a := m.Apps[app]
+	if a == nil {
+		return false
+	}
+	return slices.Contains(a.Networks, strings.ToLower(network))
 }
 
 // parseContract reads a @contract line and returns the contract it declares,
@@ -527,6 +567,40 @@ func requireLine(line string) ([]string, bool) {
 		f = append(f, strings.ToLower(t))
 	}
 	return f, true
+}
+
+// parseGrant applies a @network-grant line and returns what it could not
+// apply, each as one sentence for Manifest.Problems: a line without two or
+// three fields, one that names an app the manifest does not declare, and a
+// second line for the same app. An empty third field, or none, grants the
+// app no network.
+func parseGrant(apps map[string]*App, k keywordLine, logf func(string, ...any)) []string {
+	problem := func(format string, args ...any) []string {
+		msg := fmt.Sprintf("line %d: ", k.n) + fmt.Sprintf(format, args...)
+		logf("app roles: %s", msg)
+		return []string{msg}
+	}
+	if len(k.f) != 2 && len(k.f) != 3 {
+		return problem("%s wants an app and its networks in tab-separated fields, got %d fields", lineGrant, len(k.f))
+	}
+	name := strings.TrimSpace(k.f[1])
+	a := apps[name]
+	if a == nil {
+		return problem("%s names app %q, which declares no roles here", lineGrant, name)
+	}
+	if a.Networks != nil {
+		return problem("%s for %s is declared twice", lineGrant, a.Name)
+	}
+	nets := []string{}
+	if len(k.f) == 3 {
+		for n := range strings.SplitSeq(k.f[2], ",") {
+			if n = strings.ToLower(strings.TrimSpace(n)); n != "" && !slices.Contains(nets, n) {
+				nets = append(nets, n)
+			}
+		}
+	}
+	a.Networks = nets
+	return nil
 }
 
 // parseRequire applies a @require line and returns what it could not apply,

@@ -237,3 +237,51 @@ func TestManifestGuardContract(t *testing.T) {
 		}
 	}
 }
+
+// @network-grant lines (A10.5): once any app carries one, an app admits a
+// network only from those its line names, and an app with no line is
+// granted none. A manifest without any line grants every network.
+func TestNetworkGrantLines(t *testing.T) {
+	const base = "alpha\tuser\tUser\talpha.{$DOMAIN}\nbeta\tuser\tUser\tbeta.{$DOMAIN}\ngamma\tuser\tUser\tgamma.{$DOMAIN}\n"
+	logf := func(string, ...any) {}
+	m := ParseManifest(strings.NewReader(base), "example.com", logf)
+	if m.NetworkGrants || !m.Granted("alpha", "campus") {
+		t.Errorf("a manifest without grants: %v, %v", m.NetworkGrants, m.Granted("alpha", "campus"))
+	}
+	m = ParseManifest(strings.NewReader(base+"@network-grant\talpha\tHere, far\n@network-grant\tbeta\t\n"), "example.com", logf)
+	if len(m.Problems) != 0 {
+		t.Errorf("well-formed grant lines: problems %q", m.Problems)
+	}
+	for _, k := range []struct {
+		app, net string
+		want     bool
+	}{
+		{"alpha", "here", true}, {"alpha", "FAR", true}, {"alpha", "dock", false},
+		{"beta", "here", false}, {"gamma", "far", false}, {"ghost", "far", false},
+	} {
+		if got := m.Granted(k.app, k.net); got != k.want {
+			t.Errorf("%s from %s: %v, want %v", k.app, k.net, got, k.want)
+		}
+	}
+}
+
+// A @network-grant line that cannot be applied stops the gateway starting,
+// and switches the grants on all the same: a manifest whose every grant
+// line is bad grants no network, rather than every network to every app.
+func TestBadNetworkGrantLinesStopTheStart(t *testing.T) {
+	const base = "alpha\tuser\tUser\talpha.{$DOMAIN}\nbeta\tuser\tUser\tbeta.{$DOMAIN}\n"
+	for name, lines := range map[string]string{
+		"an unknown app":       "@network-grant\tghost\tfar\n",
+		"an extra field":       "@network-grant\talpha\tfar\textra\n",
+		"no app":               "@network-grant\n",
+		"an app's second line": "@network-grant\talpha\tfar\n@network-grant\talpha\tdock\n",
+	} {
+		m := ParseManifest(strings.NewReader(base+lines), "example.com", func(string, ...any) {})
+		if len(m.Problems) == 0 {
+			t.Errorf("%s: no problem, so the gateway would start", name)
+		}
+		if !m.NetworkGrants || m.Granted("beta", "far") {
+			t.Errorf("%s: grants on %v, beta granted far %v; want the grants on and beta granted nothing", name, m.NetworkGrants, m.Granted("beta", "far"))
+		}
+	}
+}

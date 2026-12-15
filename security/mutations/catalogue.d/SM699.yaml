@@ -1,0 +1,14 @@
+# Network grants (internal/roles/manifest.go)
+
+- id: SM699
+  control: "Any @network-grant line switches the grants on, so a manifest whose grant lines are all bad grants no network rather than every network."
+  row: G104
+  asvs: V8.2.1
+  file: internal/roles/manifest.go
+  package: ./internal/roles
+  tests:
+    - TestBadNetworkGrantLinesStopTheStart
+  find: |
+    			grants = true
+  replace: |
+    			grants = grants || len(k.f) == 3 && apps[strings.TrimSpace(k.f[1])] != nil

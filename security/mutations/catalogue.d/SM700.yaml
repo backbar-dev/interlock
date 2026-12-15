@@ -1,0 +1,14 @@
+# Network grants (internal/roles/manifest.go)
+
+- id: SM700
+  control: "A @network-grant line naming an app the manifest does not declare stops the gateway starting."
+  row: G104
+  asvs: V8.2.1
+  file: internal/roles/manifest.go
+  package: ./internal/roles
+  tests:
+    - TestBadNetworkGrantLinesStopTheStart
+  find: |
+    		return problem("%s names app %q, which declares no roles here", lineGrant, name)
+  replace: |
+    		return nil

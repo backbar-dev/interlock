@@ -20,12 +20,12 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/passkey` | 1 | 553 | 355 |
 | `internal/policy` | 1 | 599 | 336 |
 | `internal/ratelimit` | 1 | 398 | 254 |
-| `internal/roles` | 2 | 975 | 682 |
+| `internal/roles` | 2 | 1049 | 729 |
 | `internal/secretbox` | 1 | 184 | 113 |
 | `internal/session` | 6 | 956 | 574 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (38 of its 113 files, below) | 38 | 11595 | 7929 |
-| **Total** | **74** | **20210** | **13746** |
+| `internal/server` (38 of its 113 files, below) | 38 | 11613 | 7942 |
+| **Total** | **74** | **20302** | **13806** |
 
 The files of `internal/server` counted:
 
@@ -35,7 +35,7 @@ The files of `internal/server` counted:
 | `admin.go` | 368 | 277 |
 | `admin_step.go` | 285 | 187 |
 | `admin_totp.go` | 408 | 336 |
-| `admission.go` | 247 | 174 |
+| `admission.go` | 265 | 187 |
 | `app_roles.go` | 441 | 298 |
 | `app_roles_signin.go` | 398 | 255 |
 | `breakglass.go` | 280 | 174 |

@@ -1,0 +1,14 @@
+# Network grants (internal/server/admission.go)
+
+- id: SM698
+  control: "Once the manifest carries @network-grant lines, a network admits a reader to an app only when the app's line grants it."
+  row: G104
+  asvs: V4.1.3
+  file: internal/server/admission.go
+  package: ./internal/server
+  tests:
+    - TestNetworkNeedsTheAppsGrant
+  find: |
+    		Networks:    s.grantedNetworks(g.App),
+  replace: |
+    		Networks:    s.cfg.NetworkRanges,
