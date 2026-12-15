@@ -445,8 +445,11 @@ app.{$DOMAIN} {
     @public path /webhooks/* /healthz
     handle @public {
         # scaffold-lint: open-path -- /webhooks/* /healthz: the sender signs each webhook delivery
-        reverse_proxy app:3000 {
-            import strip_public   # no login, but strip the cookie and forged identity
+        route {
+            import public_route   # refuse other upgrades; drop Connection and X-Forwarded-*
+            reverse_proxy app:3000 {
+                import strip_public   # no login, but strip the cookie and forged identity
+            }
         }
     }
     # Everything else needs the app's User role.
@@ -457,7 +460,17 @@ app.{$DOMAIN} {
 ```
 
 A fully public app is just a host with no guard at all:
-`public.{$DOMAIN} { reverse_proxy public:3000 { import strip_public } }`.
+
+```caddyfile
+public.{$DOMAIN} {
+    route {
+        import public_route
+        reverse_proxy public:3000 {
+            import strip_public
+        }
+    }
+}
+```
 
 > **Strip the cookie and forged identity on public routes too.** The session
 > cookie is scoped to `.<domain>`, so the browser sends it to **every** subdomain
@@ -467,7 +480,10 @@ A fully public app is just a host with no guard at all:
 > route also has no guard to remove the `Remote-*` headers a client sends, so an
 > app that reads `Remote-User` anywhere (a mixed host whose webhook path shares
 > the app's middleware) would believe a forged identity there. `import
-> strip_public` inside any public backend's `reverse_proxy` removes both. It only
+> strip_public` inside any public backend's `reverse_proxy` removes both, and
+> `import public_route` before that `reverse_proxy`, inside a `route`, refuses
+> an upgrade to anything but websocket, cuts the client's `Connection` header
+> and deletes every `X-Forwarded-*` header the client sent. It only
 > scrubs the request Caddy forwards upstream — it sends nothing to the browser, so
 > it does **not** log the user out. Never use it inside a guard, where the
 > `Remote-*` headers are the gateway's own; there, `strip_auth_cookie` is the
@@ -761,12 +777,17 @@ that carries one, so a server on an older version is not exposed while it
 waits to copy the new catalogue.
 
 **Version 5.** This release ships guard contract 5 and still needs only 1.
-Version 5 changes two things. First, every guard refuses with 403 an upgrade
-to anything but websocket, judged on every `Upgrade` line together, so a
-second line refuses too. Before its gate, each guard also cuts the client's
-`Connection` header to `Upgrade` on a websocket upgrade and deletes it
-otherwise, so that a client cannot have Caddy drop the gateway's `Remote-*`
-headers on the way to the app. Second, both strips delete the identity
+Version 5 changes three things. First, every guard refuses with 403 an
+upgrade to anything but websocket, matched in ASCII and judged on every
+`Upgrade` line together, so a second line refuses too. Before its gate, each
+guard also cuts the client's `Connection` header to `Upgrade` on a websocket
+upgrade and deletes it otherwise, so that a client cannot have Caddy drop the
+gateway's `Remote-*` headers on the way to the app, and deletes every
+`X-Forwarded-*` header the client sent. Second, a new snippet,
+`public_route`, does the same for a public route: import it inside a `route`,
+before the `reverse_proxy` that imports `strip_public`, as the examples below
+show. Every public route on a server needs that line when the server takes
+version 5. Third, both strips delete the identity
 headers that other products and sign-in proxies trust, such as
 `X-WEBAUTH-User`, `X-Forwarded-User` and `Cf-Access-*`, and the path,
 scheme, client-address and client-certificate headers that frameworks read,

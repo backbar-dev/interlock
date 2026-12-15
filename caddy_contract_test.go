@@ -25,11 +25,11 @@ var contractCatalogues = map[string]struct {
 	"deploy/auth.caddy": {
 		snippets: []string{"role", "role_gate", "role_gate_person", "role_redir",
 			"auth_gate_role", "auth_gate_static", "auth_gate_person",
-			"strip_client_identity", "strip_auth_cookie", "strip_public", "uncacheable_gated"},
+			"strip_client_identity", "strip_auth_cookie", "strip_public", "public_route", "uncacheable_gated"},
 		manifests: []string{"e2e/app-roles.tsv", "deploy/app-roles.sample.tsv"},
 	},
 	"deploy/standalone/Caddyfile": {
-		snippets:  []string{"role", "auth_gate_role", "strip_client_identity", "strip_auth_cookie", "strip_public"},
+		snippets:  []string{"role", "auth_gate_role", "strip_client_identity", "strip_auth_cookie", "strip_public", "public_route"},
 		manifests: []string{"deploy/standalone/app-roles.tsv"},
 	},
 }
@@ -154,6 +154,9 @@ func TestGuardContractCheckRefusesEachChange(t *testing.T) {
 		{"the upgrade refusal dropped", "(strip_client_identity) {", "\trespond @backbar_upgrade_other 403\n", ""},
 		{"a webauth strip dropped", "(strip_client_identity) {", "\trequest_header -X-WEBAUTH-*\n", ""},
 		{"a public script-name strip dropped", "(strip_public) {", "\theader_up -X-Script-Name\n", ""},
+		{"a guard's X-Forwarded-* deletion dropped", "(strip_client_identity) {", "\n\trequest_header -X-Forwarded-*", ""},
+		{"a public route's upgrade refusal dropped", "(public_route) {", "\trespond @backbar_upgrade_other 403\n", ""},
+		{"a public route's X-Forwarded-* deletion dropped", "(public_route) {", "\n\trequest_header -X-Forwarded-*", ""},
 		// Version 4: white space around the session cookie's name.
 		{"the cookie strip back to version 3", "(strip_auth_cookie) {", `"(^|;)\s*(__Secure-)?vps_auth_session\s*=[^;]*"`, `"(^|;\s*)(__Secure-)?vps_auth_session=[^;]*"`},
 		{"the public cookie strip back to version 3", "(strip_public) {", `"(^|;)\s*(__Secure-)?vps_auth_session\s*=[^;]*"`, `"(^|;\s*)(__Secure-)?vps_auth_session=[^;]*"`},

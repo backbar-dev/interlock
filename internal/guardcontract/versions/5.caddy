@@ -3,11 +3,13 @@
 # each snippet with the catalogue's after dropping comments, blank lines and
 # repeated whitespace. Version 4 with two changes (December 2026):
 #
-# - every guard, through strip_client_identity, refuses an upgrade to
-#   anything but websocket, judged on the joined value of every Upgrade
-#   line, cuts the client's Connection header to Upgrade on a websocket
-#   upgrade and deletes it otherwise, so that a client cannot have Caddy drop
-#   the gateway's Remote-* headers as hop-by-hop;
+# - every guard, through strip_client_identity, and every public route,
+#   through the new public_route snippet, refuses an upgrade to anything but
+#   websocket (in ASCII), judged on the joined value of every Upgrade line,
+#   cuts the client's Connection header to Upgrade on a websocket upgrade and
+#   deletes it otherwise, so that a client cannot have Caddy drop the
+#   gateway's Remote-* headers as hop-by-hop, and deletes every X-Forwarded-*
+#   header the client sends;
 # - both strips delete the identity headers that other products and sign-in
 #   proxies trust, and the method, path, scheme, client-address and
 #   client-certificate headers that frameworks read (the source review and
@@ -307,13 +309,26 @@
 	header_up -X-Client-Cert*
 }
 
-(strip_client_identity) {
-	@backbar_upgrade_ok expression "{http.request.header.Upgrade}.matches('^(?i:websocket)$')"
+(public_route) {
+	@backbar_upgrade_ok expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
 	@backbar_upgrade_other {
 		header Upgrade *
-		not expression "{http.request.header.Upgrade}.matches('^(?i:websocket)$')"
+		not expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
 	}
-	@backbar_no_upgrade not expression "{http.request.header.Upgrade}.matches('^(?i:websocket)$')"
+	@backbar_no_upgrade not expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
+	respond @backbar_upgrade_other 403
+	request_header @backbar_upgrade_ok Connection Upgrade
+	request_header @backbar_no_upgrade -Connection
+	request_header -X-Forwarded-*
+}
+
+(strip_client_identity) {
+	@backbar_upgrade_ok expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
+	@backbar_upgrade_other {
+		header Upgrade *
+		not expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
+	}
+	@backbar_no_upgrade not expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
 	respond @backbar_upgrade_other 403
 	request_header @backbar_upgrade_ok Connection Upgrade
 	request_header @backbar_no_upgrade -Connection
@@ -334,11 +349,6 @@
 	request_header -*_*
 	request_header -*.*
 	request_header -X-WEBAUTH-*
-	request_header -X-Forwarded-User
-	request_header -X-Forwarded-Email
-	request_header -X-Forwarded-Groups
-	request_header -X-Forwarded-Preferred-Username
-	request_header -X-Forwarded-Access-Token
 	request_header -X-Auth-*
 	request_header -X-Remote-*
 	request_header -X-Authenticated-*
@@ -360,16 +370,6 @@
 	request_header -X-Original-*
 	request_header -X-Rewrite-URL
 	request_header -X-Override-URL
-	request_header -X-Forwarded-Prefix
-	request_header -X-Forwarded-Uri
-	request_header -X-Forwarded-Method
-	request_header -X-Forwarded-Path
-	request_header -X-Forwarded-Port
-	request_header -X-Forwarded-Server
-	request_header -X-Forwarded-Scheme
-	request_header -X-Forwarded-Ssl
-	request_header -X-Forwarded-Protocol
-	request_header -X-Forwarded-Root
 	request_header -X-Host
 	request_header -X-Url-Scheme
 	request_header -X-Scheme
@@ -390,9 +390,8 @@
 	request_header -CF-Connecting-IP
 	request_header -Fastly-Client-IP
 	request_header -X-ProxyUser-Ip
-	request_header -X-Forwarded-Client-Cert
-	request_header -X-Forwarded-Tls-Client-Cert
 	request_header -X-Ssl-*
 	request_header -Ssl-Client-*
 	request_header -X-Client-Cert*
+	request_header -X-Forwarded-*
 }

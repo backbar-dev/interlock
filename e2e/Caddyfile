@@ -126,8 +126,11 @@ broken.{$DOMAIN} {
 # identity headers must still be removed.
 public.{$DOMAIN} {
 	vars scaffold_gateway auth:8080
-	reverse_proxy whoami:80 {
-		import strip_public
+	route {
+		import public_route
+		reverse_proxy whoami:80 {
+			import strip_public
+		}
 	}
 }
 
@@ -148,8 +151,11 @@ mixed.{$DOMAIN} {
 	vars scaffold_gateway auth:8080
 	@public path /webhooks/*
 	handle @public {
-		reverse_proxy whoami:80 {
-			import strip_public
+		route {
+			import public_route
+			reverse_proxy whoami:80 {
+				import strip_public
+			}
 		}
 	}
 	handle {

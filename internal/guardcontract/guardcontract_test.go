@@ -43,6 +43,11 @@ func TestEmbeddedVersions(t *testing.T) {
 	if !slices.Equal(names, want) {
 		t.Errorf("version 1 snippets = %q, want %q", names, want)
 	}
+	// Version 5 adds public_route, so -check-guards holds a server's copy of
+	// it to the canonical text.
+	if names, err := Snippets(5); err != nil || !slices.Contains(names, "public_route") {
+		t.Errorf("version 5 snippets = %q (%v), want public_route among them", names, err)
+	}
 	if _, err := Canonical(999); err == nil {
 		t.Error("an undefined version is read")
 	}

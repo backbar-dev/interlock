@@ -24,8 +24,8 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/secretbox` | 1 | 184 | 113 |
 | `internal/session` | 5 | 872 | 513 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (39 of its 109 files, below) | 39 | 11768 | 8019 |
-| **Total** | **74** | **20254** | **13757** |
+| `internal/server` (39 of its 109 files, below) | 39 | 11783 | 8027 |
+| **Total** | **74** | **20269** | **13765** |
 
 The files of `internal/server` counted:
 
@@ -34,7 +34,7 @@ The files of `internal/server` counted:
 | `account_delete.go` | 230 | 166 |
 | `admin.go` | 368 | 277 |
 | `admin_step.go` | 286 | 187 |
-| `admin_totp.go` | 406 | 334 |
+| `admin_totp.go` | 408 | 336 |
 | `admission.go` | 187 | 134 |
 | `app_roles.go` | 441 | 298 |
 | `app_roles_signin.go` | 398 | 255 |
@@ -52,7 +52,7 @@ The files of `internal/server` counted:
 | `new_browser.go` | 93 | 56 |
 | `own_sessions.go` | 387 | 311 |
 | `passkeys.go` | 487 | 259 |
-| `passkeys_register.go` | 333 | 261 |
+| `passkeys_register.go` | 335 | 263 |
 | `passkeys_signin.go` | 346 | 265 |
 | `pow.go` | 245 | 164 |
 | `refusal_log.go` | 193 | 129 |
@@ -68,7 +68,7 @@ The files of `internal/server` counted:
 | `signed_out_mark.go` | 90 | 56 |
 | `signin_code.go` | 768 | 449 |
 | `totp_replay.go` | 75 | 46 |
-| `totp_setup.go` | 604 | 456 |
+| `totp_setup.go` | 615 | 460 |
 | `verify.go` | 428 | 224 |
 
 ## Module dependencies

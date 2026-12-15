@@ -398,7 +398,7 @@ auth.{$DOMAIN} {
 }
 
 # For a PUBLIC route: import inside its reverse_proxy, in place of
-# strip_auth_cookie. A public route has no guard, so nothing else removes the
+# strip_auth_cookie, with public_route (below) before the reverse_proxy. A public route has no guard, so nothing else removes the
 # identity headers a client sends, and an app that reads Remote-User anywhere
 # (a mixed host whose webhook path shares the app's middleware) would believe a
 # forged identity there. This removes the session cookie, every Remote-*
@@ -508,6 +508,38 @@ auth.{$DOMAIN} {
 	header_up -X-Client-Cert*
 }
 
+# For a PUBLIC route: import inside a route, before its reverse_proxy, whose
+# own block imports strip_public. strip_public works inside reverse_proxy and
+# cannot refuse a request, so this snippet carries what a guard does before
+# its gate: an upgrade to anything but websocket is refused with 403, judged
+# on the joined value of every Upgrade line in ASCII alone; Connection is cut
+# to Upgrade on a websocket upgrade and deleted otherwise; and every
+# X-Forwarded-* header a client sends is deleted, so that the app's own
+# X-Forwarded-For, -Proto and -Host are the ones reverse_proxy writes. Without
+# it, a client could ask a public app that accepts h2c for an HTTP/2 tunnel,
+# and send requests for the guarded paths inside it, where no guard runs.
+#
+#   handle @public {
+#       route {
+#           import public_route
+#           reverse_proxy app:3000 {
+#               import strip_public
+#           }
+#       }
+#   }
+(public_route) {
+	@backbar_upgrade_ok expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
+	@backbar_upgrade_other {
+		header Upgrade *
+		not expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
+	}
+	@backbar_no_upgrade not expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
+	respond @backbar_upgrade_other 403
+	request_header @backbar_upgrade_ok Connection Upgrade
+	request_header @backbar_no_upgrade -Connection
+	request_header -X-Forwarded-*
+}
+
 # Delete any client-supplied identity headers from the request BEFORE forward_auth
 # runs, so its copy_headers can re-add the authoritative values on a 2xx. The apps
 # trust Remote-* because only Caddy sets them; this makes that guarantee explicit
@@ -524,12 +556,12 @@ auth.{$DOMAIN} {
 	# other request, before the gate. An upgrade to anything but websocket is
 	# refused, and the test reads the joined value of every Upgrade line, so a
 	# second line, in either order, refuses too.
-	@backbar_upgrade_ok expression "{http.request.header.Upgrade}.matches('^(?i:websocket)$')"
+	@backbar_upgrade_ok expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
 	@backbar_upgrade_other {
 		header Upgrade *
-		not expression "{http.request.header.Upgrade}.matches('^(?i:websocket)$')"
+		not expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
 	}
-	@backbar_no_upgrade not expression "{http.request.header.Upgrade}.matches('^(?i:websocket)$')"
+	@backbar_no_upgrade not expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
 	respond @backbar_upgrade_other 403
 	request_header @backbar_upgrade_ok Connection Upgrade
 	request_header @backbar_no_upgrade -Connection
@@ -575,11 +607,6 @@ auth.{$DOMAIN} {
 	# Caddy's own X-Forwarded-For, -Proto and -Host.
 	# The identity headers that other products and sign-in proxies trust.
 	request_header -X-WEBAUTH-*
-	request_header -X-Forwarded-User
-	request_header -X-Forwarded-Email
-	request_header -X-Forwarded-Groups
-	request_header -X-Forwarded-Preferred-Username
-	request_header -X-Forwarded-Access-Token
 	request_header -X-Auth-*
 	request_header -X-Remote-*
 	request_header -X-Authenticated-*
@@ -602,16 +629,6 @@ auth.{$DOMAIN} {
 	request_header -X-Original-*
 	request_header -X-Rewrite-URL
 	request_header -X-Override-URL
-	request_header -X-Forwarded-Prefix
-	request_header -X-Forwarded-Uri
-	request_header -X-Forwarded-Method
-	request_header -X-Forwarded-Path
-	request_header -X-Forwarded-Port
-	request_header -X-Forwarded-Server
-	request_header -X-Forwarded-Scheme
-	request_header -X-Forwarded-Ssl
-	request_header -X-Forwarded-Protocol
-	request_header -X-Forwarded-Root
 	request_header -X-Host
 	request_header -X-Url-Scheme
 	request_header -X-Scheme
@@ -634,9 +651,11 @@ auth.{$DOMAIN} {
 	request_header -Fastly-Client-IP
 	request_header -X-ProxyUser-Ip
 	# The client-certificate headers.
-	request_header -X-Forwarded-Client-Cert
-	request_header -X-Forwarded-Tls-Client-Cert
 	request_header -X-Ssl-*
 	request_header -Ssl-Client-*
 	request_header -X-Client-Cert*
+	# Every X-Forwarded-* header a client sends. reverse_proxy writes its
+	# own X-Forwarded-For, -Proto and -Host afresh, and the gate's
+	# X-Forwarded-Method and -Uri are set after this.
+	request_header -X-Forwarded-*
 }

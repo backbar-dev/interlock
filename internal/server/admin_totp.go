@@ -269,6 +269,8 @@ func ownStartMessage(c codeCheck) (string, int) {
 		return msgSetupUnavailable, http.StatusServiceUnavailable
 	case codeLocked:
 		return fmt.Sprintf(msgTOTPOwnCurrentLocked, renewWithin(totpLockoutWindow)), http.StatusTooManyRequests
+	case codeLockedToday:
+		return msgTOTPLockedToday, http.StatusTooManyRequests
 	case codeReused:
 		return msgTOTPOwnCurrentReused, http.StatusUnauthorized
 	}

@@ -845,6 +845,7 @@ func TestChain(t *testing.T) {
 			"X-Auth-Request-User": "boss", "X-Remote-User": "boss", "X-Authenticated-User": "boss", "Cf-Access-Authenticated-User-Email": "boss@admins.example",
 			"X-Script-Name": "/static", "X-Forwarded-Prefix": "/static", "Client-Ip": "10.0.0.1", "Cf-Connecting-Ip": "10.0.0.1",
 			"X-Forwarded-Client-Cert": "Hash=1;Subject=boss", "X-Ssl-Client-S-Dn": "CN=boss",
+			"X-Forwarded-Foo": "boss", "X-Forwarded-Tls-Client-Cert-Info": "Subject=boss",
 		}
 		for _, target := range []string{"https://app." + domain + "/", "https://public." + domain + "/", "https://mixed." + domain + "/webhooks/x"} {
 			hdr := map[string]string{"Connection": "Remote-User, Remote-Roles, Remote-Assertion"}
@@ -856,6 +857,17 @@ func TestChain(t *testing.T) {
 				if got := h.Get(k); got != "" {
 					t.Errorf("%s received the client's %s: %q", target, k, got)
 				}
+			}
+			// Caddy's own forwarded headers still reach the app, written afresh.
+			u, _ := url.Parse(target)
+			if got := h.Get("X-Forwarded-Proto"); got != "https" {
+				t.Errorf("%s: X-Forwarded-Proto = %q, want Caddy's https", target, got)
+			}
+			if got := h.Get("X-Forwarded-Host"); got != u.Host {
+				t.Errorf("%s: X-Forwarded-Host = %q, want %q", target, got, u.Host)
+			}
+			if got := h.Get("X-Forwarded-For"); got == "" || strings.Contains(got, "10.0.0.1") {
+				t.Errorf("%s: X-Forwarded-For = %q, want Caddy's own", target, got)
 			}
 			if strings.HasPrefix(target, "https://app.") {
 				if got := h.Get("Remote-User"); got != "alice@example.org" {
@@ -874,14 +886,21 @@ func TestChain(t *testing.T) {
 				token = c.Value
 			}
 		}
-		for what, upgrades := range map[string][]string{
-			"h2c":                {"h2c"},
-			"h2c then websocket": {"h2c", "websocket"},
-			"websocket then h2c": {"websocket", "h2c"},
-			"websocket twice":    {"websocket", "websocket"},
-		} {
-			if got := rawStatus(t, "app."+domain, "/", token, upgrades); got != http.StatusForbidden {
-				t.Errorf("Upgrade %s at a guard: %d, want 403", what, got)
+		// The same holds on a public route (public_route), and only ASCII
+		// "websocket" in any case is an upgrade: the long s and the Kelvin
+		// sign, which Unicode case folding would match, are refused.
+		for _, at := range []struct{ host, path string }{{"app." + domain, "/"}, {"public." + domain, "/"}, {"mixed." + domain, "/webhooks/x"}} {
+			for what, upgrades := range map[string][]string{
+				"h2c":                  {"h2c"},
+				"h2c then websocket":   {"h2c", "websocket"},
+				"websocket then h2c":   {"websocket", "h2c"},
+				"websocket twice":      {"websocket", "websocket"},
+				"with the long s":      {"web\u017focket"},
+				"with the Kelvin sign": {"websoc\u212aet"},
+			} {
+				if got := rawStatus(t, at.host, at.path, token, upgrades); got != http.StatusForbidden {
+					t.Errorf("Upgrade %s at %s%s: %d, want 403", what, at.host, at.path, got)
+				}
 			}
 		}
 	})

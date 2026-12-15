@@ -227,7 +227,7 @@ func TestGuardsStripOtherProductsHeadersAndConnection(t *testing.T) {
 		"Client-IP", "CF-Connecting-IP", "True-Client-IP", "X-Forwarded-Client-Cert", "X-Ssl-*", "Ssl-Client-*", "X-Client-Cert*",
 	}
 	const (
-		joined     = `"{http.request.header.Upgrade}.matches('^(?i:websocket)$')"`
+		joined     = `"{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"`
 		upgradeOK  = "@backbar_upgrade_ok expression " + joined
 		notUpgrade = "@backbar_no_upgrade not expression " + joined
 	)
@@ -245,12 +245,19 @@ func TestGuardsStripOtherProductsHeadersAndConnection(t *testing.T) {
 			}
 			return nil
 		}
-		client, public := snippet("strip_client_identity"), snippet("strip_public")
-		if client == nil || public == nil {
+		client, public, route := snippet("strip_client_identity"), snippet("strip_public"), snippet("public_route")
+		if client == nil || public == nil || route == nil {
 			t.Fatalf("%s: the helpers are missing", path)
 		}
+		for _, b := range [][]string{client, route} {
+			if !has(b, "request_header -X-Forwarded-*") {
+				t.Errorf("%s: a snippet before the upstream keeps a client's X-Forwarded-* headers", path)
+			}
+		}
 		for _, n := range names {
-			if !has(client, "request_header -"+n) {
+			if strings.HasPrefix(n, "X-Forwarded-") {
+				// Covered by request_header -X-Forwarded-*, checked above.
+			} else if !has(client, "request_header -"+n) {
 				t.Errorf("%s: strip_client_identity keeps a client's %s", path, n)
 			}
 			if !has(public, "header_up -"+n) {
@@ -261,6 +268,9 @@ func TestGuardsStripOtherProductsHeadersAndConnection(t *testing.T) {
 			"respond @backbar_upgrade_other 403", "request_header @backbar_upgrade_ok Connection Upgrade", "request_header @backbar_no_upgrade -Connection"} {
 			if !has(client, want) {
 				t.Errorf("%s: strip_client_identity lacks %q", path, want)
+			}
+			if !has(route, want) {
+				t.Errorf("%s: public_route lacks %q", path, want)
 			}
 		}
 		for _, guard := range []string{"role", "role_gate", "role_gate_person", "role_redir"} {
@@ -284,6 +294,77 @@ func TestGuardsStripOtherProductsHeadersAndConnection(t *testing.T) {
 			if strip < 0 || gate < 0 || strip > gate {
 				t.Errorf("%s: (%s) does not import strip_client_identity before its gate", path, guard)
 			}
+		}
+	}
+}
+
+// Condition 29-1 of the review of 16 December 2026: every public
+// reverse_proxy in the shipped files and the documented recipes, the one
+// that imports strip_public, sits in a block that imports public_route
+// before it, so that a public route refuses other upgrades and drops a
+// client's Connection and X-Forwarded-* headers as a guard does. Commented
+// recipes are read with their comment marks removed.
+func TestEveryPublicReverseProxyImportsPublicRoute(t *testing.T) {
+	for _, path := range []string{"deploy/auth.caddy", "deploy/standalone/Caddyfile", "e2e/Caddyfile", "README.md"} {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var lines []string
+		for _, l := range strings.Split(string(raw), "\n") {
+			l = strings.TrimSpace(l)
+			if strings.HasPrefix(l, "#") && !strings.HasPrefix(l, "# ") || strings.HasPrefix(l, "#  ") {
+				l = strings.TrimSpace(strings.TrimPrefix(l, "#"))
+			}
+			if i := strings.Index(l, " #"); i >= 0 {
+				l = strings.TrimSpace(l[:i])
+			}
+			lines = append(lines, l)
+		}
+		found := 0
+		for i, l := range lines {
+			if l != "import strip_public" {
+				continue
+			}
+			// The reverse_proxy that holds this import.
+			rp := -1
+			for j := i - 1; j >= 0; j-- {
+				if strings.HasPrefix(lines[j], "reverse_proxy ") && strings.HasSuffix(lines[j], "{") {
+					rp = j
+					break
+				}
+			}
+			if rp < 0 {
+				t.Errorf("%s:%d: import strip_public outside a reverse_proxy", path, i+1)
+				continue
+			}
+			found++
+			// Walk back through the reverse_proxy's own block to its opener.
+			depth, ok := 0, false
+			for j := rp - 1; j >= 0; j-- {
+				l := lines[j]
+				if l == "}" {
+					depth++
+					continue
+				}
+				if strings.HasSuffix(l, "{") {
+					if depth == 0 {
+						break
+					}
+					depth--
+					continue
+				}
+				if depth == 0 && l == "import public_route" {
+					ok = true
+					break
+				}
+			}
+			if !ok {
+				t.Errorf("%s:%d: a public reverse_proxy without import public_route before it in the same block", path, rp+1)
+			}
+		}
+		if found == 0 {
+			t.Errorf("%s: no public reverse_proxy found; the test reads nothing", path)
 		}
 	}
 }

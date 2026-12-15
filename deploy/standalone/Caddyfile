@@ -20,15 +20,18 @@
 #   import role "demo" "user" whoami:80
 #
 # Some routes need no login at all (a webhook receiver, a health check, a public
-# landing page). Give those a plain reverse_proxy with strip_public, and let a
-# fallback handle protect the rest:
+# landing page). Give those a route with public_route and a reverse_proxy with
+# strip_public, and let a fallback handle protect the rest:
 #
 #   app.example.org {
 #       vars scaffold_gateway auth:8080
 #       @public path /webhooks/* /healthz
 #       handle @public {
-#           reverse_proxy app:3000 {
-#               import strip_public
+#           route {
+#               import public_route
+#               reverse_proxy app:3000 {
+#                   import strip_public
+#               }
 #           }
 #       }
 #       handle {
@@ -215,6 +218,21 @@
 	header_up -X-Client-Cert*
 }
 
+# For a PUBLIC route: import inside a route, before reverse_proxy (see
+# deploy/auth.caddy).
+(public_route) {
+	@backbar_upgrade_ok expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
+	@backbar_upgrade_other {
+		header Upgrade *
+		not expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
+	}
+	@backbar_no_upgrade not expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
+	respond @backbar_upgrade_other 403
+	request_header @backbar_upgrade_ok Connection Upgrade
+	request_header @backbar_no_upgrade -Connection
+	request_header -X-Forwarded-*
+}
+
 # Delete any client-supplied identity headers from the request BEFORE forward_auth
 # runs, so its copy_headers can re-add the authoritative values on a 2xx. The apps
 # trust Remote-* because only Caddy sets them; this makes that guarantee explicit
@@ -225,12 +243,12 @@
 # would delete the authoritative value instead. Verified against Caddy 2 with a
 # live forward_auth + whoami harness.
 (strip_client_identity) {
-	@backbar_upgrade_ok expression "{http.request.header.Upgrade}.matches('^(?i:websocket)$')"
+	@backbar_upgrade_ok expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
 	@backbar_upgrade_other {
 		header Upgrade *
-		not expression "{http.request.header.Upgrade}.matches('^(?i:websocket)$')"
+		not expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
 	}
-	@backbar_no_upgrade not expression "{http.request.header.Upgrade}.matches('^(?i:websocket)$')"
+	@backbar_no_upgrade not expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
 	respond @backbar_upgrade_other 403
 	request_header @backbar_upgrade_ok Connection Upgrade
 	request_header @backbar_no_upgrade -Connection
@@ -264,11 +282,6 @@
 	request_header -*_*
 	request_header -*.*
 	request_header -X-WEBAUTH-*
-	request_header -X-Forwarded-User
-	request_header -X-Forwarded-Email
-	request_header -X-Forwarded-Groups
-	request_header -X-Forwarded-Preferred-Username
-	request_header -X-Forwarded-Access-Token
 	request_header -X-Auth-*
 	request_header -X-Remote-*
 	request_header -X-Authenticated-*
@@ -290,16 +303,6 @@
 	request_header -X-Original-*
 	request_header -X-Rewrite-URL
 	request_header -X-Override-URL
-	request_header -X-Forwarded-Prefix
-	request_header -X-Forwarded-Uri
-	request_header -X-Forwarded-Method
-	request_header -X-Forwarded-Path
-	request_header -X-Forwarded-Port
-	request_header -X-Forwarded-Server
-	request_header -X-Forwarded-Scheme
-	request_header -X-Forwarded-Ssl
-	request_header -X-Forwarded-Protocol
-	request_header -X-Forwarded-Root
 	request_header -X-Host
 	request_header -X-Url-Scheme
 	request_header -X-Scheme
@@ -320,11 +323,10 @@
 	request_header -CF-Connecting-IP
 	request_header -Fastly-Client-IP
 	request_header -X-ProxyUser-Ip
-	request_header -X-Forwarded-Client-Cert
-	request_header -X-Forwarded-Tls-Client-Cert
 	request_header -X-Ssl-*
 	request_header -Ssl-Client-*
 	request_header -X-Client-Cert*
+	request_header -X-Forwarded-*
 }
 
 # The login site. No auth in front of this — it IS the login. Overwrite

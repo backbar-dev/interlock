@@ -233,6 +233,8 @@ func (s *Server) checkAdminCode(r *http.Request, email, code string, now time.Ti
 		return "The code could not be checked just now. Please try again in a moment.", http.StatusServiceUnavailable, false
 	case codeLocked:
 		return "Too many incorrect codes. This account is temporarily locked; try again shortly.", http.StatusTooManyRequests, false
+	case codeLockedToday:
+		return msgTOTPLockedToday, http.StatusTooManyRequests, false
 	case codeReused:
 		return "That code has already been used. Wait for your authenticator to show a new one.", http.StatusUnauthorized, false
 	}

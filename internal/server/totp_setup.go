@@ -242,9 +242,15 @@ const (
 	codeBusy
 	codeUnavailable
 	codeLocked
+	codeLockedToday
 	codeWrong
 	codeReused
 )
+
+// maxDailyWrongTOTP is the day's cap on wrong authenticator codes for one
+// address, the same as the emailed codes' (config.OTPMaxDailyWrong). The
+// wrong code that reaches it tells the administrators, once.
+const maxDailyWrongTOTP = config.OTPMaxDailyWrong
 
 // totpAheadSteps is how far (ten steps, five minutes) a stored step may be
 // beyond the latest step a code can have now before checkTOTPCode takes it
@@ -272,11 +278,11 @@ const totpAheadSteps = 10
 // than totpAheadSteps beyond the latest step a code can have now is taken to
 // have been written while the clock ran ahead, and is overwritten (logged at
 // WARN), rather than refusing every code until the clock catches up.
-// maxDailyWrongTOTP is the day's cap on wrong authenticator codes for one
-// address, the same as the emailed codes' (config.OTPMaxDailyWrong). The
-// wrong code that reaches it tells the administrators, once.
-const maxDailyWrongTOTP = config.OTPMaxDailyWrong
-
+//
+// Wrong codes are also counted for the address by the day, in the database
+// (maxDailyWrongTOTP). Once the day's cap is reached, no code is checked
+// until the next day (codeLockedToday); a count that cannot be read or
+// written fails closed.
 func (s *Server) checkTOTPCode(r *http.Request, emailAddr, code string, secret func() (totpKey, bool), pending *int64, now time.Time) codeCheck {
 	ip := clientIP(r)
 	if !s.wrongCodes.Allow(limitKey(ip)) {
@@ -301,14 +307,17 @@ func (s *Server) checkTOTPCode(r *http.Request, emailAddr, code string, secret f
 			slog.Error("wrong authenticator code count (treating as at the daily cap)", "email", logValue(emailAddr), "err", logErr(err))
 		}
 		s.recordAuth(r, emailAddr, store.AuthEventTOTP, store.AuthOutcomeLockedOut)
-		return codeLocked
+		return codeLockedToday
 	}
 	key, ok := secret()
 	step, valid := totp.ValidateStep(code, key.plain)
 	if !ok || !valid {
 		s.recordAuth(r, emailAddr, store.AuthEventTOTP, store.AuthOutcomeWrongCode)
+		// A wrong code that cannot be counted is answered as unavailable,
+		// so that a store that fails to write never leaves the day's cap open.
 		if wrong, err := s.store.AddWrongTOTPCode(r.Context(), emailAddr, day); err != nil {
 			slog.Error("count wrong authenticator code", "email", logValue(emailAddr), "err", logErr(err))
+			return codeUnavailable
 		} else if wrong == maxDailyWrongTOTP {
 			s.alertAboutCodes(emailAddr, codeAlertDailyWrongTOTP, now)
 		}
@@ -347,6 +356,8 @@ func confirmMessage(c codeCheck) (string, int) {
 		return msgSetupUnavailable, http.StatusServiceUnavailable
 	case codeLocked:
 		return fmt.Sprintf(msgSetupConfirmLocked, renewWithin(totpLockoutWindow)), http.StatusTooManyRequests
+	case codeLockedToday:
+		return msgTOTPLockedToday, http.StatusTooManyRequests
 	case codeReused:
 		return msgSetupConfirmReused, http.StatusUnauthorized
 	}
