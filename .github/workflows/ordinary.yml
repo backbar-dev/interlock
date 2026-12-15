@@ -190,8 +190,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-          curl -fsS --max-time 20 https://api.github.com/repos/uppertoe/vps-scaffold-auth/actions/workflows/286302686 |
-            jq -e '.id == 286302686 and .state == "disabled_manually"' >/dev/null
+          bash .github/scripts/require-legacy-publisher-disabled.sh
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
@@ -310,8 +309,7 @@ jobs:
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ordinary.yml" \
             --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-          curl -fsS --max-time 20 https://api.github.com/repos/uppertoe/vps-scaffold-auth/actions/workflows/286302686 |
-            jq -e '.id == 286302686 and .state == "disabled_manually"' >/dev/null
+          bash .github/scripts/require-legacy-publisher-disabled.sh
           docker buildx imagetools create -t "$image:sha-$GITHUB_SHA" -t "$image:latest" "$image@$DIGEST"
           for tag in "sha-$GITHUB_SHA" latest; do
             docker buildx imagetools inspect --raw "$image:$tag" | cmp - "$RUNNER_TEMP/interlock-index.json"
