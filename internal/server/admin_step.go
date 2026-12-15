@@ -234,8 +234,7 @@ func stepUpSub(passkey bool) string {
 // recently enough to hold the admin tier. With TOTP off there is no second
 // step, so every administrator's session holds it, as before. A session from
 // before the step time was recorded counts from its sign-in. A step time later
-// than now is not fresh: it is left over from a clock that ran ahead, or
-// claimed by an old cookie signed by someone holding SESSION_SECRET.
+// than now is not fresh: it is left over from a clock that ran ahead.
 func (s *Server) adminStepFresh(id *session.Identity) bool {
 	if !s.cfg.TOTPEnabled {
 		return true

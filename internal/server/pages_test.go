@@ -133,7 +133,7 @@ func TestWelcomeRequiresSession(t *testing.T) {
 	srv, _ := testServer(t)
 	c := newClient(t, srv.Handler())
 	rec := c.get("/welcome", nil)
-	if rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login") {
+	if rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Errorf("unauthenticated /welcome should redirect to login; got %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 }
@@ -208,7 +208,7 @@ func TestLogoutGetWhenSignedOutRedirectsToLogin(t *testing.T) {
 	srv, _ := testServer(t)
 	c := newClient(t, srv.Handler())
 	rec := c.get("/logout", nil)
-	if rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login") {
+	if rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Errorf("GET /logout when signed out should redirect to login; got %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 }
@@ -417,9 +417,9 @@ func TestPublicOriginForms(t *testing.T) {
 func TestVerifyClearsUnreadableSessionCookie(t *testing.T) {
 	srv, _ := testServer(t)
 	c := newClient(t, srv.Handler())
-	c.cookies[session.SessionCookie] = &http.Cookie{Name: session.SessionCookie, Value: "stale.garbage"}
+	c.at = map[string]map[string]*http.Cookie{"any.example.com": {session.SessionCookie: {Name: session.SessionCookie, Value: "stale.garbage"}}}
 	rec := c.get("/verify", anyGuard(t, srv))
-	if rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login") {
+	if rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Fatalf("/verify with a stale cookie = %d %q, want 302 to login", rec.Code, rec.Header().Get("Location"))
 	}
 	cleared := false

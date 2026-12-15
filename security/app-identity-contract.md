@@ -397,7 +397,7 @@ gateway's own script does. The command wraps it:
 
 ```bash
 go run ./cmd/softpasskey register -origin https://auth.lab.example.org \
-  -cookie '__Secure-vps_auth_session=…' -credential amy.json
+  -cookie '__Host-backbar-session=…' -credential amy.json
 go run ./cmd/softpasskey login -origin https://auth.lab.example.org \
   -credential amy.json -rd https://wiki.lab.example.org/
 ```

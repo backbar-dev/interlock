@@ -88,8 +88,8 @@ func (s *Server) writeCutoff(ctx context.Context, key string, now time.Time) err
 // the browser keeps it as long as the session lasts. ok is false when the
 // session has ended meanwhile.
 func (s *Server) renewSessionRow(w http.ResponseWriter, r *http.Request, id *session.Identity, kind, groups string, now time.Time) bool {
-	_, token, _, err := s.resolveSession(r, now)
-	if err != nil || token == "" {
+	_, token := s.resolveSession(r, now)
+	if token == "" {
 		return false
 	}
 	l := s.live
@@ -121,7 +121,7 @@ func (s *Server) renewSessionRow(w http.ResponseWriter, r *http.Request, id *ses
 	l.mu.Lock()
 	cur.Kind, cur.Groups, cur.Renewed, cur.TTL, cur.Expires = next.Kind, next.Groups, next.Renewed, next.TTL, next.Expires
 	l.mu.Unlock()
-	s.sessions.SetSession(w, token, next.Expires, now)
+	s.setSessionCookie(w, token, &next, now)
 	return true
 }
 
@@ -168,16 +168,14 @@ func (s *Server) endSessionsLocked(ctx context.Context, match func(*store.Sessio
 }
 
 // endSessions ends every session for key: a person's address, a passkey
-// (passkeyKey) or a break-glass card (cardKey). Until the old cookie format
-// is retired, the key's cutoff is written too, so an old cookie not yet
-// converted is refused when it is (session_legacy.go). The cutoff is written
+// (passkeyKey) or a break-glass card (cardKey). The key's cutoff is written
 // first: if either write fails, the caller reports the failure.
 func (s *Server) endSessions(ctx context.Context, key string, now time.Time) error {
 	return s.revokeAnd(ctx, []string{key}, sessionsForKey(key), now, nil)
 }
 
 // revokeAnd ends the sessions match picks, writing the cutoff for each key
-// first (session_legacy.go), and only then makes change: removing the
+// first, and only then makes change: removing the
 // passkey, withdrawing the card, replacing the authenticator. If ending the
 // sessions fails, change is not made and the error is returned, so the
 // administrator or person sees the failure and can try again with nothing
@@ -296,11 +294,6 @@ func (s *Server) sweepSessions(ctx context.Context, now time.Time) {
 	for id, x := range l.byID {
 		if !now.Before(x.Expires) {
 			gone = append(gone, id)
-		}
-	}
-	for h, until := range l.refused {
-		if !now.Before(until) {
-			delete(l.refused, h)
 		}
 	}
 	for h, x := range l.ended {

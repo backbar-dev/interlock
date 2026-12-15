@@ -153,7 +153,7 @@ func TestStaffSignIn(t *testing.T) {
 	}
 	srv.forgetRoles()
 	rec := c.get("/verify", anyGuard(t, srv))
-	if rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login") {
+	if rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Errorf("after the domain group's last role is removed: %d to %q, want sign-in", rec.Code, rec.Header().Get("Location"))
 	}
 }

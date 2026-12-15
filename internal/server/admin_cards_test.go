@@ -235,7 +235,7 @@ func TestAdminScanIsATest(t *testing.T) {
 	if anon.cookies[session.SessionCookie] != nil {
 		t.Fatal("opening the address granted a session")
 	}
-	if rec := anon.postForm("/break", url.Values{"token": {token}}); rec.Code != http.StatusFound || rec.Header().Get("Location") != "https://notebook.example.com/" {
+	if rec := anon.postForm("/break", url.Values{"token": {token}}); rec.Code != http.StatusFound || rec.Header().Get("Location") != "https://notebook.example.com/_backbar/start?rd=%2F" {
 		t.Fatalf("continue = %d to %q", rec.Code, rec.Header().Get("Location"))
 	}
 	if id := sessionOf(t, srv, anon); id.Kind != session.KindBreakGlass {

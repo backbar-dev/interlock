@@ -51,7 +51,7 @@ An app's Administrator role does not make a person a sysadmin of Interlock.
 status built
 can 1: code internal/server/admin.go requireAdmin; test TestAdminRequiresAdminGroup
 never 1: code internal/authz/authz.go Role; code internal/server/verify.go isAdminSession; test TestDemotedAdminLosesAdminGroupAtRenewal; test TestGuestNeverAdmin
-never 2: code internal/server/admin_step.go adminStepFresh; code internal/config/build_standard.go checkBuild; test TestAdminsWithoutTOTPAreRefused; test TestReviewLegacyAdminCookies; test TestAdminDoorNeedsTokenAndSession
+never 2: code internal/server/admin_step.go adminStepFresh; code internal/config/build_standard.go checkBuild; test TestAdminsWithoutTOTPAreRefused; test TestAdminDoorNeedsTokenAndSession
 never 3: code internal/server/admin_app_review.go emailOtherAdmins; code internal/server/admin.go auditAdmin; test TestSaveIsAtomicAuditedAndEmailedOnce; test TestAdminActionsAreAudited
 ends 1: code internal/server/admin.go requireAdmin; test TestDemotedAdminLosesAdminGroupAtRenewal; test TestAdminRequiresAdminGroup
 number 12 hour: internal/server/admin_step.go adminStepMaxAge

@@ -20,12 +20,15 @@ import (
 )
 
 // Cookie names. These are the base names: under TLS each is set under a
-// prefixed name (HostCookie, SharedCookie).
+// prefixed name (HostCookie; SharedCookie for the sign-out mark alone).
 const (
 	// SessionCookie is the session cookie's base name. Under TLS it is set
-	// as __Secure-vps_auth_session (SessionName); the deploy catalogue's
-	// guards match and strip both names.
-	SessionCookie = "vps_auth_session"
+	// as __Host-backbar-session (SessionName): a host-only cookie, with no
+	// Domain, at the sign-in host and at each app address alike (A10.3).
+	SessionCookie = "backbar-session"
+	// HandoffCookie carries a hand-off in progress on an app address
+	// (StartHandoff). Under TLS it is __Host-backbar-state.
+	HandoffCookie = "backbar-state"
 	StateCookie   = "vps_auth_state"
 	OfferCookie   = "vps_auth_bg_offer"
 	CSRFCookie    = "vps_auth_csrf"
@@ -131,7 +134,7 @@ const (
 )
 
 // Identity is the authenticated principal of a session, as the gateway keeps
-// it. An old-format session cookie carried it whole.
+// it.
 type Identity struct {
 	Email  string `json:"email"`
 	Groups string `json:"groups"`
@@ -316,8 +319,8 @@ func HostCookie(secure bool, base string) string {
 }
 
 // SharedCookie is the name a cookie shared with the apps' hosts is set
-// under: the session cookie and the sign-out mark, which carry the cookie
-// domain and so cannot take __Host-. Under TLS it carries the __Secure-
+// under: only the sign-out mark, which carries the cookie domain and so
+// cannot take __Host-. It is never a session cookie. Under TLS it carries the __Secure-
 // prefix, which a browser accepts only on a Secure cookie set from an HTTPS
 // page, so a page served without TLS anywhere on the cookie domain, or a
 // network attacker who answers for one, can neither plant nor overwrite it.
@@ -356,27 +359,30 @@ func (m *Manager) clearHostCookie(w http.ResponseWriter, name string) {
 	SetHostCookie(w, m.secure, name, "", -1, http.SameSiteLaxMode)
 }
 
-// writeSessionCookie writes a session cookie under name, for the cookie
-// domain; a maxAge below zero deletes it.
-func (m *Manager) writeSessionCookie(w http.ResponseWriter, name, value string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     name,
-		Value:    value,
-		Path:     "/",
-		Domain:   m.cookieDomain,
-		MaxAge:   maxAge,
-		Secure:   m.secure,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
+// writeSessionCookie writes the session cookie for the host that answers:
+// Path=/, no Domain, HttpOnly, SameSite=Lax, and Secure under TLS. A maxAge
+// below zero deletes it. No session cookie is ever set with a Domain, so a
+// cookie that a page's script sets on the parent domain is never read as a
+// session: under TLS the browser refuses a __Host- cookie that names one.
+// A live cookie also carries Priority=High (A10.3), so that a browser short
+// of room for cookies evicts an app's own before the session; net/http has
+// no field for it, so it is written onto the end.
+func (m *Manager) writeSessionCookie(w http.ResponseWriter, value string, maxAge int) {
+	c := &http.Cookie{Name: m.SessionName(), Value: value, Path: "/", MaxAge: maxAge, Secure: m.secure, HttpOnly: true, SameSite: http.SameSiteLaxMode}
+	line := c.String()
+	if line == "" {
+		return
+	}
+	if maxAge >= 0 {
+		line += "; Priority=High"
+	}
+	w.Header().Add("Set-Cookie", line)
 }
 
 // --- Session ---
 
 // The session cookie carries a random token, and the gateway keeps the
-// session itself (internal/server/sessions.go). A cookie from before that,
-// a signed envelope carrying the whole Identity, is read only so that it can
-// be converted once (ReadLegacySession).
+// session itself (internal/server/sessions.go).
 
 // NewToken returns a fresh random session token.
 func NewToken() (string, error) {
@@ -393,119 +399,77 @@ func TokenHash(token string) []byte {
 	return h[:]
 }
 
-// IsLegacy reports whether a session cookie's value is the old signed
-// envelope. A token has no dot; an envelope always has one.
-func IsLegacy(value string) bool {
-	return strings.Contains(value, ".")
-}
-
-// MigratedToken is the token an old-format cookie converts to. It is keyed
-// with the session secret, so only this service can work it out, and it is
-// the same at every request, so parallel requests carrying one old cookie
-// reach one session.
-func (m *Manager) MigratedToken(legacy string) string {
-	h := hmac.New(sha256.New, m.signer.secret)
-	h.Write([]byte("migrated session\x00"))
-	h.Write([]byte(legacy))
-	return b64.EncodeToString(h.Sum(nil))
-}
-
 // SessionName is the name the session cookie is set under: SessionCookie
-// with the __Secure- prefix under TLS (SharedCookie).
+// with the __Host- prefix under TLS (HostCookie).
 func (m *Manager) SessionName() string {
-	return SharedCookie(m.secure, SessionCookie)
+	return HostCookie(m.secure, SessionCookie)
 }
 
 // SessionToken returns the request's session cookie value.
 //
-// The session cookie is scoped to the shared cookie domain so one login serves
-// every app, which also means any host on that domain can set a cookie of the
-// same name (host-only, or on a narrower path) that the browser sends alongside
-// the real one. r.Cookie would silently return whichever came first. More than
-// one cookie by the name read is therefore treated as no session at all: the
-// request fails closed and the person signs in again, rather than the gateway
-// guessing which identity to honour. A sibling that overwrites the shared
-// cookie outright is indistinguishable from a fresh login and cannot be
-// detected here; every app on the cookie domain must be trusted equally (see
-// the README's security notes).
+// The cookie is host-only, so the browser sends the sign-in host's cookie to
+// the sign-in host and each app address's cookie to that address alone. A
+// request that carries the name more than once, or carries it with white
+// space around the name, which a browser never sends, is no session at all:
+// the request fails closed and the person signs in again, rather than the
+// gateway guessing which cookie to honour. A name in another case, such as
+// __host-backbar-session, is another cookie, and is neither read nor
+// counted (exactCookie).
 func (m *Manager) SessionToken(r *http.Request) (string, bool) {
-	c, ok := m.sessionCookie(r)
-	if !ok || c.Value == "" {
+	v, ok := exactCookie(r, m.SessionName())
+	if !ok || v == "" {
 		return "", false
 	}
-	return c.Value, true
+	return v, true
 }
 
 // HasOneSessionCookie reports whether the request carries exactly one
-// session cookie by the name SessionToken reads, whatever its value.
+// session cookie, whatever its value.
 func (m *Manager) HasOneSessionCookie(r *http.Request) bool {
-	_, ok := m.sessionCookie(r)
+	_, ok := exactCookie(r, m.SessionName())
 	return ok
 }
 
-// sessionCookie returns the session cookie SessionToken reads, and whether
-// it is the only one by its name. Only the current name is read
-// (SessionName): under TLS a cookie under the plain name, which any host on
-// the cookie domain can set, even over plain HTTP, is never a session.
-func (m *Manager) sessionCookie(r *http.Request) (*http.Cookie, bool) {
-	if spacedName(r, m.SessionName()) || spacedName(r, SessionCookie) {
-		return nil, false
-	}
-	c, n := onlyCookie(r, m.SessionName())
-	return c, n == 1
-}
-
-// spacedName reports whether the request carries a cookie named name with
-// white space between the name and its "=", such as "vps_auth_session =x".
-// Go's parser trims the name and reads it as the cookie, but the guards'
-// strip_auth_cookie before guard contract 4 does not remove it, so such a
-// session cookie would reach the app. A browser trims the name when it stores
-// a cookie and never sends this form, so a request that carries one is
-// treated as having no session at all.
-func spacedName(r *http.Request, name string) bool {
-	const cookieSpace = " \t\r\n" // what Go's parser trims (textproto.TrimString)
+// exactCookie returns the value of the one cookie in r whose name is exactly
+// name, comparing with case, and reports whether there was exactly one and
+// no near spelling of it. A near spelling is the name with white space
+// before the "=" or a pair with no "=" at all: Go's own parser trims such a
+// name, and a proxy rule that strips the cookie may not, so the two would
+// disagree about which cookie the request carries. Every Cookie line is
+// read.
+func exactCookie(r *http.Request, name string) (string, bool) {
+	var value string
+	n, near := 0, false
 	for _, line := range r.Header.Values("Cookie") {
-		for part := range strings.SplitSeq(line, ";") {
-			raw, _, _ := strings.Cut(strings.TrimLeft(part, cookieSpace), "=")
-			if raw != name && strings.TrimRight(raw, cookieSpace) == name {
-				return true
+		for _, part := range strings.Split(line, ";") {
+			part = strings.TrimLeft(part, " \t")
+			k, v, ok := strings.Cut(part, "=")
+			switch {
+			case ok && k == name:
+				if n == 0 {
+					value = v
+				}
+				n++
+			case strings.TrimSpace(k) == name:
+				near = true
 			}
 		}
 	}
-	return false
-}
-
-// onlyCookie returns the first cookie by name and how many the request
-// carries.
-func onlyCookie(r *http.Request, name string) (*http.Cookie, int) {
-	var c *http.Cookie
-	n := 0
-	for _, ck := range r.Cookies() {
-		if ck.Name != name {
-			continue
-		}
-		if c == nil {
-			c = ck
-		}
-		n++
-	}
-	return c, n
+	return value, n == 1 && !near
 }
 
 // SetSession writes the session cookie, to last until expires. A session
 // cookie already written to this response is replaced, so a response never
-// carries two under one name.
+// carries two.
 func (m *Manager) SetSession(w http.ResponseWriter, token string, expires, now time.Time) {
-	dropSessionCookies(w)
-	m.writeSessionCookie(w, m.SessionName(), token, int(expires.Sub(now).Seconds()))
+	m.dropSessionCookies(w)
+	m.writeSessionCookie(w, token, int(expires.Sub(now).Seconds()))
 }
 
-// dropSessionCookies takes every session cookie, under either name, out of
-// the response.
-func dropSessionCookies(w http.ResponseWriter) {
-	dropCookies(w, func(v string) bool {
-		return strings.HasPrefix(v, SessionCookie+"=") || strings.HasPrefix(v, SharedCookie(true, SessionCookie)+"=")
-	})
+// dropSessionCookies takes every session cookie out of the response.
+func (m *Manager) dropSessionCookies(w http.ResponseWriter) {
+	name := m.SessionName() + "="
+	dropCookies(w, func(v string) bool { return strings.HasPrefix(v, name) })
 }
 
 // dropCookies takes out of the response every Set-Cookie line drop reports.
@@ -521,24 +485,6 @@ func dropCookies(w http.ResponseWriter, drop func(string) bool) {
 	for _, v := range kept {
 		h.Add("Set-Cookie", v)
 	}
-}
-
-// ReadLegacySession returns the identity in an old-format session cookie,
-// and the cookie's own expiry, if it is validly signed, minted as a session
-// and unexpired.
-func (m *Manager) ReadLegacySession(value string, now time.Time) (*Identity, time.Time, bool) {
-	var id Identity
-	exp, err := m.decodeExp(typSession, value, now, &id)
-	if err != nil {
-		return nil, time.Time{}, false
-	}
-	return &id, exp, true
-}
-
-// EncodeLegacySession mints an old-format session cookie value. Only tests
-// of the conversion use it; it goes with ReadLegacySession.
-func (m *Manager) EncodeLegacySession(id Identity, exp time.Time) (string, error) {
-	return m.encode(typSession, id, exp)
 }
 
 // NeedsRenew reports whether a session is past its sliding-renewal threshold.
@@ -620,9 +566,9 @@ func (m *Manager) LatestSignedOut(r *http.Request) int64 {
 	return latest
 }
 
-// ClearSession expires the session cookie, in place of any session cookie
-// already written to this response.
+// ClearSession expires the session cookie of the host that answers, in
+// place of any session cookie already written to this response.
 func (m *Manager) ClearSession(w http.ResponseWriter) {
-	dropSessionCookies(w)
-	m.writeSessionCookie(w, m.SessionName(), "", -1)
+	m.dropSessionCookies(w)
+	m.writeSessionCookie(w, "", -1)
 }

@@ -160,7 +160,7 @@ func TestCheckConfigWarnsOfAMissingGuardContract(t *testing.T) {
 	writeManifest(t, dir, "demo\tuser\tUser\tapp.{$DOMAIN}\n")
 	code, out, errOut := runCheck(t)
 	if code != 0 || !strings.HasSuffix(out, "configuration OK\n") ||
-		!strings.Contains(errOut, "warning: guard contract: the manifest declares no guard contract and this gateway needs 1; copy deploy/auth.caddy") ||
+		!strings.Contains(errOut, "warning: guard contract: the manifest declares no guard contract and this gateway needs 6; copy deploy/auth.caddy") ||
 		!strings.Contains(errOut, "under GUARD_CONTRACT=enforce this check fails") {
 		t.Errorf("code %d, stdout %q, stderr %q", code, out, errOut)
 	}
@@ -275,7 +275,7 @@ func TestCheckConfigBad(t *testing.T) {
 		{"no guard contract under enforce", func(t *testing.T, dir string) {
 			writeManifest(t, dir, "demo\tuser\tUser\tapp.{$DOMAIN}\n")
 			t.Setenv("GUARD_CONTRACT", "enforce")
-		}, []string{"problem: server: guard contract: the manifest declares no guard contract and this gateway needs 1", "(GUARD_CONTRACT=enforce)"}},
+		}, []string{"problem: server: guard contract: the manifest declares no guard contract and this gateway needs 6", "(GUARD_CONTRACT=enforce)"}},
 		{"database from a later release", func(t *testing.T, dir string) {
 			setUserVersion(t, filepath.Join(dir, "auth.db"), store.SchemaVersion+1)
 		}, []string{"problem: store: the database is at schema version"}},
@@ -489,18 +489,20 @@ func TestCheckConfigMLDSASigningKey(t *testing.T) {
 	if err := os.WriteFile(pub, []byte(lines[1]+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// The checkEnv manifest declares guard contract 1, which the ML-DSA-87
-	// key refuses; the rest of the test runs with 2.
+	// A manifest that declares guard contract 1, which the ML-DSA-87 key
+	// refuses; the rest of the test runs with checkEnv's, which declares
+	// the current contract.
+	v1 := filepath.Join(dir, "app-roles-v1.tsv")
+	if err := os.WriteFile(v1, []byte(strings.Replace(goodManifest, "@contract\t6", "@contract\t1", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("APP_ROLES_FILE", v1)
 	t.Setenv("AUTH_SIGNING_KEY_ML_DSA_87", lines[0])
 	t.Setenv("AUTH_SIGNING_KEYS_FILE_ML_DSA_87", pub)
 	if code, out, errOut := runCheck(t); code == 0 || !strings.Contains(errOut, "declares guard contract 1, and the ML-DSA-87 assertion needs 2") || strings.Contains(out, "also sends the apps the ML-DSA-87") {
 		t.Errorf("guard contract 1: code %d, stdout %q, stderr %q", code, out, errOut)
 	}
-	v2 := filepath.Join(dir, "app-roles-v2.tsv")
-	if err := os.WriteFile(v2, []byte(strings.Replace(goodManifest, "@contract\t1", "@contract\t2", 1)), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("APP_ROLES_FILE", v2)
+	t.Setenv("APP_ROLES_FILE", filepath.Join(dir, "app-roles.tsv"))
 	t.Setenv("AUTH_SIGNING_KEYS_FILE_ML_DSA_87", "")
 
 	t.Setenv("AUTH_SIGNING_KEY_ML_DSA_87", lines[0])

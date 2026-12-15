@@ -85,7 +85,6 @@ var serverFiles = []string{
 	"sealed_reseal.go",
 	"seen_browser.go",
 	"server.go",
-	"session_legacy.go",
 	"sessions.go",
 	"sessions_end.go",
 	"signed_identity.go",

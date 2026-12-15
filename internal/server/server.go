@@ -60,6 +60,9 @@ type Server struct {
 	roleUse *roleUseLog   // each person's last admission to each app (access_review.go)
 	members *membersAPI   // the members endpoint (see members_api.go)
 	live    *liveSessions // the signed-in sessions (see sessions.go)
+	// handoffs are the hand-off codes the sign-in host has issued
+	// (handoff.go).
+	handoffs *handoffCodes
 	// demo is a demonstration build's sign-in (signin_demo.go); an empty
 	// struct in the standard build.
 	demo         demoField
@@ -151,6 +154,7 @@ func New(cfg *config.Config, st store.Store, sender email.Sender) (*Server, erro
 		members:       newMembersAPI(cfg.MemberReaders),
 		groupRecheck:  newGroupRecheck(),
 		live:          live,
+		handoffs:      newHandoffCodes(),
 		mailSlots:     make(chan struct{}, maxMailSends),
 		noticeSlots:   make(chan struct{}, maxMailSends),
 		renders:       renderSlots,
@@ -179,7 +183,7 @@ func New(cfg *config.Config, st store.Store, sender email.Sender) (*Server, erro
 	// session can match an old token. A page with no session binds to ""
 	// as before; break-glass activation refuses that case itself.
 	s.sessions.Subject = func(r *http.Request, now time.Time) string {
-		if x, _, _, err := s.resolveSession(r, now); err == nil && x != nil && x.Kind != session.KindSmoke {
+		if x, _ := s.resolveSession(r, now); x != nil && x.Kind != session.KindSmoke {
 			return "session:" + strconv.FormatInt(x.ID, 10)
 		}
 		return ""
@@ -267,6 +271,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /logout", s.handleLogoutConfirm)
 	mux.HandleFunc("POST /logout", s.handleLogout)
 	mux.HandleFunc("GET /healthz", s.handleHealthz)
+	mux.HandleFunc("GET /features", s.handleFeatures)
 	// The deploy check's session (smoke.go): every method, so that any
 	// request it refuses is answered 404, as an absent route is.
 	mux.HandleFunc("/smoke-session", s.handleSmokeSession)
@@ -327,7 +332,9 @@ func (s *Server) routes() http.Handler {
 	s.demoRoutes(mux)
 	// limitBodies runs before demoFilter, so that a demonstration route the
 	// filter answers itself has the same body ceiling as every other route.
-	return s.securityHeaders(limitBodies(s.demoFilter(mux)))
+	// backbarPaths answers every path under /_backbar on every host
+	// (handoff.go), so none of them reaches another route.
+	return s.securityHeaders(limitBodies(s.backbarPaths(s.demoFilter(mux))))
 }
 
 // Request-body ceilings. A sign-in form is a few hundred bytes; the admin

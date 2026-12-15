@@ -31,9 +31,13 @@ left intact, so the tools they may open keep working.
 
 ## The session
 
-After a successful sign-in, the gateway starts a session and sets one cookie
-on the whole domain, so that one sign-in serves every tool. The cookie carries
-only a random token. The gateway keeps the session itself: the person's email
+After a successful sign-in, the gateway starts a session and sets a cookie on
+the sign-in host alone. The first time the browser opens a tool's address,
+the gateway hands the session to that address: the address sends the browser
+to the sign-in host and back under `/_backbar/`, and is then given a cookie
+of its own for the same session, so that one sign-in serves every tool. No
+session cookie is shared between addresses, and each cookie carries only a
+random token. The gateway keeps the session itself: the person's email
 address, the kind of session, the lists they belong to, when they signed in,
 when the session was last used and when it expires. The gateway works out the
 person's roles on each request. It stores only a hash of each token, so a copy
@@ -76,9 +80,8 @@ the header will be dropped once no route copies it.
 A tool can trust these headers because Caddy deletes any copy the browser
 sent, `Remote-Roles` included, before it asks the gateway, and because only
 Caddy can reach the tool.
-Caddy also removes the gateway's session cookie before the request reaches the
-tool. The cookie would open every other tool on the domain, so no tool is ever
-given it.
+Caddy also removes the gateway's cookies before the request reaches the tool,
+so no tool is ever given its address's session cookie.
 
 ## Where it runs
 

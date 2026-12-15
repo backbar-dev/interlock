@@ -163,6 +163,23 @@ mixed.{$DOMAIN} {
 	}
 }
 
+# A guard on a sub-path beside a public catch-all: /_backbar must still
+# reach the gateway, through public_route (guard contract 6).
+subguard.{$DOMAIN} {
+	vars scaffold_gateway auth:8080
+	handle /admin/* {
+		import role "e2e-app" "user" whoami:80
+	}
+	handle {
+		route {
+			import public_route
+			reverse_proxy whoami:80 {
+				import strip_public
+			}
+		}
+	}
+}
+
 # Guarded sites that name no gateway, as the server renderer would never
 # write them: each guard has nowhere to ask, so it must admit nobody. One for
 # each guard form, and one hand-written guard built on auth_gate_role, as

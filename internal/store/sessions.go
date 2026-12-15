@@ -43,11 +43,6 @@ type Session struct {
 type SessionStore interface {
 	// CreateSession stores a new session and returns its ID.
 	CreateSession(ctx context.Context, s Session) (int64, error)
-	// CreateMigratedSession stores the session an old-format cookie
-	// converts to, and records the conversion until until, in one
-	// transaction. It reports false, and stores nothing, if that cookie was
-	// converted before.
-	CreateMigratedSession(ctx context.Context, s Session, until time.Time) (int64, bool, error)
 	// UpdateSession saves a renewal: the kind, groups, admin step, renewal
 	// time, lifetime and expiry of session s.ID.
 	UpdateSession(ctx context.Context, s Session) error
@@ -57,10 +52,6 @@ type SessionStore interface {
 	DeleteSessions(ctx context.Context, ids []int64) error
 	// ListSessions returns every session that has not expired at now.
 	ListSessions(ctx context.Context, now time.Time) ([]Session, error)
-	// ListMigratedSessions returns the converted old-format cookies whose
-	// record has not expired at now, as the hash of their new token mapped
-	// to the record's expiry.
-	ListMigratedSessions(ctx context.Context, now time.Time) (map[string]time.Time, error)
 	// RecordEndedSessions records sessions as ended rather than expired
 	// (ended_sessions.go).
 	RecordEndedSessions(ctx context.Context, xs []EndedSession) error
@@ -70,6 +61,15 @@ type SessionStore interface {
 	// DeleteExpiredSessions deletes the sessions, the records of converted
 	// cookies and the records of ended sessions that have expired at now.
 	DeleteExpiredSessions(ctx context.Context, now time.Time) error
+	// CreateSessionAddress stores an app address's token for a session,
+	// deleting the tokens in replaced in the same transaction
+	// (session_addresses.go).
+	CreateSessionAddress(ctx context.Context, a SessionAddress, replaced [][]byte) error
+	// DeleteSessionAddresses deletes the address tokens with these hashes.
+	DeleteSessionAddresses(ctx context.Context, hashes [][]byte) error
+	// ListSessionAddresses returns the address tokens of every session that
+	// has not expired at now.
+	ListSessionAddresses(ctx context.Context, now time.Time) ([]SessionAddress, error)
 }
 
 const sessionSchema = `
@@ -91,10 +91,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 	device       TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
-CREATE TABLE IF NOT EXISTS migrated_sessions (
-	hash  BLOB PRIMARY KEY,
-	until INTEGER NOT NULL
-);`
+DROP TABLE IF EXISTS migrated_sessions;`
 
 // ctxExecer is a database or a transaction.
 type ctxExecer interface {
@@ -117,27 +114,6 @@ func insertSession(ctx context.Context, db ctxExecer, x Session) (int64, error) 
 // CreateSession stores a new session and returns its ID.
 func (s *SQLite) CreateSession(ctx context.Context, x Session) (int64, error) {
 	return insertSession(ctx, s.db, x)
-}
-
-// CreateMigratedSession stores a converted old-format cookie's session, once.
-func (s *SQLite) CreateMigratedSession(ctx context.Context, x Session, until time.Time) (int64, bool, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, false, err
-	}
-	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `INSERT INTO migrated_sessions (hash, until) VALUES (?, ?) ON CONFLICT(hash) DO NOTHING`, x.Hash, until.Unix())
-	if err != nil {
-		return 0, false, err
-	}
-	if n, err := res.RowsAffected(); err != nil || n != 1 {
-		return 0, false, err
-	}
-	id, err := insertSession(ctx, tx, x)
-	if err != nil {
-		return 0, false, err
-	}
-	return id, true, tx.Commit()
 }
 
 // UpdateSession saves a renewal of session x.ID.
@@ -195,31 +171,9 @@ func (s *SQLite) ListSessions(ctx context.Context, now time.Time) ([]Session, er
 	return out, rows.Err()
 }
 
-// ListMigratedSessions returns the unexpired conversion records.
-func (s *SQLite) ListMigratedSessions(ctx context.Context, now time.Time) (map[string]time.Time, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT hash, until FROM migrated_sessions WHERE until > ?`, now.Unix())
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[string]time.Time{}
-	for rows.Next() {
-		var h []byte
-		var until int64
-		if err := rows.Scan(&h, &until); err != nil {
-			return nil, err
-		}
-		out[string(h)] = time.Unix(until, 0)
-	}
-	return out, rows.Err()
-}
-
-// DeleteExpiredSessions deletes expired sessions and conversion records.
+// DeleteExpiredSessions deletes expired sessions and ended-session records.
 func (s *SQLite) DeleteExpiredSessions(ctx context.Context, now time.Time) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, now.Unix()); err != nil {
-		return err
-	}
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM migrated_sessions WHERE until <= ?`, now.Unix()); err != nil {
 		return err
 	}
 	_, err := s.db.ExecContext(ctx, `DELETE FROM ended_sessions WHERE until <= ?`, now.Unix())

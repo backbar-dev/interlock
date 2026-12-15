@@ -458,7 +458,7 @@ func TestStateCookieCannotBecomeSession(t *testing.T) {
 	// Past the renewal threshold, where a decoded identity with iat=0 would be
 	// re-derived from policy.
 	srv.now = func() time.Time { return time.Now().Add(2 * time.Hour) }
-	if rec := c.get("/verify", anyGuard(t, srv)); rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login") {
+	if rec := c.get("/verify", anyGuard(t, srv)); rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Fatalf("/verify with a state token as session = %d %q, want 302 to login", rec.Code, rec.Header().Get("Location"))
 	}
 	srv.now = time.Now

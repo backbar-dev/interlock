@@ -18,8 +18,9 @@ func roleLoginURL(t *testing.T, srv *Server, app, role string) url.Values {
 	h := roleGuard(app, role)
 	h["X-Forwarded-Host"] = app + ".example.com"
 	h["X-Forwarded-Uri"] = "/"
-	rec := newClient(t, srv.Handler()).get("/verify", h)
-	loc := rec.Header().Get("Location")
+	c := newClient(t, srv.Handler())
+	rec := c.get("/verify", h)
+	loc := c.signInTarget(rec)
 	if rec.Code != http.StatusFound || !strings.HasPrefix(loc, "https://auth.example.com/login?") {
 		t.Fatalf("/verify for %s %s: %d to %q, want the login page", app, role, rec.Code, loc)
 	}

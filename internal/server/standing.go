@@ -65,8 +65,7 @@ const (
 )
 
 // errSuspended means the address a sign-in is for has its access suspended.
-// It is not errGrantGone: the person is told that access is suspended, and
-// an old cookie is refused rather than kept.
+// It is not errGrantGone: the person is told that access is suspended.
 var errSuspended = errors.New("the address has its access suspended")
 
 // standingKey is the address in the form in which its standing is stored and

@@ -229,3 +229,26 @@ func TestAdminDoorOfferOnAPhoneIsUnchanged(t *testing.T) {
 		t.Fatalf("a computer was not offered its own admin passkey: %d", rec.Code)
 	}
 }
+
+// An admin step later than now is not fresh, as a sign-in later than now is
+// not recent (recentSignIn).
+func TestAdminStepInTheFutureIsNotFresh(t *testing.T) {
+	srv, _ := testServer(t)
+	srv.cfg.TOTPEnabled = true
+	now := srv.now()
+	for _, tc := range []struct {
+		step  time.Time
+		fresh bool
+	}{
+		{now.Add(-time.Hour), true},
+		{now, true},
+		{now.Add(time.Second), false},
+		{time.Date(2100, time.January, 1, 0, 0, 0, 0, time.UTC), false},
+	} {
+		srv.now = func() time.Time { return now }
+		id := &session.Identity{Email: "admin@example.com", Groups: "admin", TOTP: true, Auth: now.Add(-2 * time.Hour).Unix(), Step: tc.step.Unix()}
+		if got := srv.adminStepFresh(id); got != tc.fresh {
+			t.Errorf("step at %v (now %v): fresh = %v, want %v", tc.step, now, got, tc.fresh)
+		}
+	}
+}

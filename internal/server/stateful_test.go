@@ -955,7 +955,7 @@ func (w *sfWorld) verify(c *client, ua string, tok, app, what string) sfAnswer {
 		ans = sfAdmitted
 	case rec.Code == http.StatusFound && strings.Contains(loc, "/denied?"):
 		ans = sfDenied
-	case rec.Code == http.StatusFound && strings.Contains(loc, "/login?"):
+	case rec.Code == http.StatusFound && isSignIn(loc):
 		ans = sfSignIn
 	case rec.Code == http.StatusServiceUnavailable:
 		ans = sfUnavailable

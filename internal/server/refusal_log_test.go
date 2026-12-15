@@ -58,6 +58,7 @@ func TestRefusalsAreLogged(t *testing.T) {
 	if rec := admin.postWith("/admin/sessions/end", url.Values{"csrf": {csrfOf(t, admin, "/admin/settings")}}, cross); rec.Code != http.StatusForbidden {
 		t.Fatalf("an admin post from another origin = %d", rec.Code)
 	}
+	reader.handOff(t, "notebook.example.com")
 	dots := roleGuard("notebook", "")
 	dots["X-Forwarded-Uri"] = "/secret-token-abcdef/..;/home"
 	if rec := reader.get("/verify", dots); rec.Code != http.StatusFound {
@@ -223,6 +224,7 @@ func TestCardRefusedAtItsGuardIsLoggedOnce(t *testing.T) {
 	token := mintCardFor(t, srv, "Lab 1", "bg_lab", "nd")
 	c := newClient(t, srv.Handler())
 	c.scan(token)
+	c.handOff(t, "nd.example.com")
 	logs := proclogtest.Capture(t)
 	dots := roleGuard("nd", "")
 	dots["X-Forwarded-Uri"] = "/a/../b"

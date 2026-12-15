@@ -7,19 +7,19 @@ import (
 	"time"
 )
 
-// oldNamesEnd is when the sign-out mark stops being set under its old name,
-// vps_signed_out, which the sites read until they read the __Secure- name.
+// oldNamesEnd is when the transition to the __Secure- name of the sign-out
+// mark ends. The session cookie has no old name any more: it is
+// __Host-backbar-session, host-only, at the sign-in host and every app
+// address (A10.3).
 var oldNamesEnd = time.Date(2027, 6, 30, 0, 0, 0, 0, time.UTC)
 
-// A reminder: after oldNamesEnd this test fails until the sign-out mark's
-// old name is removed. The session cookie's old name is no longer read under
-// TLS (finding 2 of the source review of 15 December 2026). Remove the old
-// mark in MarkSignedOut and LatestSignedOut, and this test; row G74 says what
-// goes. Check first that every site reads __Secure-vps_signed_out; if not,
-// move the date.
+// A reminder: after oldNamesEnd this test fails until the transition is
+// removed. Remove the old mark in MarkSignedOut and LatestSignedOut, and
+// this test; row G74 says what goes. Check first that every site reads
+// __Secure-vps_signed_out; if not, move the date.
 func TestOldCookieNamesAreRemovedAfter30June2027(t *testing.T) {
 	if time.Now().After(oldNamesEnd) {
-		t.Fatal("the sign-out mark's old name was to be removed after 30 June 2027; see the comment on this test")
+		t.Fatal("the old sign-out mark name was to be removed after 30 June 2027; see the comment on this test")
 	}
 }
 
@@ -32,16 +32,25 @@ func cookies(pairs ...string) *http.Request {
 	return r
 }
 
-const newSession = "__Secure-" + SessionCookie
+// rawCookie is a request carrying each line as its own Cookie header, as
+// written.
+func rawCookie(lines ...string) *http.Request {
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	for _, l := range lines {
+		r.Header.Add("Cookie", l)
+	}
+	return r
+}
 
-// Under TLS only the __Secure- name is read. A cookie under the plain name,
-// which any host on the cookie domain can set, even over plain HTTP, is never
-// a session there, alone or beside the real one (finding 2 of the source
-// review of 15 December 2026), and two cookies by the name read are no
-// session.
+const hostSession = "__Host-" + SessionCookie
+
+// Under TLS the session cookie is __Host-backbar-session, and its name is
+// compared exactly, with case. A name in another case is another cookie,
+// neither read nor counted; the name twice, or the name with white space
+// around it, is no session; the earlier names are not read at all.
 func TestSessionCookieNamesUnderTLS(t *testing.T) {
 	m := NewManager(testSecret, time.Hour, 30*time.Minute, ".example.com", true)
-	if m.SessionName() != newSession {
+	if m.SessionName() != hostSession {
 		t.Fatalf("SessionName = %q", m.SessionName())
 	}
 	cases := []struct {
@@ -50,16 +59,20 @@ func TestSessionCookieNamesUnderTLS(t *testing.T) {
 		token string // "" for no session
 		one   bool   // HasOneSessionCookie
 	}{
-		{"the new name alone", cookies(newSession, "new"), "new", true},
-		{"the plain name alone", cookies(SessionCookie, "old"), "", false},
-		{"both names, the old one first", cookies(SessionCookie, "planted", newSession, "new"), "new", true},
-		{"both names, the new one first", cookies(newSession, "new", SessionCookie, "planted"), "new", true},
-		{"both names holding one token", cookies(newSession, "same", SessionCookie, "same"), "same", true},
-		{"two under the new name, one under the old", cookies(newSession, "a", newSession, "b", SessionCookie, "c"), "", false},
-		{"two under the plain name only", cookies(SessionCookie, "a", SessionCookie, "b"), "", false},
-		{"two under the old name beside one under the new", cookies(SessionCookie, "a", newSession, "new", SessionCookie, "b"), "new", true},
-		{"an empty cookie under the new name beside the plain one", cookies(newSession, "", SessionCookie, "old"), "", true},
-		{"neither name", cookies("__Host-"+SessionCookie, "x", "other", "y"), "", false},
+		{"the name alone", cookies(hostSession, "tok"), "tok", true},
+		{"the name in lower case beside it", cookies(hostSession, "tok", "__host-backbar-session", "tok"), "tok", true},
+		{"the name in upper case beside it", rawCookie("__HOST-backbar-session=x; " + hostSession + "=tok"), "tok", true},
+		{"the name in another case alone", cookies("__host-backbar-session", "tok"), "", false},
+		{"the name twice", cookies(hostSession, "a", hostSession, "b"), "", false},
+		{"the name twice holding one token", cookies(hostSession, "a", hostSession, "a"), "", false},
+		{"the name twice on two Cookie lines", rawCookie(hostSession+"=a", hostSession+"=b"), "", false},
+		{"a space before the =", rawCookie(hostSession + " =tok"), "", false},
+		{"a space before the = beside the real one", rawCookie(hostSession + "=tok; " + hostSession + " =x"), "", false},
+		{"the name with no =", rawCookie(hostSession + "; other=1"), "", false},
+		{"the earlier __Secure- name", cookies("__Secure-vps_auth_session", "old"), "", false},
+		{"the earlier plain name", cookies("vps_auth_session", "old"), "", false},
+		{"the name without its prefix", cookies(SessionCookie, "plain"), "", false},
+		{"an empty value", cookies(hostSession, ""), "", true},
 	}
 	for _, c := range cases {
 		token, ok := m.SessionToken(c.r)
@@ -72,8 +85,7 @@ func TestSessionCookieNamesUnderTLS(t *testing.T) {
 	}
 }
 
-// Without TLS there is one name, the plain one, and a cookie under the
-// __Secure- name is no session.
+// Without TLS (development) there is one name, the plain one.
 func TestSessionCookieNameWithoutTLS(t *testing.T) {
 	m := NewManager(testSecret, time.Hour, 30*time.Minute, ".example.com", false)
 	if m.SessionName() != SessionCookie {
@@ -82,8 +94,8 @@ func TestSessionCookieNameWithoutTLS(t *testing.T) {
 	if tok, ok := m.SessionToken(cookies(SessionCookie, "plain")); !ok || tok != "plain" {
 		t.Errorf("the plain name: %q, %v", tok, ok)
 	}
-	if tok, ok := m.SessionToken(cookies(newSession, "prefixed")); ok {
-		t.Errorf("the __Secure- name was read without TLS: %q", tok)
+	if tok, ok := m.SessionToken(cookies(hostSession, "prefixed")); ok {
+		t.Errorf("the __Host- name was read without TLS: %q", tok)
 	}
 	if _, ok := m.SessionToken(cookies(SessionCookie, "a", SessionCookie, "b")); ok {
 		t.Error("two plain cookies were read")

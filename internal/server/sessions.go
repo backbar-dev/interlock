@@ -38,23 +38,23 @@ type liveSessions struct {
 	// session whose groups were worked out at or before it renews at its
 	// next request (groupsStale).
 	groupsChangedAt int64
-	// cutoffs mirrors session_cutoffs, and refused holds the old-format
-	// cookies (by the hash of their new token) already refused or whose
-	// row has been deleted, until their own expiry. Both only grow, so a
-	// refusal read from them without the write lock is final, and a
-	// refused old cookie sent again and again never waits on that lock or
-	// reaches the database (session_legacy.go).
+	// cutoffs mirrors session_cutoffs. It only grows, so a refusal read
+	// from it without the write lock is final.
 	cutoffs map[string]int64
 	// cutoffAt is each cutoff written since the gateway started, to the
 	// instant, so a sign-in under way when its address's sessions are
-	// ended starts none after (signInEnded). Unlike cutoffs, it is not
-	// part of the old-cookie conversion, and stays when that goes.
+	// ended starts none after (signInEnded).
 	cutoffAt map[string]time.Time
-	refused  map[string]time.Time
 	// ended mirrors ended_sessions: the sessions that were ended rather
 	// than left to expire, by token hash, until they would have expired
 	// (signed_out_mark.go).
 	ended map[string]store.EndedSession
+	// addrs holds each app address's own token for a session, by the
+	// token's hash, and addrsOf each session's address tokens (handoff.go).
+	// A token names its session by ID, so ending the session ends every
+	// address's cookie with it.
+	addrs   map[string]*store.SessionAddress
+	addrsOf map[int64][]string
 }
 
 // seenEvery is how often a session's last-seen time is written to the
@@ -77,10 +77,6 @@ func loadSessions(ctx context.Context, st store.Store, now time.Time) (*liveSess
 	if err != nil {
 		return nil, err
 	}
-	migrated, err := st.ListMigratedSessions(ctx, now)
-	if err != nil {
-		return nil, err
-	}
 	ended, err := st.ListEndedSessions(ctx, now)
 	if err != nil {
 		return nil, err
@@ -93,15 +89,19 @@ func loadSessions(ctx context.Context, st store.Store, now time.Time) (*liveSess
 			cut[k] = now.Unix()
 		}
 	}
-	l := &liveSessions{byHash: map[string]*store.Session{}, byID: map[int64]*store.Session{}, groupsChangedAt: cut[groupsKey], cutoffs: cut, cutoffAt: map[string]time.Time{}, refused: map[string]time.Time{}, ended: ended}
+	addrs, err := st.ListSessionAddresses(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	l := &liveSessions{byHash: map[string]*store.Session{}, byID: map[int64]*store.Session{}, groupsChangedAt: cut[groupsKey], cutoffs: cut, cutoffAt: map[string]time.Time{}, ended: ended,
+		addrs: map[string]*store.SessionAddress{}, addrsOf: map[int64][]string{}}
 	for i := range rows {
 		x := rows[i]
 		l.byHash[string(x.Hash)], l.byID[x.ID] = &x, &x
 	}
-	// A converted old cookie whose row is gone has ended.
-	for h, until := range migrated {
-		if l.byHash[h] == nil {
-			l.refused[h] = until
+	for i := range addrs {
+		if l.byID[addrs[i].SessionID] != nil {
+			l.addAddressLocked(&addrs[i])
 		}
 	}
 	return l, nil
@@ -143,24 +143,21 @@ func (s *Server) sessionLive(x *store.Session, now time.Time) bool {
 // alone, rather than signing the person out.
 var errSessionsUnavailable = errors.New("sessions unavailable")
 
-// resolveSession finds the session a request's cookie names. token is the
-// cookie value the session is known by from now on, which differs from the
-// cookie the browser sent only for an old-format cookie (legacy).
-func (s *Server) resolveSession(r *http.Request, now time.Time) (x *store.Session, token string, legacy bool, err error) {
+// resolveSession finds the session a request's cookie names, and the
+// cookie's token.
+//
+// On a request for an app address (atAddress), the cookie is that address's
+// own token, and only a token issued for that address names a session
+// there (resolveAddress).
+func (s *Server) resolveSession(r *http.Request, now time.Time) (x *store.Session, token string) {
+	if host, ok := atAddress(r); ok {
+		return s.resolveAddress(r, host, now)
+	}
 	value, ok := s.sessions.SessionToken(r)
 	if !ok {
-		return nil, "", false, nil
+		return nil, ""
 	}
 	token = value
-	if session.IsLegacy(value) {
-		// An old cookie is honoured only while it is itself valid, so a copy
-		// taken before the upgrade gains no time from the row it reaches.
-		if _, _, ok := s.sessions.ReadLegacySession(value, now); !ok {
-			return nil, "", true, nil
-		}
-		legacy = true
-		token = s.sessions.MigratedToken(value)
-	}
 	l := s.live
 	l.mu.RLock()
 	found := l.byHash[string(session.TokenHash(token))]
@@ -169,19 +166,8 @@ func (s *Server) resolveSession(r *http.Request, now time.Time) (x *store.Sessio
 		cp = *found
 	}
 	l.mu.RUnlock()
-	if found == nil && legacy {
-		got, err := s.convertLegacy(r, value, token, now)
-		if err != nil {
-			return nil, "", true, err
-		}
-		if got == nil {
-			return nil, "", true, nil
-		}
-		cp = *got
-		found = got
-	}
 	if found == nil || !s.sessionLive(&cp, now) {
-		return nil, "", legacy, nil
+		return nil, ""
 	}
 	if now.Sub(cp.LastSeen) >= seenEvery && l.markSeen(cp.ID, now) {
 		// Outside the write lock: a request never waits behind a sign-in or
@@ -192,15 +178,15 @@ func (s *Server) resolveSession(r *http.Request, now time.Time) (x *store.Sessio
 			slog.Error("session last seen", "err", logErr(err))
 		}
 	}
-	return &cp, token, legacy, nil
+	return &cp, token
 }
 
 // readSession is the only way the gateway reads a session outside /verify:
 // the session the request's cookie names, if it is live. The deploy check's
 // smoke session is no session here, so no page sees it (smoke.go).
 func (s *Server) readSession(r *http.Request, now time.Time) (*session.Identity, bool) {
-	x, _, _, err := s.resolveSession(r, now)
-	if err != nil || x == nil || x.Kind == session.KindSmoke {
+	x, _ := s.resolveSession(r, now)
+	if x == nil || x.Kind == session.KindSmoke {
 		return nil, false
 	}
 	// A session of a suspended address is refused here, as admission refuses
@@ -231,7 +217,7 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, id session
 		return err
 	}
 	var replaced []int64
-	if cur, _, _, err := s.resolveSession(r, now); err == nil && cur != nil {
+	if cur, _ := s.resolveSession(r, now); cur != nil {
 		replaced = []int64{cur.ID}
 	}
 	l := s.live
@@ -268,7 +254,7 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, id session
 	if err != nil {
 		return err
 	}
-	s.sessions.SetSession(w, token, x.Expires, now)
+	s.setSessionCookie(w, token, &x, now)
 	s.sweepSessions(r.Context(), now)
 	return nil
 }
@@ -395,7 +381,7 @@ func (s *Server) endOthersAndRotate(w http.ResponseWriter, r *http.Request, id *
 	if err != nil {
 		return nil, true, err
 	}
-	s.sessions.SetSession(w, token, x.Expires, now)
+	s.setSessionCookie(w, token, &x, now)
 	return ended, true, nil
 }
 
@@ -411,9 +397,13 @@ func (l *liveSessions) drop(ids []int64) {
 		if x := l.byID[id]; x != nil {
 			delete(l.byHash, string(x.Hash))
 			delete(l.byID, id)
-			// If the row came from an old cookie, that cookie stays refused.
-			l.refused[string(x.Hash)] = x.Expires
 		}
+		// Every address's token for the session goes with it; the database
+		// deletes their rows with the session's (ON DELETE CASCADE).
+		for _, h := range l.addrsOf[id] {
+			delete(l.addrs, h)
+		}
+		delete(l.addrsOf, id)
 	}
 	l.mu.Unlock()
 }

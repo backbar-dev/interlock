@@ -10,6 +10,7 @@ import (
 
 	"github.com/backbar-dev/interlock/internal/authz"
 	"github.com/backbar-dev/interlock/internal/config"
+	"github.com/backbar-dev/interlock/internal/session"
 )
 
 // signedOutCookie returns the sign-out mark a response sets: under its
@@ -69,6 +70,23 @@ func TestSignOutMarksTheMomentForTheSites(t *testing.T) {
 }
 
 // markOn returns the sign-out mark a response sets, as Unix seconds, or -1.
+// anyHost is anyGuard's address.
+const anyHost = anyApp + ".example.com"
+
+// addressCopy is a browser holding only c's cookies at anyHost, which
+// follows no hand-off.
+func addressCopy(t *testing.T, srv *Server, c *client) *client {
+	t.Helper()
+	jar := map[string]*http.Cookie{}
+	for k, v := range c.at[anyHost] {
+		jar[k] = v
+	}
+	cp := newClient(t, srv.Handler())
+	cp.noHandoff = true
+	cp.at = map[string]map[string]*http.Cookie{anyHost: jar}
+	return cp
+}
+
 func markOn(t *testing.T, rec interface{ Result() *http.Response }) int64 {
 	t.Helper()
 	ck := signedOutCookie(rec)
@@ -97,13 +115,16 @@ func TestEndedSessionIsMarkedOnTheWayToSignIn(t *testing.T) {
 	phone, laptop := newClient(t, srv.Handler()), newClient(t, srv.Handler())
 	loginAs(t, phone, sender, "amy@example.com", nil)
 	loginAs(t, laptop, sender, "amy@example.com", nil)
+	anyGuard(t, srv)
+	laptop.handOff(t, anyHost)
 	ended := time.Now().Add(time.Minute).Truncate(time.Second)
 	srv.now = func() time.Time { return ended }
 	phone.postForm("/logout", url.Values{"everywhere": {"1"}})
 
 	later := ended.Add(time.Minute)
 	srv.now = func() time.Time { return later }
-	copyOf := clientWith(t, srv, laptop.cookies["vps_auth_session"])
+	copyOf := clientWith(t, srv, laptop.cookies[session.SessionCookie])
+	atAddr := addressCopy(t, srv, laptop)
 	rec := verifyAny(t, srv, laptop)
 	if rec.Code != http.StatusFound {
 		t.Fatalf("the ended session still verifies: %d", rec.Code)
@@ -116,14 +137,14 @@ func TestEndedSessionIsMarkedOnTheWayToSignIn(t *testing.T) {
 		t.Errorf("mark on the sign-in page = %d, want %d", got, ended.Unix())
 	}
 	// A browser that already has as recent a mark is not sent another.
-	again := clientWith(t, srv, copyOf.cookies["vps_auth_session"])
-	again.cookies["vps_signed_out"] = &http.Cookie{Name: "vps_signed_out", Value: strconv.FormatInt(ended.Unix(), 10)}
+	again := addressCopy(t, srv, atAddr)
+	again.at[anyHost]["vps_signed_out"] = &http.Cookie{Name: "vps_signed_out", Value: strconv.FormatInt(ended.Unix(), 10)}
 	if got := markOn(t, verifyAny(t, srv, again)); got != -1 {
 		t.Errorf("a browser with the mark already was sent it again: %d", got)
 	}
 	// An older mark (planted, or from an earlier sign-out) does not hold it back.
-	again = clientWith(t, srv, copyOf.cookies["vps_auth_session"])
-	again.cookies["vps_signed_out"] = &http.Cookie{Name: "vps_signed_out", Value: strconv.FormatInt(ended.Unix()-1, 10)}
+	again = addressCopy(t, srv, atAddr)
+	again.at[anyHost]["vps_signed_out"] = &http.Cookie{Name: "vps_signed_out", Value: strconv.FormatInt(ended.Unix()-1, 10)}
 	if got := markOn(t, verifyAny(t, srv, again)); got != ended.Unix() {
 		t.Errorf("an older mark held back the new one: %d", got)
 	}
@@ -141,10 +162,11 @@ func TestEveryEndingIsMarked(t *testing.T) {
 	user, admin := newClient(t, srv.Handler()), newClient(t, srv.Handler())
 	loginAs(t, user, sender, "amy@example.com", nil)
 	loginAs(t, admin, sender, "admin@example.com", nil)
+	user.handOff(t, anyHost)
 	srv.now = func() time.Time { return time.Now().Add(time.Second) }
 	csrf := adminCSRF(t, admin, "/admin/access?email=amy%40example.com")
 	admin.postForm("/admin/sessions/end", url.Values{"csrf": {csrf}, "email": {"amy@example.com"}})
-	stolen := map[string]*http.Cookie{"vps_auth_session": user.cookies["vps_auth_session"]}
+	stolen := addressCopy(t, srv, user).at[anyHost]
 	if markOn(t, verifyAny(t, srv, user)) < 0 {
 		t.Error("an administrator's ending set no mark")
 	}
@@ -153,7 +175,7 @@ func TestEveryEndingIsMarked(t *testing.T) {
 		t.Fatal(err)
 	}
 	restarted.now = srv.now
-	rc := &client{t: t, h: restarted.Handler(), cookies: stolen}
+	rc := &client{t: t, h: restarted.Handler(), cookies: map[string]*http.Cookie{}, at: map[string]map[string]*http.Cookie{anyHost: stolen}, noHandoff: true}
 	if markOn(t, verifyAny(t, restarted, rc)) < 0 {
 		t.Error("after a restart, the ended session set no mark")
 	}
@@ -163,7 +185,9 @@ func TestEveryEndingIsMarked(t *testing.T) {
 	phone, laptop := newClient(t, srv.Handler()), newClient(t, srv.Handler())
 	loginAs(t, phone, sender, "bob@example.com", nil)
 	loginAs(t, laptop, sender, "bob@example.com", nil)
-	oldLaptop := clientWith(t, srv, laptop.cookies["vps_auth_session"])
+	phone.handOff(t, anyHost)
+	laptop.handOff(t, anyHost)
+	oldLaptop := addressCopy(t, srv, laptop)
 	csrf = adminCSRF(t, laptop, "/sessions?confirm=others")
 	laptop.postForm("/sessions/end-others", url.Values{"csrf": {csrf}})
 	if markOn(t, verifyAny(t, srv, phone)) < 0 {
@@ -179,6 +203,7 @@ func TestEveryEndingIsMarked(t *testing.T) {
 	// The keyed ending a passkey's removal and a card's withdrawal use.
 	tab := newClient(t, srv.Handler())
 	loginAs(t, tab, sender, "cat@example.com", nil)
+	tab.handOff(t, anyHost)
 	if err := srv.endSessions(context.Background(), "cat@example.com", srv.now()); err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +224,9 @@ func TestExpiryIsNotMarked(t *testing.T) {
 	if rec := verifyAny(t, srv, c); rec.Code != http.StatusFound || markOn(t, rec) != -1 {
 		t.Errorf("an expired session: %d, mark %d; want sign-in and no mark", rec.Code, markOn(t, rec))
 	}
-	forged := clientWith(t, srv, &http.Cookie{Name: "vps_auth_session", Value: "not-a-session"})
+	forged := newClient(t, srv.Handler())
+	forged.noHandoff = true
+	forged.at = map[string]map[string]*http.Cookie{anyHost: {session.SessionCookie: {Name: session.SessionCookie, Value: "not-a-session"}}}
 	if markOn(t, verifyAny(t, srv, forged)) != -1 {
 		t.Error("a cookie that names no session was marked")
 	}
@@ -208,18 +235,19 @@ func TestExpiryIsNotMarked(t *testing.T) {
 	srv.now = time.Now
 	d := newClient(t, srv.Handler())
 	loginAs(t, d, sender, "bob@example.com", nil)
+	d.handOff(t, anyHost)
 	if err := srv.endSessions(context.Background(), "bob@example.com", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	dCookie := d.cookies["vps_auth_session"]
+	dCookie := d.at[anyHost][session.SessionCookie]
 	if markOn(t, verifyAny(t, srv, d)) < 0 {
 		t.Fatal("the ending set no mark")
 	}
-	d.cookies["vps_auth_session"] = dCookie
+	d.at[anyHost][session.SessionCookie] = dCookie
 	srv.now = func() time.Time { return gone }
 	// Past the session's own expiry the record no longer counts, even
 	// before it is swept.
-	if markOn(t, verifyAny(t, srv, clientWith(t, srv, d.cookies["vps_auth_session"]))) != -1 {
+	if markOn(t, verifyAny(t, srv, addressCopy(t, srv, d))) != -1 {
 		t.Error("an ended session past its expiry was marked before the sweep")
 	}
 	srv.sweepSessions(context.Background(), gone)
@@ -280,7 +308,8 @@ func TestFailedEndingIsNotMarked(t *testing.T) {
 	if got := markOn(t, verifyAny(t, srv, c)); got != second.Unix() {
 		t.Errorf("mark = %d, want the later ending (%d)", got, second.Unix())
 	}
-	if got, _ := srv.store.ListEndedSessions(context.Background(), second); len(got) != 1 {
+	// One record for the session, and one for the address's own cookie.
+	if got, _ := srv.store.ListEndedSessions(context.Background(), second); len(got) != 2 {
 		t.Fatalf("%d records", len(got))
 	} else {
 		for _, x := range got {

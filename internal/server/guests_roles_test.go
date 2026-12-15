@@ -225,14 +225,12 @@ func guestOnlyServer(t *testing.T, released time.Time) (*Server, *captureSender)
 // was made under ALLOWED_EMAIL_DOMAINS=*, so each is a staff session. At its
 // next request a member of the public becomes a guest with the same
 // Remote-Roles, the owner (Administrator by name) becomes a member and keeps
-// Administrator, the gateway's administrator stays one, and an old signed
-// cookie converts and carries over as well. A remembered session gives up the
-// remember-me lifetime.
+// Administrator, and the gateway's administrator stays one. A remembered
+// session gives up the remember-me lifetime.
 func TestUpgradeSignsNobodyOutOnAGuestOnlyServer(t *testing.T) {
 	// Standard build only: signs in through /request, which the demonstration build closes.
 	standardOnly(t)
-	// Old cookies were issued only before legacyCutoff.
-	now := legacyCutoff.Add(-time.Hour)
+	now := time.Date(2026, time.November, 30, 11, 0, 0, 0, time.UTC)
 	released := now.Add(-time.Minute)
 	srv, _ := guestOnlyServer(t, released)
 	srv.now = func() time.Time { return now }
@@ -245,9 +243,8 @@ func TestUpgradeSignsNobodyOutOnAGuestOnlyServer(t *testing.T) {
 	remembered := mint("keeper@bigpond.com", 60*24*time.Hour)
 	owner := mint("owner@example.net", 30*24*time.Hour)
 	admin := mintSession(t, srv, session.Identity{Email: "admin@example.com", Groups: authz.RoleAdmin, Auth: before}, 30*24*time.Hour)
-	old := clientWith(t, srv, legacyCookie(t, srv, session.Identity{Email: "old@outlook.com", Groups: authz.RoleUser, Iat: before, Auth: before, TTL: int64((30 * 24 * time.Hour).Seconds())}, time.Unix(before, 0).Add(30*24*time.Hour)))
 
-	for name, c := range map[string]*client{"public": public, "remembered": remembered, "owner": owner, "admin": admin, "old cookie": old} {
+	for name, c := range map[string]*client{"public": public, "remembered": remembered, "owner": owner, "admin": admin} {
 		rec := c.get("/verify", guard)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s was not admitted after the upgrade: %d to %q", name, rec.Code, rec.Header().Get("Location"))
@@ -263,7 +260,6 @@ func TestUpgradeSignsNobodyOutOnAGuestOnlyServer(t *testing.T) {
 	}
 	check("public", public, session.KindGuest, "user")
 	check("remembered", remembered, session.KindGuest, "user")
-	check("old cookie", old, session.KindGuest, "user")
 	check("owner", owner, session.KindMember, "admin,user")
 	check("admin", admin, "", "user")
 	if id := sessionOf(t, srv, remembered); id.TTL != int64(srv.cfg.SessionTTL.Seconds()) {
@@ -275,7 +271,7 @@ func TestUpgradeSignsNobodyOutOnAGuestOnlyServer(t *testing.T) {
 	if !isAdminSession(sessionOf(t, srv, admin)) {
 		t.Error("the gateway's administrator lost the admin tier")
 	}
-	for _, e := range []string{"reader@gmail.com", "keeper@bigpond.com", "owner@example.net", "admin@example.com", "old@outlook.com"} {
+	for _, e := range []string{"reader@gmail.com", "keeper@bigpond.com", "owner@example.net", "admin@example.com"} {
 		if liveCount(srv, e) != 1 {
 			t.Errorf("%s has %d sessions, want 1", e, liveCount(srv, e))
 		}
@@ -312,7 +308,7 @@ func TestCarryOverIsOnlyForOldStaffSessions(t *testing.T) {
 	signedOut := func(t *testing.T, srv *Server, c *client, what string) {
 		t.Helper()
 		rec := c.get("/verify", guard)
-		if rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login") {
+		if rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 			t.Errorf("%s: %d to %q, want sign-in", what, rec.Code, rec.Header().Get("Location"))
 		}
 	}
@@ -514,7 +510,7 @@ func TestGuestsStrandedByTheManifestAreKept(t *testing.T) {
 	// Taking guests off the app is a decision: the guest session ends.
 	noGuestsAnywhere(t, back)
 	c2 := clientWith(t, back, g.cookies[session.SessionCookie])
-	if rec := c2.get("/verify", guardFor("p")); rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login") {
+	if rec := c2.get("/verify", guardFor("p")); rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Errorf("guest once guests were taken off p = %d to %q, want sign-in", rec.Code, rec.Header().Get("Location"))
 	}
 }
@@ -751,7 +747,7 @@ func TestRecheckStrandedWithOrphanAfterAdminRemoval(t *testing.T) {
 		t.Error("an assignment for an app gone before the previous start counts as stranded")
 	}
 	rec := g.get("/verify", guardFor("enquiries"))
-	if rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login") || liveCount(srv, "applicant@gmail.com") != 0 {
+	if rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) || liveCount(srv, "applicant@gmail.com") != 0 {
 		t.Errorf("guest after guests were taken off enquiries = %d to %q, %d live; want signed out", rec.Code, rec.Header().Get("Location"), liveCount(srv, "applicant@gmail.com"))
 	}
 }
