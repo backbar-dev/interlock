@@ -8,7 +8,7 @@
   package: ./internal/server
   tags: demo
   tests:
-    - TestDemoCodePageLoadsCodeJS
+    - TestDemoCodePageScripts
   find: |
     	if codePages[asked] || codePages[page] {
   replace: |

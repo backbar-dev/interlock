@@ -1,0 +1,17 @@
+# The demonstration sign-in (G98)
+
+- id: SM665
+  control: "No session ever carries a throwaway delivery's address."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoNoSessionForADelivery
+  find: |
+    	if strings.HasSuffix(strings.ToLower(email), "@"+demo.DeliveryDomain) {
+    		return errGrantGone
+  replace: |
+    	if false {
+    		return errGrantGone

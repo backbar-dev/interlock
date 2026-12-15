@@ -137,7 +137,7 @@ func run() error {
 	}
 
 	// The mail transport: the configured one in the standard build, the
-	// capture transport in a demonstration build (build_*.go).
+	// gateway's own mailbox in a demonstration build (build_*.go).
 	sender, err := newSender(cfg, st)
 	if err != nil {
 		return fmt.Errorf("email: %w", err)
@@ -211,7 +211,7 @@ func run() error {
 		return net.DefaultResolver.LookupNetIP(ctx, "ip", h)
 	}
 	publicLn, membersLns := splitMembers(ctx, cfg, publicLn, resolve, net.InterfaceAddrs, net.Listen)
-	// A demonstration build's personas API (build_demo.go); nothing in the
+	// A demonstration build's sign-in (build_demo.go); nothing in the
 	// standard build.
 	publicLn, stopDemo, err := startDemo(ctx, cfg, srv, st, guard, publicLn, errCh)
 	if err != nil {

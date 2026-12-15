@@ -8,7 +8,7 @@
   package: ./internal/server
   tags: demo
   tests:
-    - TestDemoSendAndSwitchAreSameOrigin
+    - TestDemoSendIsSameOriginWithTheFormToken
   find: |
     func (s *Server) handleDemoSend(w http.ResponseWriter, r *http.Request) {
     	if !s.requireSameOrigin(w, r) {

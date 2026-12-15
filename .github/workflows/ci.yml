@@ -177,9 +177,7 @@ jobs:
         run: scripts/e2e.sh
       - name: Demonstration end to end
         # The demonstration build: the demonstration image, the production
-        # Caddy and stand-ins for the Front desk and its capture listener.
-        # It proves Caddy cannot reach the personas API (P14), which the
-        # demonstration gateway's serving depends on, so it is a step of
-        # this required job rather than a job of its own (a skipped job
-        # counts as passing).
+        # Caddy and one app. A visitor signs in as each shared account and
+        # switches between them. It is a step of this required job rather
+        # than a job of its own (a skipped job counts as passing).
         run: scripts/e2e-demo.sh

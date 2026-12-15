@@ -174,10 +174,10 @@ func (s *Server) pageScripts(data pageData) string {
 
 // codePages are the pages with a code field, which use /code.js.
 var codePages = map[string]bool{"code": true, "invite": true, "totp": true, "totp_setup": true, "passkey_confirm": true,
-	// A demonstration build's persona page, whose button sends a proof of
+	// A demonstration build's sign-in page, whose button sends a proof of
 	// work when the site is paused (signin_demo.go); no standard page has
 	// this name.
-	"demo_start": true}
+	"demo_login": true}
 
 // pages holds each page template composed with the shared base layout.
 type pages map[string]*template.Template

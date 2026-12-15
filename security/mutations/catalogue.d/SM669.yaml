@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM669
+  control: "Your sessions is closed in the demonstration build."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoSessionsAreClosed
+  find: |
+    	"/break": true, "/account/delete": true, "/totp": true, "/admin": true, "/sessions": true,
+  replace: |
+    	"/break": true, "/account/delete": true, "/totp": true, "/admin": true,

@@ -76,6 +76,9 @@ func TestSignInSetsTheSecureNameAndExpiresTheOld(t *testing.T) {
 // browser, outranked, until it expires or an answer from the sign-in host
 // expires it.
 func TestOldSessionNameStaysSignedInAndMovesAtRenewal(t *testing.T) {
+	// Your sessions and "Sign out on every device" are closed in the
+	// demonstration build, whose visitors share accounts.
+	standardOnly(t)
 	srv, sender := tlsServer(t)
 	guard := anyGuard(t, srv)
 	signedIn := newClient(t, srv.Handler())
@@ -222,6 +225,9 @@ func TestSignOutClearsBothNames(t *testing.T) {
 // A session ended elsewhere, held under the old name, is cleared under both
 // names on the way to sign-in and marked under both.
 func TestEndedSessionUnderTheOldNameIsClearedAndMarked(t *testing.T) {
+	// Your sessions and "Sign out on every device" are closed in the
+	// demonstration build, whose visitors share accounts.
+	standardOnly(t)
 	srv, sender := tlsServer(t)
 	guard := anyGuard(t, srv)
 	phone, laptop := newClient(t, srv.Handler()), newClient(t, srv.Handler())

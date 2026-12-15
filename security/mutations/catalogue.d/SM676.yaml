@@ -1,0 +1,15 @@
+# Framing (G66)
+
+- id: SM676
+  control: "No response may be framed, in either build."
+  row: G66
+  asvs: V3.4.6
+  file: internal/server/server.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoFraming
+  find: |
+    		h.Set("X-Frame-Options", "DENY")
+  replace: |
+    		_ = h

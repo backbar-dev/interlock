@@ -60,9 +60,9 @@ type Server struct {
 	roleUse *roleUseLog   // each person's last admission to each app (access_review.go)
 	members *membersAPI   // the members endpoint (see members_api.go)
 	live    *liveSessions // the signed-in sessions (see sessions.go)
-	// personas is a demonstration build's personas API (personas_demo.go);
-	// an empty struct in the standard build.
-	personas     personasField
+	// demo is a demonstration build's sign-in (signin_demo.go); an empty
+	// struct in the standard build.
+	demo         demoField
 	mailSlots    chan struct{}  // emails being sent (see sendMail)
 	noticeSlots  chan struct{}  // security notices being sent (see sendNotice)
 	renders      *renderLimiter // drawing slots, renderSlots outside tests (render_slots.go)
@@ -402,10 +402,8 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
-		// X-Frame-Options: DENY in the standard build; a demonstration build
-		// sends none and lets the Front desk frame its sign-in pages
-		// (frameHeaders, signin_demo.go).
-		w = s.frameHeaders(w, r)
+		// No response may be framed, in either build.
+		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cache-Control", "no-store")
 		h.Set("Content-Security-Policy", s.csp)

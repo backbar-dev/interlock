@@ -14,7 +14,7 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/assertion` | 3 | 590 | 401 |
 | `internal/authz` | 1 | 314 | 211 |
 | `internal/breakglass` | 9 | 1947 | 1464 |
-| `internal/config` | 7 | 1669 | 1129 |
+| `internal/config` | 7 | 1591 | 1070 |
 | `internal/netsplit` | 1 | 130 | 91 |
 | `internal/otp` | 1 | 56 | 36 |
 | `internal/passkey` | 1 | 553 | 355 |
@@ -22,10 +22,10 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/ratelimit` | 1 | 398 | 254 |
 | `internal/roles` | 2 | 975 | 682 |
 | `internal/secretbox` | 1 | 184 | 113 |
-| `internal/session` | 5 | 899 | 514 |
+| `internal/session` | 5 | 900 | 514 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (39 of its 110 files, below) | 39 | 11715 | 7988 |
-| **Total** | **74** | **20275** | **13764** |
+| `internal/server` (39 of its 109 files, below) | 39 | 11720 | 7991 |
+| **Total** | **74** | **20203** | **13708** |
 
 The files of `internal/server` counted:
 
@@ -60,13 +60,13 @@ The files of `internal/server` counted:
 | `route_access.go` | 147 | 114 |
 | `sealed_reseal.go` | 68 | 47 |
 | `seen_browser.go` | 117 | 70 |
-| `server.go` | 420 | 290 |
+| `server.go` | 418 | 290 |
 | `session_legacy.go` | 248 | 136 |
 | `sessions.go` | 470 | 332 |
-| `sessions_end.go` | 345 | 255 |
+| `sessions_end.go` | 346 | 255 |
 | `signed_identity.go` | 167 | 114 |
 | `signed_out_mark.go` | 90 | 56 |
-| `signin_code.go` | 762 | 446 |
+| `signin_code.go` | 768 | 449 |
 | `totp_replay.go` | 75 | 46 |
 | `totp_setup.go` | 581 | 441 |
 | `verify.go` | 429 | 224 |
@@ -124,18 +124,13 @@ without a method answers every method.
 | public | 44 |
 | admin (behind requireAdmin) | 79 |
 | members listener | 2 |
-| **Total** | **135** |
+| **Total** | **130** |
 
 | Listener | Pattern | Handler |
 |---|---|---|
-| personas listener (demonstration build only) | `POST /v1/demo/workspaces` | `p.handleCreate` |
-| personas listener (demonstration build only) | `GET /v1/demo/workspaces/{id}` | `p.handleGet` |
-| personas listener (demonstration build only) | `POST /v1/demo/workspaces/{id}/revoke` | `p.handleRevoke` |
-| personas listener (demonstration build only) | `POST /v1/demo/workspaces/{id}/handoffs` | `p.handleHandoff` |
-| personas listener (demonstration build only) | `/` | `an inline function` |
-| public (demonstration build only) | `GET /demo/frame.js` | `s.handleDemoFrameJS` |
-| public (demonstration build only) | `POST /demo/start` | `s.handleDemoStart` |
+| public (demonstration build only) | `GET /demo/panel.js` | `s.handleDemoPanelJS` |
 | public (demonstration build only) | `POST /demo/send` | `s.handleDemoSend` |
+| public (demonstration build only) | `GET /demo/switch` | `s.handleDemoSwitchPage` |
 | public (demonstration build only) | `POST /demo/switch` | `s.handleDemoSwitch` |
 | public (demonstration build only) | `GET /demo/code` | `s.handleDemoCode` |
 | public | `GET /verify` | `s.handleVerify` |
@@ -283,7 +278,7 @@ those two functions that calls either is a way in, and is listed here.
 The environment variables `internal/config` reads, found by its calls to `getenv`, `getbool`, `getint`,
 `getdur`, `gethexkey` and `getrate`, its rate-limit table, and `os.Getenv` and `os.LookupEnv`.
 
-68 settings are read by name, and 3 more are named after an app or a group.
+62 settings are read by name, and 3 more are named after an app or a group.
 
 | Setting |
 |---|
@@ -305,15 +300,9 @@ The environment variables `internal/config` reads, found by its calls to `getenv
 | `DATA_ENCRYPTION_KEY` |
 | `DATA_ENCRYPTION_KEY_PREVIOUS` |
 | `DEFAULT_REDIRECT` |
-| `DEMO_CAPTURE_SMTP` |
 | `DEMO_DOMAIN` |
-| `DEMO_FRAME_ORIGIN` |
-| `DEMO_MAX_WORKSPACES` |
 | `DEMO_MODE` |
-| `DEMO_PERSONAS_LISTEN` |
-| `DEMO_PERSONAS_SUBNET` |
 | `DEMO_PERSONA_ROLES_FILE` |
-| `DEMO_WORKSPACE_MAX_AGE` |
 | `DISPLAY_TIMEZONE` |
 | `DOMAIN` |
 | `EMAIL_BACKEND` |

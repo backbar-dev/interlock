@@ -8,7 +8,7 @@
   package: ./internal/server
   tags: demo
   tests:
-    - TestDemoSendAndSwitchAreSameOrigin
+    - TestDemoSwitch
   find: |
     func (s *Server) handleDemoSwitch(w http.ResponseWriter, r *http.Request) {
     	if !s.requireSameOrigin(w, r) {

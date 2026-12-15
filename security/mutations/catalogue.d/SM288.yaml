@@ -8,8 +8,12 @@
   package: ./internal/server
   tags: demo
   tests:
-    - TestDemoSendNeedsTheFormToken
+    - TestDemoSendIsSameOriginWithTheFormToken
   find: |
-    	if !s.sessions.VerifyCSRF(r, r.PostFormValue("csrf"), s.now()) {
+    	// that carries neither Origin nor Sec-Fetch-Site.
+    	now := s.now()
+    	if !s.sessions.VerifyCSRF(r, r.PostFormValue("csrf"), now) {
   replace: |
-    	if false && !s.sessions.VerifyCSRF(r, r.PostFormValue("csrf"), s.now()) {
+    	// that carries neither Origin nor Sec-Fetch-Site.
+    	now := s.now()
+    	if false && !s.sessions.VerifyCSRF(r, r.PostFormValue("csrf"), now) {

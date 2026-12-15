@@ -6,18 +6,15 @@ import (
 	"context"
 	"database/sql"
 	"net"
-	"net/http"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/backbar-dev/interlock/internal/config"
-	"github.com/backbar-dev/interlock/internal/email"
+	"github.com/backbar-dev/interlock/internal/demo"
 	"github.com/backbar-dev/interlock/internal/restoreguard"
 	"github.com/backbar-dev/interlock/internal/server"
 	"github.com/backbar-dev/interlock/internal/store"
@@ -45,15 +42,10 @@ func TestCheckConfigRefusesProductionInTheDemoBuild(t *testing.T) {
 	}
 	t.Setenv("DEMO_MODE", "on")
 	t.Setenv("DEMO_DOMAIN", "demo.test")
-	t.Setenv("DEMO_FRAME_ORIGIN", "https://www.demo.test")
 	t.Setenv("AUTH_PUBLIC_URL", "https://auth.demo.test")
 	t.Setenv("DOMAIN", "demo.test")
 	t.Setenv("EMAIL_BACKEND", "capture")
-	t.Setenv("DEMO_PERSONAS_LISTEN", "172.30.0.2:8082")
-	t.Setenv("DEMO_PERSONAS_SUBNET", "172.30.0.0/24")
-	t.Setenv("DEMO_PERSONAS_TOKEN_HASH", strings.Repeat("ab", 32))
 	t.Setenv("DEMO_PERSONA_ROLES_FILE", "/etc/vps-auth/persona-roles.tsv")
-	t.Setenv("DEMO_CAPTURE_SMTP", "172.30.0.3:2525")
 	// An unmarked database (a standard gateway's) is refused.
 	path := filepath.Join(dir, "auth.db")
 	db, err := sql.Open("sqlite", "file:"+path)
@@ -69,19 +61,14 @@ func TestCheckConfigRefusesProductionInTheDemoBuild(t *testing.T) {
 	}
 }
 
-// The extended workflow must run the demonstration check unconditionally
-// and cannot publish. The ordinary publisher may only ship the standard
-// binary. Any future demonstration publisher must require the e2e job.
-func TestServingWaitsForTheCaddyCheck(t *testing.T) {
-	if buildIncomplete() != nil {
-		return // not serving: nothing to guard
-	}
-	if caddyCheckPending {
-		t.Fatal("buildIncomplete lets the demonstration gateway serve while the check that Caddy cannot reach the personas listener is pending")
-	}
+// The extended workflow must run the demonstration's end-to-end check
+// unconditionally and cannot publish. The ordinary publisher may only ship
+// the standard binary. Any future demonstration publisher must require the
+// e2e job.
+func TestCIRunsTheDemonstrationEndToEnd(t *testing.T) {
 	src, err := os.ReadFile("e2e/demo/demo_test.go")
-	if err != nil || !strings.Contains(string(src), "func TestCaddyCannotReachThePersonasListener(") {
-		t.Fatal("the demonstration gateway serves, but e2e/demo has no TestCaddyCannotReachThePersonasListener")
+	if err != nil || !strings.Contains(string(src), "func TestVisitorSignsInAsEachAccount(") {
+		t.Fatal("e2e/demo has no TestVisitorSignsInAsEachAccount")
 	}
 	raw, err := os.ReadFile(".github/workflows/ci.yml")
 	if err != nil {
@@ -197,7 +184,7 @@ func writesScripts(run string) bool {
 	return false
 }
 
-// ciJob is what TestServingWaitsForTheCaddyCheck reads of a CI job.
+// ciJob is what TestCIRunsTheDemonstrationEndToEnd reads of a CI job.
 type ciJob struct {
 	cond            string
 	continueOnError bool
@@ -290,9 +277,10 @@ func stepKey(st *ciStep, key, val string) {
 	}
 }
 
-// startDemo opens the personas listener at its one address and returns the
-// public listener refusing connections that arrive on that address.
-func TestStartDemoSplitsTheListeners(t *testing.T) {
+// startDemo gives the two shared accounts exactly the roles of the role
+// map, joins the mailbox to the server, and leaves the public listener as it
+// is: nothing else listens.
+func TestStartDemoGivesTheAccountsTheirRoles(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, body string) string {
 		p := filepath.Join(dir, name)
@@ -304,83 +292,59 @@ func TestStartDemoSplitsTheListeners(t *testing.T) {
 	cfg := &config.Config{
 		PublicURL: "https://auth.demo.test", Domain: "demo.test", CookieDomain: "demo.test",
 		SessionSecret: []byte("0123456789abcdef0123456789abcdef"), SessionTTL: time.Hour, SessionRenew: time.Minute,
-		SessionRememberTTL: time.Hour, SessionMaxAge: time.Hour, EmailBackend: "log",
-		DataEncryptionKey:       make([]byte, 32),
-		AppRolesFile:            write("app-roles.tsv", "club\tuser\tUser\tclub.{$DOMAIN}\n"),
-		DemoPersonaRolesFile:    write("persona-roles.tsv", "member\tclub\tuser\nvolunteer\tclub\tuser\nadmin\tclub\tuser\n"),
-		DemoPersonasTokenHashes: []string{strings.Repeat("ab", 32)},
-		DemoVisitMaxAge:         time.Hour, DemoMaxVisits: 5,
-		OTPLength: 6, OTPTTL: 10 * time.Minute, OTPMaxAttempts: 5,
+		SessionRememberTTL: time.Hour, SessionMaxAge: time.Hour, EmailBackend: "capture",
+		DataEncryptionKey:    make([]byte, 32),
+		AppRolesFile:         write("app-roles.tsv", "club\tuser\tUser\tclub.{$DOMAIN}\nclub\tadmin\tAdministrator\tclub.{$DOMAIN}\n"),
+		DemoPersonaRolesFile: write("persona-roles.tsv", "admin\tclub\tadmin\nadmin\tclub\tuser\nmember\tclub\tuser\n"),
+		OTPLength:            6, OTPTTL: 10 * time.Minute, OTPMaxAttempts: 5,
 	}
-	cfg.DemoPersonasSubnet = mustPrefix(t, "127.0.0.0/8")
-	// A free port for the personas listener, on 127.0.0.1.
-	probe, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.DemoPersonasListen = probe.Addr().String()
-	probe.Close()
 	config.FillRateLimits(cfg)
 	st, err := store.OpenSQLite(filepath.Join(dir, "auth.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	sender, _ := email.New(email.Config{Backend: "log"})
+	if _, err := newSender(&config.Config{EmailBackend: "log"}, st); err == nil {
+		t.Error("a transport other than capture was accepted")
+	}
+	sender, err := newSender(cfg, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := sender.(*demo.Mailbox); !ok {
+		t.Fatalf("the demonstration's sender is %T", sender)
+	}
 	srv, err := server.New(cfg, st, sender)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The public listener on every address: a connection to 127.0.0.1,
-	// the personas address, must be refused; one to ::1 accepted.
-	public, err := net.Listen("tcp", ":0")
+	public, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	errCh := make(chan error, 4)
-	wrapped, stop, err := startDemo(ctx, cfg, srv, st, restoreguard.Open("", st, time.Now), public, errCh)
+	defer public.Close()
+	ln, stop, err := startDemo(context.Background(), cfg, srv, st, restoreguard.Open("", st, time.Now), public, make(chan error, 1))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer stop(context.Background())
-	hs := &http.Server{Handler: srv.Handler()}
-	go hs.Serve(wrapped)
-	defer hs.Close()
-	port := public.Addr().(*net.TCPAddr).Port
-	get := func(host string) error {
-		c := &http.Client{Timeout: 2 * time.Second}
-		res, err := c.Get("http://" + net.JoinHostPort(host, itoa(port)) + "/healthz")
-		if err == nil {
-			res.Body.Close()
-		}
-		return err
+	if ln != public {
+		t.Error("startDemo changed the public listener")
 	}
-	if err := get("127.0.0.1"); err == nil {
-		t.Error("the public listener answered on the personas address")
-	}
-	if err := get("::1"); err != nil {
-		t.Skipf("no IPv6 loopback to show the public listener still serves: %v", err)
-	}
-	// The personas listener answers at its address (401 without a token).
-	res, err := (&http.Client{Timeout: 2 * time.Second}).Post("http://"+cfg.DemoPersonasListen+"/v1/demo/workspaces", "", nil)
-	if err != nil {
-		t.Fatalf("the personas listener: %v", err)
-	}
-	res.Body.Close()
-	if res.StatusCode != http.StatusUnauthorized {
-		t.Errorf("the personas listener answered %d without a token", res.StatusCode)
-	}
-}
-
-func mustPrefix(t *testing.T, s string) netip.Prefix {
-	t.Helper()
-	p, err := netip.ParsePrefix(s)
+	as, err := st.ListRoleAssignments(context.Background(), "club")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return p
+	got := map[string]bool{}
+	for _, a := range as {
+		got[a.Ref+" "+a.Role] = true
+	}
+	if len(got) != 3 || !got["admin@example.com admin"] || !got["admin@example.com user"] || !got["member@example.com user"] {
+		t.Errorf("the accounts' roles: %v", got)
+	}
+	// A role the manifest does not declare stops the start.
+	cfg.DemoPersonaRolesFile = write("bad-roles.tsv", "admin\tclub\towner\nmember\tclub\tuser\n")
+	if _, _, err := startDemo(context.Background(), cfg, srv, st, nil, public, nil); err == nil || !strings.Contains(err.Error(), "does not declare") {
+		t.Errorf("an undeclared role: %v", err)
+	}
 }
-
-func itoa(n int) string { return strconv.Itoa(n) }

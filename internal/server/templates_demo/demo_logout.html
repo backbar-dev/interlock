@@ -1,0 +1,7 @@
+{{define "title"}}{{.Demo.Title}}{{end}}
+{{define "content"}}
+<h1>{{.Demo.Title}}</h1>
+<p class="sub">{{.Demo.Body}}</p>
+<form method="post" action="/logout">{{if .Redirect}}<input type="hidden" name="rd" value="{{.Redirect}}">{{end}}<button type="submit">Sign out</button></form>
+<div class="links"><a href="/welcome">Cancel</a></div>
+{{end}}

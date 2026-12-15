@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM673
+  control: "The code panel shows only the code that is live for the delivery."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoPanelShowsTheLiveCode
+  find: |
+    				return err == nil && live && code != "" && h == s.hashCode(code)
+  replace: |
+    				return err == nil && code != "" && (live || h != "" || true)

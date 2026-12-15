@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM671
+  control: "The switch link takes exactly one account."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoSwitch
+  find: |
+    	if len(q["as"]) != 1 {
+  replace: |
+    	if len(q["as"]) == 0 {

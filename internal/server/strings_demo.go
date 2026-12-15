@@ -1,43 +1,49 @@
 //go:build demo
 
 // The demonstration build's end-user strings, kept here and nowhere else.
-// The owner approved every string below as written on 8 December 2026
-// (relayed by the Interlock owner session), including the in-frame /login
-// page as the destination of "Choose another member" and "Return to the
-// Front desk".
+// The strings marked "approved 8 December 2026" were approved by the owner
+// as written (relayed by the Interlock owner session). Every other string is
+// a draft for the owner's approval, listed with the old strings in the
+// handover's evidence/2026-12-15-demo-signin/STRINGS.md.
 
 package server
 
 const (
-	// The persona sign-in page (/demo/start).
-	msgDemoStartTitle  = "Sign in as %s"                                                // the persona's name
-	msgDemoStartLabel  = "The club will email a sign-in code to %s at this address:"    // the persona's name
-	msgDemoStartButton = "Send the code"                                                //
-	msgDemoStartNote   = "The code will be shown in the club's inbox beside this page." //
+	// The sign-in page (/login), where the visitor chooses an account.
+	msgDemoLoginTitle  = "Sign in to the demonstration"
+	msgDemoLoginBody   = "We will email a sign-in code to the account you choose."
+	msgDemoLoginChoose = "Choose an account:"
+	msgDemoLoginAdmin  = "Administrator"
+	msgDemoLoginMember = "Member"
+	msgDemoLoginField  = "Email address"
+	msgDemoStartButton = "Send the code" // approved 8 December 2026
+	msgDemoLoginShared = "Every visitor to the demonstration shares these two accounts."
+	msgDemoLoginError  = "Please choose the administrator or the member account."
 
-	// The code page, in the demonstration build.
-	msgDemoCodeLate  = "If the code has not arrived within a minute, you can send a new code."
-	msgDemoCodeOther = "Choose another member"
+	// The code page, in the demonstration build, and its inbox panel.
+	msgDemoCodeLate    = "If the code has not arrived within a minute, you can send a new code." // approved 8 December 2026
+	msgDemoCodeOther   = "Choose a different account"
+	msgDemoInboxLabel  = "We sent this email to %s:" // the account's address
+	msgDemoInboxEmpty  = "No email has arrived yet."
+	msgDemoInboxHint   = "Select the code to enter it and sign in."
+	msgDemoInboxButton = "Sign in with the code %s" // the code, for screen readers
 
-	// The switch confirmation (/demo/start while signed in as another
-	// member).
-	msgDemoSwitchTitle = "Switch to %s"                                                                                                  // the new member
-	msgDemoSwitchBody  = "You are signed in as %s. If you continue, %s will be signed out and the club will email a sign-in code to %s." // current, current, new
-	msgDemoSwitchGo    = "Sign in as %s"                                                                                                 // the new member
-	msgDemoSwitchStay  = "Stay signed in as %s"                                                                                          // the current member
+	// The switch confirmation (GET /demo/switch, or a choice of the other
+	// account while signed in).
+	msgDemoSwitchTitle = "Switch to the %s account"                                                                       // the account's name
+	msgDemoSwitchBody  = "You are signed in as %s. If you continue, we will sign you out and email a sign-in code to %s." // current, new
+	msgDemoSwitchGo    = "Sign in as %s"                                                                                  // approved 8 December 2026; the new address
+	msgDemoSwitchStay  = "Stay signed in as %s"                                                                           // approved 8 December 2026; the current address
 
 	// The refusals, their titles and their link.
-	msgDemoHandoffGone      = "This sign-in request has expired or has already been used. If you return to the Front desk and choose the member again, the Front desk will start a new sign-in."
-	msgDemoVisitEnded       = "This visit has ended, and its members have been removed. If you return to the Front desk, you can start a new visit."
-	msgDemoBackToFrontDesk  = "Return to the Front desk"
-	msgDemoHandoffGoneTitle = "This sign-in request can no longer be used"
-	msgDemoVisitEndedTitle  = "This visit has ended"
+	msgDemoSignInGoneTitle = "This sign-in can no longer be used"
+	msgDemoSignInGone      = "This sign-in has expired or has already been used. If you choose an account again, we will send a new code."
+	msgDemoChooseAgain     = "Choose an account"
+	msgDemoFullTitle       = "The demonstration is busy"
+	msgDemoFull            = "The demonstration has as many sign-ins under way as it can hold. Please wait a few minutes and try again."
 
-	// The page a guard's sign-in link reaches in the demonstration build,
-	// where no address is typed.
-	msgDemoLoginTitle = "Sign in from the Front desk"
-	msgDemoLoginBody  = "If you choose a member at the Front desk, the Front desk will sign you in as that member."
+	// The sign-out page, which signs out this browser only: visitors share
+	// the accounts, so the demonstration has no "Sign out on every device".
+	msgDemoSignOutTitle = "Sign out"
+	msgDemoSignOutBody  = "You are signed in as %s in this browser." // the account's address
 )
-
-// The frame script's message: a fixed title, never anything from the page.
-const demoFrameTitle = "Sign in"

@@ -1,0 +1,16 @@
+# The demonstration sign-in (G98)
+
+- id: SM666
+  control: "A code is accepted only for an open delivery whose nonce the sign-in state carries."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoAccountForNeedsAnOpenDelivery
+    - TestDemoVisitorsAreKeptApart
+  find: |
+    		if a, ok := s.demo.mail.Account(st.Email, st.Handoff); ok {
+  replace: |
+    		if a, ok := s.demo.mail.AccountOf(st.Email); ok {

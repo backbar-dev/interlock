@@ -17,7 +17,7 @@
       "replacement": "team",
       "decided": "2026-12-08",
       "paths": ["**"],
-      "note": "Interlock called a team a workspace. Teams have been removed from Backbar (15 December 2026); the demonstration personas API (/v1/demo/workspaces), its header and its tables keep the name as a wire contract with the Front desk."
+      "note": "Interlock called a team a workspace. Teams have been removed from Backbar (15 December 2026); the demonstration's personas API, which kept the name as a wire contract with the Front desk, has been retired, and the demonstration build drops its tables by name."
     },
     {
       "id": "tenant",

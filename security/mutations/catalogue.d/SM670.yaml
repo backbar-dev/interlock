@@ -1,0 +1,17 @@
+# The demonstration sign-in (G98)
+
+- id: SM670
+  control: "A sign-out in the demonstration build ends this browser's session only."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoSessionsAreClosed
+  find: |
+    			r.PostForm.Del("everywhere")
+    			r.Form.Del("everywhere")
+  replace: |
+    			_ = r.PostForm
+    			_ = r.Form

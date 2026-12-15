@@ -572,6 +572,12 @@ func (s *Server) handleVerifyCode(w http.ResponseWriter, r *http.Request) {
 	switch res {
 	case store.ConsumeOK:
 		s.wrongCodes.Refund(clientKey(r))
+		// A demonstration build signs in the shared account whose throwaway
+		// delivery the code was sent to (signin_demo.go); the standard
+		// build signs in the address itself.
+		if !s.demoAccountFor(w, st) {
+			return
+		}
 		// Standing is read straight after proof, before an invitation is
 		// accepted or anything else is spent.
 		if !s.standingAfterProof(w, r, st.Email, rd, store.AuthEventVerify) {

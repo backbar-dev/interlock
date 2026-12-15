@@ -1,7 +1,7 @@
 # The demonstration sign-in (G98)
 
 - id: SM277
-  control: "Switching member needs the form token."
+  control: "Switching account needs the form token."
   row: G98
   asvs: V8.2.1
   file: internal/server/signin_demo.go
@@ -10,6 +10,36 @@
   tests:
     - TestDemoSwitch
   find: |
+    	now := s.now()
     	if !s.sessions.VerifyCSRF(r, r.PostFormValue("csrf"), now) {
+    		http.Error(w, "Forbidden", http.StatusForbidden)
+    		return
+    	}
+    	a, rd, ok := s.postedAccount(r)
+    	if !ok {
+    		s.renderDemoLogin(w, r, http.StatusBadRequest, "", rd, msgDemoLoginError)
+    		return
+    	}
+    	if id, signedIn := s.readSession(r, now); signedIn {
+    		if id.Email == a.Address {
+    			http.Redirect(w, r, s.loginRedirect(rd), http.StatusSeeOther)
+    			return
+    		}
+    		if err := s.endOwnSession(r, id); err != nil {
   replace: |
+    	now := s.now()
     	if false && !s.sessions.VerifyCSRF(r, r.PostFormValue("csrf"), now) {
+    		http.Error(w, "Forbidden", http.StatusForbidden)
+    		return
+    	}
+    	a, rd, ok := s.postedAccount(r)
+    	if !ok {
+    		s.renderDemoLogin(w, r, http.StatusBadRequest, "", rd, msgDemoLoginError)
+    		return
+    	}
+    	if id, signedIn := s.readSession(r, now); signedIn {
+    		if id.Email == a.Address {
+    			http.Redirect(w, r, s.loginRedirect(rd), http.StatusSeeOther)
+    			return
+    		}
+    		if err := s.endOwnSession(r, id); err != nil {

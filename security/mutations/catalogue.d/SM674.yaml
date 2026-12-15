@@ -1,0 +1,17 @@
+# The demonstration sign-in (G98)
+
+- id: SM674
+  control: "The demonstration holds at most a fixed number of sign-ins under way."
+  row: G98
+  asvs: V8.2.1
+  file: internal/demo/mailbox.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoMailboxFull
+  find: |
+    	if len(m.open) >= m.max {
+    		return "", "", ErrFull
+  replace: |
+    	if false {
+    		return "", "", ErrFull

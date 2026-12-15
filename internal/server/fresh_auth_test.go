@@ -255,6 +255,9 @@ func TestSignOutEverywhereNeedsARecentSignIn(t *testing.T) {
 // ended, the person is told so and keeps the cookie (G61), and is not sent
 // to the sign-in page.
 func TestStaleSignOutEverywhereSignsOutThisBrowser(t *testing.T) {
+	// Your sessions and "Sign out on every device" are closed in the
+	// demonstration build, whose visitors share accounts.
+	standardOnly(t)
 	srv, sender := testServer(t)
 	clock := testClock(srv)
 	c, other := newClient(t, srv.Handler()), newClient(t, srv.Handler())

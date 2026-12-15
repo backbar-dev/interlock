@@ -26,8 +26,9 @@ var errGrantGone = errors.New("the passkey or card has been removed")
 // standing: errGrantGone for a passkey or card that has gone, errSuspended
 // for an address whose access is suspended. Called under l.write.
 func (s *Server) grantStillValid(ctx context.Context, id session.Identity) error {
-	// A demonstration build's persona must still be live (build files).
-	if err := s.personaSignInAllowed(ctx, id.Email); err != nil {
+	// A demonstration build signs in its two shared accounts and no other
+	// address (build files).
+	if err := s.demoSignInAllowed(ctx, id.Email); err != nil {
 		return err
 	}
 	// Standing: the authoritative check, made under the lock the suspension

@@ -6,6 +6,8 @@ import (
 	"context"
 	"html/template"
 	"net/http"
+
+	"github.com/backbar-dev/interlock/internal/session"
 )
 
 // adminPages is true in the standard build: the admin pages and the admin
@@ -13,13 +15,14 @@ import (
 // administrators and serves neither (build_demo.go).
 const adminPages = true
 
-// personasField is empty in the standard build, which has no personas.
-type personasField = struct{}
+// demoField is empty in the standard build, which has no demonstration
+// sign-in.
+type demoField = struct{}
 
-// personaSignInAllowed allows every sign-in in the standard build, which
-// has no personas.
-func (s *Server) personaSignInAllowed(context.Context, string) error {
-	_ = s.personas
+// demoSignInAllowed allows every sign-in in the standard build, which has
+// no demonstration accounts.
+func (s *Server) demoSignInAllowed(context.Context, string) error {
+	_ = s.demo
 	return nil
 }
 
@@ -33,11 +36,9 @@ func (s *Server) demoPage(page string, _ *pageData) string  { return page }
 func (s *Server) demoScripts(pageData) []string             { return nil }
 func loadDemoTemplates(pages, *template.Template) error     { return nil }
 
-// frameHeaders keeps every response out of any frame.
-func (s *Server) frameHeaders(w http.ResponseWriter, _ *http.Request) http.ResponseWriter {
-	w.Header().Set("X-Frame-Options", "DENY")
-	return w
-}
+// demoAccountFor leaves the address a code was sent to as the address the
+// session carries, in the standard build.
+func (s *Server) demoAccountFor(http.ResponseWriter, *session.State) bool { return true }
 
 // demoRedact leaves every value as it is in the standard build.
 func demoRedact(v string) string { return v }

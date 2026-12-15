@@ -1,15 +1,27 @@
 {{define "title"}}Enter your code{{end}}
 {{define "content"}}
+<style>
+  .card:has(.demo-split) { max-width: 860px; }
+  .demo-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .demo-split > div { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .demo-split > div > * { margin: 0; }
+  @media (min-width: 760px) { .demo-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  .demo-inbox { border: 1px solid var(--input-border); border-radius: 12px; padding: 16px; background: var(--soft-bg); }
+  .demo-inbox .demo-inbox-label { font-size: 14px; color: var(--muted); }
+  .demo-inbox .demo-inbox-subject { font-weight: 600; overflow-wrap: anywhere; }
+  .demo-inbox p { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+  .demo-inbox form { display: block; }
+  .demo-inbox button.demo-code { width: auto; font: 600 28px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing: .12em; padding: 10px 18px; }
+</style>
+<div class="demo-split">
+<div>
 <h1>Check your email</h1>
-{{/* The page reads the same whether or not the address may sign in, so it
-     tells nobody who can: the second line covers an address with no access,
-     to which nothing is sent. */}}
 <p class="sub">We have emailed a sign-in code to {{if .Email}}<strong>{{.Email}}</strong>{{else}}that address{{end}}. Enter the code below.</p>
 <p class="sub">{{.Demo.Late}}</p>
-{{with .AddressNotice}}<p class="sub notice">{{.Lead}} <a href="{{.Href}}"><strong>{{.Link}}</strong></a> {{.Tail}}</p>{{end}}
 {{if .Resent}}<div class="ok" role="status">We have sent a new code to <strong>{{.Email}}</strong>.</div>{{end}}
 {{if .Error}}<div class="err" id="code-error">{{.Error}}</div>{{end}}
-<form method="post" action="/verify-code" autocomplete="one-time-code">
+<form method="post" action="/verify-code" autocomplete="one-time-code" id="code-form">
   <input type="hidden" name="rd" value="{{.Redirect}}">
   {{template "pow" .PoW}}
   <label for="code">Sign-in code</label>
@@ -19,5 +31,21 @@
   <button type="submit">Verify</button>
 </form>
 <div class="links"><form method="post" action="/resend-code" class="inline"><input type="hidden" name="rd" value="{{.Redirect}}">{{template "pow-send" .PoW}}<button type="submit" class="linkbtn"{{if .ResendWait}} disabled data-wait="{{.ResendWait}}" data-ready="Send a new code" data-waiting="Send a new code in %d s">Send a new code in {{.ResendWait}} s{{else}}>Send a new code{{end}}</button></form><a href="/login">{{.Demo.Other}}</a></div>
-{{template "demo-frame" .Demo}}
+</div>
+<div class="demo-inbox" aria-live="polite">
+{{if .Demo.InboxLabel}}<p class="demo-inbox-label">{{.Demo.InboxLabel}}</p>{{end}}
+{{with .Demo.Inbox}}
+<p class="demo-inbox-subject">{{.Subject}}</p>
+{{/* Without the script, the code's button signs in by itself; with it,
+     the button fills the code field, which then signs in. */}}
+<form method="post" action="/verify-code"><input type="hidden" name="rd" value="{{$.Redirect}}"><button type="submit" class="demo-code" name="code" value="{{.Code}}" data-code="{{.Code}}" aria-label="{{.CodeLabel}}">{{.Code}}</button></form>
+<p>{{$.Demo.InboxHint}}</p>
+{{range .Paragraphs}}<p>{{.}}</p>
+{{end}}
+{{else}}
+<p>{{.Demo.InboxEmpty}}</p>
+{{end}}
+</div>
+</div>
+{{template "demo-script" .Demo}}
 {{end}}
