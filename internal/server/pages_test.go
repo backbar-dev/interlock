@@ -301,6 +301,7 @@ func TestPostLoginRedirectIsAllowedByCSP(t *testing.T) {
 			"https://example.com/",
 		} {
 			srv, sender := testServerWith(t, func(cfg *config.Config) { cfg.AllowApexRedirect = allowApex })
+			testGuardApp(t, srv, "app")
 			c := newClient(t, srv.Handler())
 			rec := c.postForm("/request", url.Values{"email": {"user@example.com"}, "rd": {rd}})
 			csp := rec.Header().Get("Content-Security-Policy")
@@ -312,7 +313,7 @@ func TestPostLoginRedirectIsAllowedByCSP(t *testing.T) {
 			if !formActionAllows(t, csp, "https://auth.example.com", loc) {
 				t.Errorf("apex=%v rd=%s: sign-in redirects to %s but form-action forbids it: %q", allowApex, rd, loc, csp)
 			}
-			if allowApex && !strings.HasPrefix(loc, rd) {
+			if allowApex && !strings.HasPrefix(loc, srv.viaHandoff(rd)) {
 				t.Errorf("apex=%v rd=%s: expected redirect to the destination, got %s", allowApex, rd, loc)
 			}
 		}

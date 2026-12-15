@@ -1408,6 +1408,37 @@ func TestChain(t *testing.T) {
 		}
 	})
 
+	t.Run("a sign-out posted from an app's own page ends the session at every address", func(t *testing.T) {
+		b := newBrowser(t)
+		b.signIn("https://app."+domain+"/", "carol.signout@example.org")
+		appSees(t, b.get("https://app."+domain+"/", nil))
+		appSees(t, b.get("https://open."+domain+"/", nil))
+		signOut := "https://app." + domain + "/_backbar/sign-out"
+		// A GET, a post from another site and a post from a sibling address
+		// end nothing.
+		if r := b.get(signOut, nil); r.status != http.StatusMethodNotAllowed {
+			t.Errorf("GET sign-out: %d", r.status)
+		}
+		for _, hdr := range []map[string]string{
+			{"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"},
+			{"Origin": "https://open." + domain, "Sec-Fetch-Site": "same-site"},
+		} {
+			if r := b.do(http.MethodPost, signOut, url.Values{}, hdr); r.status != http.StatusForbidden {
+				t.Errorf("sign-out posted with %v: %d", hdr, r.status)
+			}
+		}
+		appSees(t, b.get("https://open."+domain+"/", nil))
+		r := b.do(http.MethodPost, signOut, url.Values{}, map[string]string{"Origin": "https://app." + domain, "Sec-Fetch-Site": "same-origin"})
+		if r.status != http.StatusSeeOther {
+			t.Fatalf("sign-out from the app's page: %d", r.status)
+		}
+		for _, host := range []string{"app", "open"} {
+			if r := b.get("https://"+host+"."+domain+"/", nil); r.status == http.StatusOK && strings.Contains(r.body, "Remote-User: carol") {
+				t.Errorf("%s still admits carol after the sign-out", host)
+			}
+		}
+	})
+
 	t.Run("a person signs out on every other device from Your sessions and stays signed in here", func(t *testing.T) {
 		here, other := newBrowser(t), newBrowser(t)
 		here.signIn("https://app."+domain+"/", "dana@example.org")

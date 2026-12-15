@@ -88,7 +88,7 @@ func TestAliasPasskeyStopsOnTheNotice(t *testing.T) {
 	if !strings.Contains(body, "<title>"+msgAddressStopTitle) || !strings.Contains(body, "<h1>"+msgAddressStopTitle+"</h1>") {
 		t.Errorf("the stop lacks its title:\n%s", body)
 	}
-	if want := `<a class="btn" href="` + html.EscapeString(appRD) + `">` + msgAddressStopContinue; !strings.Contains(body, want) {
+	if want := `<a class="btn" href="` + html.EscapeString(srv.viaHandoff(appRD)) + `">` + msgAddressStopContinue; !strings.Contains(body, want) {
 		t.Errorf("Continue does not go to the destination; want %s in\n%s", want, body)
 	}
 	if want := html.EscapeString(srv.loginURL(appRD)); !strings.Contains(body, `href="`+want+`"`) {
@@ -149,13 +149,13 @@ func TestSignedInStopWithoutANotice(t *testing.T) {
 	for _, addr := range []string{"first.last@example.com", "admin@example.com"} {
 		c := newClient(t, srv.Handler())
 		loginAs(t, c, sender, addr, nil)
-		if rec := c.get(target, nil); rec.Code != http.StatusFound || rec.Header().Get("Location") != appRD {
+		if rec := c.get(target, nil); rec.Code != http.StatusFound || rec.Header().Get("Location") != srv.viaHandoff(appRD) {
 			t.Errorf("%s: %d to %q, want straight on", addr, rec.Code, rec.Header().Get("Location"))
 		}
 	}
 	card := newClient(t, srv.Handler())
 	card.scan(mintCardAs(t, srv, "Warehouse", staffHarnessApp, "user"))
-	if rec := card.get(target, nil); rec.Code != http.StatusFound || rec.Header().Get("Location") != appRD {
+	if rec := card.get(target, nil); rec.Code != http.StatusFound || rec.Header().Get("Location") != srv.viaHandoff(appRD) {
 		t.Errorf("card: %d to %q, want straight on", rec.Code, rec.Header().Get("Location"))
 	}
 	c := newClient(t, srv.Handler())
@@ -164,7 +164,7 @@ func TestSignedInStopWithoutANotice(t *testing.T) {
 		t.Fatalf("alias: %d, want the stop", rec.Code)
 	}
 	setForm(t, srv, staffHarnessGroup, "")
-	if rec := c.get(target, nil); rec.Code != http.StatusFound || rec.Header().Get("Location") != appRD {
+	if rec := c.get(target, nil); rec.Code != http.StatusFound || rec.Header().Get("Location") != srv.viaHandoff(appRD) {
 		t.Errorf("after the form was removed: %d to %q, want straight on", rec.Code, rec.Header().Get("Location"))
 	}
 }
@@ -179,7 +179,7 @@ func TestPasskeyStopOnlyForAnAliasThatIsNotAnAdministrator(t *testing.T) {
 	for _, addr := range []string{"first.last@example.com", "admin@example.com"} {
 		a, _ := addPasskeyFromPage(t, srv, sender, addr)
 		_, rec := passkeySignIn(t, srv, a, appRD)
-		if rec.Code != http.StatusFound || rec.Header().Get("Location") != appRD {
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != srv.viaHandoff(appRD) {
 			t.Errorf("%s: %d to %q, want straight to the destination", addr, rec.Code, rec.Header().Get("Location"))
 		}
 	}
@@ -342,7 +342,7 @@ func TestSignedInStopOnlyForANavigation(t *testing.T) {
 		hdr := map[string]string{"Sec-Fetch-Mode": mode, "Sec-Fetch-Site": "same-site"}
 		a, m := alias.get(target, hdr), match.get(target, hdr)
 		for who, rec := range map[string]*httptest.ResponseRecorder{"alias": a, "match": m} {
-			if rec.Code != http.StatusFound || rec.Header().Get("Location") != appRD {
+			if rec.Code != http.StatusFound || rec.Header().Get("Location") != srv.viaHandoff(appRD) {
 				t.Errorf("mode %q, %s: %d to %q, want straight on", mode, who, rec.Code, rec.Header().Get("Location"))
 			}
 		}
@@ -364,7 +364,7 @@ func TestAliasEmailedCodeGoesStraightToTheApp(t *testing.T) {
 		sender.reset()
 		c.postWith("/request", url.Values{"email": {"smithjones@example.com"}, "rd": {appRD}}, hdr)
 		rec := c.postWith("/verify-code", url.Values{"code": {sender.code()}, "rd": {appRD}}, hdr)
-		if rec.Code != http.StatusFound || rec.Header().Get("Location") != appRD {
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != srv.viaHandoff(appRD) {
 			t.Errorf("UA %v: %d to %q, want straight to the app", hdr, rec.Code, rec.Header().Get("Location"))
 		}
 	}

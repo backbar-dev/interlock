@@ -47,6 +47,9 @@ const (
 	// startPath and sessionPath are on each app address.
 	startPath   = backbarPrefix + "/start"
 	sessionPath = backbarPrefix + "/session"
+	// signOutPath, on an app address, ends the session behind every
+	// address (A10.3 step 5).
+	signOutPath = backbarPrefix + "/sign-out"
 )
 
 // handoffCodeTTL is how long a hand-off's code lasts.
@@ -304,6 +307,13 @@ func (s *Server) handleBackbar(w http.ResponseWriter, r *http.Request) {
 			if onlyGet(w, r) {
 				s.handleIssue(w, withAddress(r, host), host, origin)
 			}
+		case signOutPath:
+			if r.Method != http.MethodPost {
+				w.Header().Set("Allow", "POST")
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			s.handleAddressSignOut(w, withAddress(r, host), origin)
 		default:
 			http.NotFound(w, r)
 		}

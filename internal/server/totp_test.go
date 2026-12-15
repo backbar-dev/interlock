@@ -84,6 +84,7 @@ func TestAdminDoorGivesAdminTier(t *testing.T) {
 	srv, sender := testServer(t)
 	srv.cfg.TOTPEnabled = true
 	secret := provisionTOTP(t, srv, "admin@example.com")
+	testGuardApp(t, srv, "db")
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "admin@example.com", nil)
 
@@ -93,7 +94,7 @@ func TestAdminDoorGivesAdminTier(t *testing.T) {
 		t.Fatalf("admin door page:\n%s", page.Body.String())
 	}
 	rec := stepUp(t, c, totpNow(t, secret, time.Now()), "https://db.example.com/x")
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "https://db.example.com/x" {
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != srv.viaHandoff("https://db.example.com/x") {
 		t.Fatalf("/totp = %d loc=%q, want 302 to the page asked for", rec.Code, rec.Header().Get("Location"))
 	}
 	rec = c.get("/verify", anyGuard(t, srv))
@@ -109,7 +110,7 @@ func TestAdminDoorGivesAdminTier(t *testing.T) {
 	}
 	// A second tap of the same submission goes on too, although the code is spent.
 	rec = c.postForm("/totp", url.Values{"code": {totpNow(t, secret, time.Now())}, "rd": {"https://db.example.com/x"}})
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "https://db.example.com/x" {
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != srv.viaHandoff("https://db.example.com/x") {
 		t.Fatalf("second tap = %d loc=%q", rec.Code, rec.Header().Get("Location"))
 	}
 }

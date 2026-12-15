@@ -707,7 +707,7 @@ func (s *Server) handleDemoCode(w http.ResponseWriter, r *http.Request) {
 		if ok {
 			rd = st.Redirect
 		}
-		http.Redirect(w, r, authz.SafeRedirect(rd, s.cfg.Domain, s.cfg.DefaultRedirect), http.StatusSeeOther)
+		http.Redirect(w, r, s.loginRedirect(rd), http.StatusSeeOther)
 		return
 	}
 	if !ok || s.demo == nil || !demo.ValidDelivery(st.Email) {

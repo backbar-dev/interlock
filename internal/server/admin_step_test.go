@@ -117,7 +117,7 @@ func TestComputerIsOfferedAnAdminPasskeyAtTheDoor(t *testing.T) {
 		msgPkComputerAdminOffer, msgPkComputerWarning, msgPkComputerAdd, msgPkComputerExists,
 		"Your code has been accepted, and the admin pages are open.",
 		`data-device="computer"`, `id="passkey-skip" class="pk-link">Not now</a>`,
-		`href="https://app.example.com/admin" id="passkey-skip"`,
+		`href="https://app.example.com/_backbar/start?rd=%2Fadmin" id="passkey-skip"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the computer's admin offer lacks %q", want)
@@ -178,7 +178,7 @@ func TestComputerIsOfferedAnAdminPasskeyAtTheDoor(t *testing.T) {
 	// The same computer, back at the door with the code, is not offered
 	// another.
 	_, rec := passDoor(t, b, sender, codes, computer)
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "https://app.example.com/admin" {
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != srv.viaHandoff("https://app.example.com/admin") {
 		t.Fatalf("a computer holding an admin passkey was offered another: %d", rec.Code)
 	}
 }
@@ -192,7 +192,7 @@ func TestComputerOnTheNetworkIsNotOfferedAnAdminPasskey(t *testing.T) {
 	codes := &doorCodes{secret: provisionTOTP(t, srv, "admin@example.com")}
 	c := newClient(t, srv.Handler())
 	_, rec := passDoor(t, c, sender, codes, computerOnNet)
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "https://app.example.com/admin" {
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != srv.viaHandoff("https://app.example.com/admin") {
 		t.Fatalf("the code on the network = %d %q, want straight on", rec.Code, rec.Header().Get("Location"))
 	}
 	for _, ck := range rec.Result().Cookies() {

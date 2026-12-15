@@ -333,9 +333,10 @@ func TestSeedAdminTOTP(t *testing.T) {
 		t.Fatalf("the stored secret does not open with DATA_ENCRYPTION_KEY: %q, %v", plain, err)
 	}
 
+	testGuardApp(t, srv, "app")
 	c := newClient(t, srv.Handler())
 	_, rec := passDoor(t, c, sender, &doorCodes{secret: secret}, nil)
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "https://app.example.com/admin" {
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != srv.viaHandoff("https://app.example.com/admin") {
 		t.Fatalf("the admin step with the seeded secret: %d to %q: %.300s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
 	}
 	if got := c.get("/admin/groups", nil); got.Code != http.StatusOK {

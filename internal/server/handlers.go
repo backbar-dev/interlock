@@ -201,6 +201,14 @@ func (s *Server) servedTarget(rawURL string) (string, bool) {
 		strings.EqualFold(u.Hostname(), strings.TrimPrefix(s.cfg.Domain, ".")) {
 		return "", false // bare apex: not a host this gateway serves
 	}
+	// Only this server's own addresses (A10.3): the sign-in host, an app's
+	// address in the manifest, or the apex when it is allowed, each on the
+	// sign-in host's own port.
+	host := strings.ToLower(u.Hostname())
+	apex := s.cfg.AllowApexRedirect && host == strings.ToLower(strings.TrimPrefix(s.cfg.Domain, "."))
+	if (host != s.authHost() && !s.isAppHost(host) && !apex) || u.Port() != s.authPort() {
+		return "", false
+	}
 	return target, true
 }
 

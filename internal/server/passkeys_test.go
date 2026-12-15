@@ -33,12 +33,16 @@ var phone = map[string]string{"User-Agent": iphoneUA}
 
 func pkServer(t *testing.T, adjust func(*config.Config)) (*Server, *captureSender) {
 	t.Helper()
-	return testServerWith(t, func(c *config.Config) {
+	srv, sender := testServerWith(t, func(c *config.Config) {
 		c.PasskeysEnabled = true
 		if adjust != nil {
 			adjust(c)
 		}
 	})
+	// app.example.com, where these tests send a person after signing in,
+	// is one of this server's app addresses.
+	testGuardApp(t, srv, "app")
+	return srv, sender
 }
 
 // phoneSignIn runs the email-code sign-in from a phone and returns the

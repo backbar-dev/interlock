@@ -125,7 +125,7 @@ func (c *client) jar(req *http.Request) map[string]*http.Cookie {
 	switch req.URL.Path {
 	case "/verify":
 		host = req.Header.Get("X-Forwarded-Host")
-	case startPath, sessionPath:
+	case startPath, sessionPath, signOutPath:
 		host = req.Host
 	default:
 		return c.cookies

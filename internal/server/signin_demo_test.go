@@ -281,6 +281,25 @@ func TestDemoCodePageRefreshSendsNothing(t *testing.T) {
 	}
 }
 
+// A visitor who is already signed in and opens the code page again is sent
+// on through the address's hand-off, as any other sign-in is, never to the
+// return address as it stands.
+func TestDemoCodePageSendsASignedInVisitorThroughTheHandoff(t *testing.T) {
+	w := newDemoWorld(t)
+	signedIn := newClient(t, w.srv.Handler())
+	w.signIn(t, signedIn, "member")
+	c := newClient(t, w.srv.Handler())
+	w.choose(t, c, "member")
+	c.cookies[session.SessionCookie] = signedIn.cookies[session.SessionCookie]
+	rec := c.get("/demo/code", nil)
+	if want := w.srv.loginRedirect(testRD); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != want {
+		t.Errorf("a signed-in visitor at the code page: %d to %q, want %q", rec.Code, rec.Header().Get("Location"), want)
+	}
+	if !strings.HasPrefix(rec.Header().Get("Location"), testRD+"_backbar/start?") {
+		t.Errorf("a signed-in visitor was sent to %q, not through the hand-off", rec.Header().Get("Location"))
+	}
+}
+
 // One visitor can neither read another's code nor sign in with it, even
 // when both chose the same account; a state that names another's delivery
 // without its nonce is refused.
