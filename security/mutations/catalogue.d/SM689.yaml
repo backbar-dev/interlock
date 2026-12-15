@@ -1,0 +1,14 @@
+# COOKIE_INSECURE beside an https public address (G73)
+
+- id: SM689
+  control: "The gateway refuses to start with COOKIE_INSECURE beside an https public address on a real host."
+  row: G73
+  asvs: V3.3.1
+  file: internal/config/validate.go
+  package: ./internal/config
+  tests:
+    - TestCookieInsecureNeedsALocalHost
+  find: |
+    	if err := checkInsecureCookies(c.CookieInsecure, c.PublicURL); err != nil {
+  replace: |
+    	if err := checkInsecureCookies(false, c.PublicURL); err != nil {

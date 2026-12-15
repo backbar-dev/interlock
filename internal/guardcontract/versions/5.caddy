@@ -1,0 +1,398 @@
+# Guard contract 5: the canonical text of each named snippet that a catalogue
+# declaring version 5 must contain unchanged. internal/guardcontract compares
+# each snippet with the catalogue's after dropping comments, blank lines and
+# repeated whitespace. Version 4 with two changes (December 2026):
+#
+# - every guard, through strip_client_identity, refuses an upgrade to
+#   anything but websocket, judged on the joined value of every Upgrade
+#   line, cuts the client's Connection header to Upgrade on a websocket
+#   upgrade and deletes it otherwise, so that a client cannot have Caddy drop
+#   the gateway's Remote-* headers as hop-by-hop;
+# - both strips delete the identity headers that other products and sign-in
+#   proxies trust, and the method, path, scheme, client-address and
+#   client-certificate headers that frameworks read (the source review and
+#   the seventh proxy breaking round of 15 December 2026).
+#
+# Never edit a version once released: a change is a new version, in a new
+# file.
+
+(auth_gate_role) {
+	reverse_proxy {vars.scaffold_gateway} {
+		method GET
+		rewrite /verify
+		header_up X-Forwarded-Method {method}
+		header_up X-Forwarded-Uri {uri}
+		header_up X-Auth-App "{args[0]}"
+		header_up X-Auth-Role "{args[1]}"
+		@renewed {
+			status 2xx
+			header Set-Cookie vps_auth_session=*
+			header Set-Cookie __Secure-vps_auth_session=*
+		}
+		handle_response @renewed {
+			request_header Remote-User {http.reverse_proxy.header.Remote-User}
+			request_header Remote-Email {http.reverse_proxy.header.Remote-Email}
+			request_header Remote-Roles {http.reverse_proxy.header.Remote-Roles}
+			request_header Remote-Assertion {http.reverse_proxy.header.Remote-Assertion}
+			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
+			header +Set-Cookie {http.reverse_proxy.header.Set-Cookie}
+		}
+		@allowed status 2xx
+		handle_response @allowed {
+			request_header Remote-User {http.reverse_proxy.header.Remote-User}
+			request_header Remote-Email {http.reverse_proxy.header.Remote-Email}
+			request_header Remote-Roles {http.reverse_proxy.header.Remote-Roles}
+			request_header Remote-Assertion {http.reverse_proxy.header.Remote-Assertion}
+			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
+		}
+	}
+}
+
+(role) {
+	route {
+		import strip_client_identity
+		request_header -Remote-Roles
+		request_header -Remote-Assertion
+		request_header -Remote-Assertion-ML-DSA-87
+		request_header -*_*
+		request_header -*.*
+		request_header -X-Auth-App
+		request_header -X-Auth-Role
+		request_header -X-Auth-Require
+		import auth_gate_role "{args[0]}" "{args[1]}"
+		reverse_proxy {args[2]} {
+			import strip_auth_cookie
+		}
+	}
+}
+
+(auth_gate_static) {
+	reverse_proxy {vars.scaffold_gateway} {
+		method GET
+		rewrite /verify
+		header_up X-Forwarded-Method {method}
+		header_up X-Forwarded-Uri {uri}
+		header_up X-Auth-App "{args[0]}"
+		header_up X-Auth-Role "{args[1]}"
+		@renewed_known {
+			status 2xx
+			header Set-Cookie vps_auth_session=*
+			header Set-Cookie __Secure-vps_auth_session=*
+			header Remote-Reader person
+			header Remote-Reader network
+			header Remote-Reader card
+		}
+		handle_response @renewed_known {
+			request_header Remote-User {http.reverse_proxy.header.Remote-User}
+			request_header Remote-Email {http.reverse_proxy.header.Remote-Email}
+			request_header Remote-Roles {http.reverse_proxy.header.Remote-Roles}
+			request_header Remote-Assertion {http.reverse_proxy.header.Remote-Assertion}
+			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
+			header +Set-Cookie {http.reverse_proxy.header.Set-Cookie}
+			header X-Reader {http.reverse_proxy.header.Remote-Reader}
+		}
+		@renewed {
+			status 2xx
+			header Set-Cookie vps_auth_session=*
+			header Set-Cookie __Secure-vps_auth_session=*
+		}
+		handle_response @renewed {
+			request_header Remote-User {http.reverse_proxy.header.Remote-User}
+			request_header Remote-Email {http.reverse_proxy.header.Remote-Email}
+			request_header Remote-Roles {http.reverse_proxy.header.Remote-Roles}
+			request_header Remote-Assertion {http.reverse_proxy.header.Remote-Assertion}
+			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
+			header +Set-Cookie {http.reverse_proxy.header.Set-Cookie}
+		}
+		@allowed_known {
+			status 2xx
+			header Remote-Reader person
+			header Remote-Reader network
+			header Remote-Reader card
+		}
+		handle_response @allowed_known {
+			request_header Remote-User {http.reverse_proxy.header.Remote-User}
+			request_header Remote-Email {http.reverse_proxy.header.Remote-Email}
+			request_header Remote-Roles {http.reverse_proxy.header.Remote-Roles}
+			request_header Remote-Assertion {http.reverse_proxy.header.Remote-Assertion}
+			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
+			header X-Reader {http.reverse_proxy.header.Remote-Reader}
+		}
+		@allowed status 2xx
+		handle_response @allowed {
+			request_header Remote-User {http.reverse_proxy.header.Remote-User}
+			request_header Remote-Email {http.reverse_proxy.header.Remote-Email}
+			request_header Remote-Roles {http.reverse_proxy.header.Remote-Roles}
+			request_header Remote-Assertion {http.reverse_proxy.header.Remote-Assertion}
+			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
+		}
+	}
+}
+
+(auth_gate_person) {
+	reverse_proxy {vars.scaffold_gateway} {
+		method GET
+		rewrite /verify
+		header_up X-Forwarded-Method {method}
+		header_up X-Forwarded-Uri {uri}
+		header_up X-Auth-App "{args[0]}"
+		header_up X-Auth-Role "{args[1]}"
+		header_up X-Auth-Require person
+		@renewed {
+			status 2xx
+			header Set-Cookie vps_auth_session=*
+			header Set-Cookie __Secure-vps_auth_session=*
+			header Remote-Reader person
+		}
+		handle_response @renewed {
+			request_header Remote-User {http.reverse_proxy.header.Remote-User}
+			request_header Remote-Email {http.reverse_proxy.header.Remote-Email}
+			request_header Remote-Roles {http.reverse_proxy.header.Remote-Roles}
+			request_header Remote-Assertion {http.reverse_proxy.header.Remote-Assertion}
+			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
+			header +Set-Cookie {http.reverse_proxy.header.Set-Cookie}
+			header X-Reader person
+		}
+		@allowed {
+			status 2xx
+			header Remote-Reader person
+		}
+		handle_response @allowed {
+			request_header Remote-User {http.reverse_proxy.header.Remote-User}
+			request_header Remote-Email {http.reverse_proxy.header.Remote-Email}
+			request_header Remote-Roles {http.reverse_proxy.header.Remote-Roles}
+			request_header Remote-Assertion {http.reverse_proxy.header.Remote-Assertion}
+			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
+			header X-Reader person
+		}
+	}
+}
+
+(role_gate) {
+	route {
+		import strip_client_identity
+		request_header -Remote-Roles
+		request_header -Remote-Assertion
+		request_header -Remote-Assertion-ML-DSA-87
+		request_header -*_*
+		request_header -*.*
+		request_header -X-Auth-App
+		request_header -X-Auth-Role
+		request_header -X-Auth-Require
+		import auth_gate_static "{args[0]}" "{args[1]}"
+		import uncacheable_gated
+	}
+}
+
+(role_gate_person) {
+	route {
+		import strip_client_identity
+		request_header -Remote-Roles
+		request_header -Remote-Assertion
+		request_header -Remote-Assertion-ML-DSA-87
+		request_header -*_*
+		request_header -*.*
+		request_header -X-Auth-App
+		request_header -X-Auth-Role
+		request_header -X-Auth-Require
+		import auth_gate_person "{args[0]}" "{args[1]}"
+		import uncacheable_gated
+	}
+}
+
+(uncacheable_gated) {
+	@uncacheable not path_regexp (?:\.[0-9a-f]{8,}|_hu_[0-9a-f]{12,16})\.(?:css|js|mjs|woff2?|ttf|otf|svg|png|jpe?g|webp|avif|gif|ico)$
+	header @uncacheable ?Cache-Control "private, no-cache"
+}
+
+(role_redir) {
+	route {
+		import strip_client_identity
+		request_header -Remote-Roles
+		request_header -Remote-Assertion
+		request_header -Remote-Assertion-ML-DSA-87
+		request_header -*_*
+		request_header -*.*
+		request_header -X-Auth-App
+		request_header -X-Auth-Role
+		request_header -X-Auth-Require
+		import auth_gate_role "{args[0]}" "{args[1]}"
+		redir {args[2]}
+	}
+}
+
+(strip_auth_cookie) {
+	header_up Cookie "(^|;)\s*(__Secure-)?vps_auth_session\s*=[^;]*" ""
+}
+
+(strip_public) {
+	header_up Cookie "(^|;)\s*(__Secure-)?vps_auth_session\s*=[^;]*" ""
+	header_up -Remote-User
+	header_up -Remote-Email
+	header_up -Remote-Groups
+	header_up -Remote-Roles
+	header_up -Remote-Reader
+	header_up -Remote-Assertion
+	header_up -Remote-Assertion-ML-DSA-87
+	header_up -*_*
+	header_up -*.*
+	header_up -Remote-Name
+	header_up -X-Reader
+	header_up -X-Auth-App
+	header_up -X-Auth-Role
+	header_up -X-Auth-Require
+	header_up -Remote-Team
+	header_up -Remote-Tenant # retired-term-ok
+	header_up -X-WEBAUTH-*
+	header_up -X-Forwarded-User
+	header_up -X-Forwarded-Email
+	header_up -X-Forwarded-Groups
+	header_up -X-Forwarded-Preferred-Username
+	header_up -X-Forwarded-Access-Token
+	header_up -X-Auth-*
+	header_up -X-Remote-*
+	header_up -X-Authenticated-*
+	header_up -X-Authentik-*
+	header_up -X-User*
+	header_up -X-Email
+	header_up -X-Proxy-User
+	header_up -X-Preferred-Username
+	header_up -X-Vouch-*
+	header_up -X-Pomerium-*
+	header_up -X-Token-*
+	header_up -Cf-Access-*
+	header_up -X-Ms-Client-Principal*
+	header_up -X-Goog-Authenticated-*
+	header_up -X-Amzn-Oidc-*
+	header_up -X-HTTP-Method-Override
+	header_up -X-HTTP-Method
+	header_up -X-Method-Override
+	header_up -X-Original-*
+	header_up -X-Rewrite-URL
+	header_up -X-Override-URL
+	header_up -X-Forwarded-Prefix
+	header_up -X-Forwarded-Uri
+	header_up -X-Forwarded-Method
+	header_up -X-Forwarded-Path
+	header_up -X-Forwarded-Port
+	header_up -X-Forwarded-Server
+	header_up -X-Forwarded-Scheme
+	header_up -X-Forwarded-Ssl
+	header_up -X-Forwarded-Protocol
+	header_up -X-Forwarded-Root
+	header_up -X-Host
+	header_up -X-Url-Scheme
+	header_up -X-Scheme
+	header_up -Front-End-Https
+	header_up -X-Script-Name
+	header_up -X-Envoy-*
+	header_up -X-Ingress-Path
+	header_up -Base-Url
+	header_up -X-Base-Url
+	header_up -X-Proxy-Url
+	header_up -HTTP2-Settings
+	header_up -X-Real-IP
+	header_up -Forwarded
+	header_up -True-Client-IP
+	header_up -Client-IP
+	header_up -X-Client-IP
+	header_up -X-Cluster-Client-IP
+	header_up -CF-Connecting-IP
+	header_up -Fastly-Client-IP
+	header_up -X-ProxyUser-Ip
+	header_up -X-Forwarded-Client-Cert
+	header_up -X-Forwarded-Tls-Client-Cert
+	header_up -X-Ssl-*
+	header_up -Ssl-Client-*
+	header_up -X-Client-Cert*
+}
+
+(strip_client_identity) {
+	@backbar_upgrade_ok expression "{http.request.header.Upgrade}.matches('^(?i:websocket)$')"
+	@backbar_upgrade_other {
+		header Upgrade *
+		not expression "{http.request.header.Upgrade}.matches('^(?i:websocket)$')"
+	}
+	@backbar_no_upgrade not expression "{http.request.header.Upgrade}.matches('^(?i:websocket)$')"
+	respond @backbar_upgrade_other 403
+	request_header @backbar_upgrade_ok Connection Upgrade
+	request_header @backbar_no_upgrade -Connection
+	request_header -Remote-User
+	request_header -Remote-Email
+	request_header -Remote-Groups
+	request_header -Remote-Name
+	request_header -Remote-Roles
+	request_header -Remote-Reader
+	request_header -X-Reader
+	request_header -X-Auth-Require
+	request_header -X-Auth-App
+	request_header -X-Auth-Role
+	request_header -Remote-Team
+	request_header -Remote-Tenant # retired-term-ok
+	request_header -Remote-Assertion
+	request_header -Remote-Assertion-ML-DSA-87
+	request_header -*_*
+	request_header -*.*
+	request_header -X-WEBAUTH-*
+	request_header -X-Forwarded-User
+	request_header -X-Forwarded-Email
+	request_header -X-Forwarded-Groups
+	request_header -X-Forwarded-Preferred-Username
+	request_header -X-Forwarded-Access-Token
+	request_header -X-Auth-*
+	request_header -X-Remote-*
+	request_header -X-Authenticated-*
+	request_header -X-Authentik-*
+	request_header -X-User*
+	request_header -X-Email
+	request_header -X-Proxy-User
+	request_header -X-Preferred-Username
+	request_header -X-Vouch-*
+	request_header -X-Pomerium-*
+	request_header -X-Token-*
+	request_header -Cf-Access-*
+	request_header -X-Ms-Client-Principal*
+	request_header -X-Goog-Authenticated-*
+	request_header -X-Amzn-Oidc-*
+	request_header -X-HTTP-Method-Override
+	request_header -X-HTTP-Method
+	request_header -X-Method-Override
+	request_header -X-Original-*
+	request_header -X-Rewrite-URL
+	request_header -X-Override-URL
+	request_header -X-Forwarded-Prefix
+	request_header -X-Forwarded-Uri
+	request_header -X-Forwarded-Method
+	request_header -X-Forwarded-Path
+	request_header -X-Forwarded-Port
+	request_header -X-Forwarded-Server
+	request_header -X-Forwarded-Scheme
+	request_header -X-Forwarded-Ssl
+	request_header -X-Forwarded-Protocol
+	request_header -X-Forwarded-Root
+	request_header -X-Host
+	request_header -X-Url-Scheme
+	request_header -X-Scheme
+	request_header -Front-End-Https
+	request_header -X-Script-Name
+	request_header -X-Envoy-*
+	request_header -X-Ingress-Path
+	request_header -Base-Url
+	request_header -X-Base-Url
+	request_header -X-Proxy-Url
+	request_header -HTTP2-Settings
+	request_header -X-Real-IP
+	request_header -Forwarded
+	request_header -True-Client-IP
+	request_header -Client-IP
+	request_header -X-Client-IP
+	request_header -X-Cluster-Client-IP
+	request_header -CF-Connecting-IP
+	request_header -Fastly-Client-IP
+	request_header -X-ProxyUser-Ip
+	request_header -X-Forwarded-Client-Cert
+	request_header -X-Forwarded-Tls-Client-Cert
+	request_header -X-Ssl-*
+	request_header -Ssl-Client-*
+	request_header -X-Client-Cert*
+}

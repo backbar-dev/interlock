@@ -473,6 +473,59 @@ func TestTOTPAttemptCapHoldsUnderConcurrency(t *testing.T) {
 	}
 }
 
+// Finding 6 of the source review of 15 December 2026: wrong authenticator
+// codes have a daily cap per address, kept in the database, that outlasts
+// the 15-minute windows. After 20 wrong codes spread across windows on one
+// day, a correct code is refused as locked, and the administrators are told
+// once, at the 20th.
+func TestTOTPDailyCapOnWrongCodes(t *testing.T) {
+	// Standard build only: the admin door (/totp), which the demonstration build does not route.
+	standardOnly(t)
+	srv, sender := testServer(t)
+	srv.cfg.TOTPEnabled = true
+	srv.cfg.AdminEmails = append(srv.cfg.AdminEmails, "other@example.com")
+	secret := provisionTOTP(t, srv, "admin@example.com")
+	start := time.Now()
+	clock := start
+	srv.now = func() time.Time { return clock }
+	req := httptest.NewRequest(http.MethodPost, "/totp", nil)
+	req.RemoteAddr = "192.0.2.1:1234"
+	key := func() (totpKey, bool) { return totpKey{plain: secret}, true }
+	const subject = "Authenticator codes for admin@example.com have reached the daily limit on wrong codes"
+	alerts := func() int {
+		waitForMail(t, srv)
+		n := 0
+		for _, to := range srv.cfg.AdminEmails {
+			n += noticesTo(sender, to, subject)
+		}
+		return n
+	}
+	sender.reset()
+	for i := range maxDailyWrongTOTP {
+		// Four wrong codes in each 15-minute window stay under the window's
+		// own cap, as a patient guesser would.
+		clock = start.Add(time.Duration(i/4) * 16 * time.Minute)
+		if got := srv.checkTOTPCode(req, "admin@example.com", "000000", key, nil, clock); got != codeWrong {
+			t.Fatalf("wrong code %d: %v", i+1, got)
+		}
+		if i == maxDailyWrongTOTP-2 && alerts() != 0 {
+			t.Fatal("an alert before the cap")
+		}
+	}
+	if n := alerts(); n != len(srv.cfg.AdminEmails) {
+		t.Errorf("%d alerts at the cap, want one to each of the %d administrators", n, len(srv.cfg.AdminEmails))
+	}
+	clock = clock.Add(16 * time.Minute)
+	if got := srv.checkTOTPCode(req, "admin@example.com", totpNow(t, secret, clock), key, nil, clock); got != codeLocked {
+		t.Errorf("a correct code after the day's cap: %v, want codeLocked", got)
+	}
+	clock = clock.Add(16 * time.Minute)
+	srv.checkTOTPCode(req, "admin@example.com", "000000", key, nil, clock)
+	if n := alerts(); n != len(srv.cfg.AdminEmails) {
+		t.Errorf("%d alerts after more codes, want no more", n)
+	}
+}
+
 // reserveFails is a store whose attempt reservation always errors, standing in
 // for a database that cannot be written to.
 type reserveFails struct{ store.Store }

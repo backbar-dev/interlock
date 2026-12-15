@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -214,6 +215,53 @@ func TestRoleGuardNetworkWithoutSession(t *testing.T) {
 		if rec.Code != http.StatusFound || !strings.HasSuffix(loc, "&rqr=1") || !strings.Contains(loc, "/login?") {
 			t.Errorf("%v without a session = %d to %q, want sign in with rqr=1 alone", g, rec.Code, loc)
 		}
+	}
+}
+
+// Finding 5 of the source review of 15 December 2026: a network decision
+// never falls back to RemoteAddr, which is Caddy's own address and may lie
+// inside a granted range, and it reads the last X-Forwarded-For line. A
+// request with no forwarded address, or a malformed one, matches no network;
+// the rate-limit key still falls back to RemoteAddr.
+func TestNetworkNeedsAForwardedAddress(t *testing.T) {
+	srv, _ := rolesServer(t, "lan=10.0.0.0/8")
+	mustAssign(t, srv, store.RoleAssignment{App: "nd", Role: "user", Kind: store.AssignNetwork, Ref: "lan"})
+	verify := func(forwarded ...string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/verify", nil)
+		for k, v := range roleGuard("nd", "") {
+			req.Header.Set(k, v)
+		}
+		for _, f := range forwarded {
+			req.Header.Add("X-Forwarded-For", f)
+		}
+		req.RemoteAddr = "10.1.2.3:5000"
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	for what, forwarded := range map[string][]string{
+		"no X-Forwarded-For":                       nil,
+		"a malformed X-Forwarded-For":              {"not-an-address"},
+		"a client's line before Caddy's own":       {"10.9.9.9", "203.0.113.9"},
+		"an empty last line after an inside entry": {"10.9.9.9", ""},
+	} {
+		if rec := verify(forwarded...); rec.Code != http.StatusFound || rec.Header().Get("Remote-Roles") != "" {
+			t.Errorf("%s, from Caddy at 10.1.2.3: %d with roles %q, want sign-in", what, rec.Code, rec.Header().Get("Remote-Roles"))
+		}
+	}
+	if rec := verify("203.0.113.9", "10.1.2.3"); rec.Code != http.StatusOK {
+		t.Errorf("the last line inside the network: %d, want 200", rec.Code)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = "10.1.2.3:5000"
+	if a := clientAddr(req); a.IsValid() {
+		t.Errorf("clientAddr with no X-Forwarded-For = %v, want no address", a)
+	}
+	if got := clientIP(req); got != "10.1.2.3" {
+		t.Errorf("the rate-limit address with no X-Forwarded-For = %q, want RemoteAddr's", got)
+	}
+	if got := clientIPFrom([]string{"203.0.113.9", "10.1.2.3"}, "192.0.2.1:1"); got != "10.1.2.3" {
+		t.Errorf("clientIPFrom over two lines = %q, want the last line's 10.1.2.3", got)
 	}
 }
 

@@ -492,6 +492,7 @@ for the annotated list. Key ones:
 | `SESSION_REMEMBER_TTL` | Inactivity timeout when "Keep me signed in" is ticked (default `24h`) |
 | `SESSION_MAX_AGE` | The longest a session lasts from sign-in (default: the longer of `SESSION_REMEMBER_TTL` and 7 days) |
 | `EMAIL_BACKEND` | `smtp` \| `resend` \| `log` (`log` is dev-only; refused unless `COOKIE_INSECURE=true`) |
+| `COOKIE_INSECURE` | `true` drops `Secure`, the cookie prefixes and HSTS, for local development only. The gateway refuses to start with it beside an `https` `AUTH_PUBLIC_URL`, unless that host is a loopback address, `localhost`, or a name under `localhost` or `test` |
 | `TOTP_ENABLED` | Admin TOTP at the admin door; required, because `ADMIN_EMAILS` always names a sysadmin |
 | `TOTP_SETUP_CODE` | One-time code for the first sysadmin's authenticator (at least 128 bits: 32 or more hex characters, `openssl rand -hex 16`); accepted only while no sysadmin has one; see [Admin two-factor](#admin-two-factor) |
 | `PASSKEYS_ENABLED` | Offer passkey sign-in on phones (off by default); see [Passkeys](#passkeys-optional) |
@@ -666,8 +667,8 @@ runs `-check-guards` with the new image, in the server's CI and in the check
 before each deploy. In this repository, `caddy_contract_test.go` runs the
 same check on every catalogue shipped here.
 
-The catalogue declares its version on its first line, `# guard-contract: 4`.
-The gateway reads the number from the manifest's `@contract<TAB>4` line, and
+The catalogue declares its version on its first line, `# guard-contract: 5`.
+The gateway reads the number from the manifest's `@contract<TAB>5` line, and
 `-check-config` compares it with the version the gateway needs. When the
 manifest declares none or an older one, the check prints:
 
@@ -758,6 +759,20 @@ when white space stands before or after its name, such as
 never sends that form. The gateway now reads no session at all from a request
 that carries one, so a server on an older version is not exposed while it
 waits to copy the new catalogue.
+
+**Version 5.** This release ships guard contract 5 and still needs only 1.
+Version 5 changes two things. First, every guard refuses with 403 an upgrade
+to anything but websocket, judged on every `Upgrade` line together, so a
+second line refuses too. Before its gate, each guard also cuts the client's
+`Connection` header to `Upgrade` on a websocket upgrade and deletes it
+otherwise, so that a client cannot have Caddy drop the gateway's `Remote-*`
+headers on the way to the app. Second, both strips delete the identity
+headers that other products and sign-in proxies trust, such as
+`X-WEBAUTH-User`, `X-Forwarded-User` and `Cf-Access-*`, and the path,
+scheme, client-address and client-certificate headers that frameworks read,
+such as `X-Script-Name`, `Client-IP` and `X-Forwarded-Client-Cert`. The list
+cannot be complete, so an app should read only the gateway's `Remote-*`
+headers and Caddy's own `X-Forwarded-For`, `-Proto` and `-Host`.
 
 #### Rotating the data key
 
@@ -1164,23 +1179,13 @@ leaked `SESSION_SECRET`. No old cookie can be converted after 30 December
 Rolling back to an earlier release signs out everyone whose cookie has been
 converted.
 
-**Moving the session cookie to `__Secure-vps_auth_session` signs nobody
-out.** Until 30 June 2027 a browser that holds no cookie under the new name
-is read by the old name, `vps_auth_session`, and is moved to the new name at
-its next renewal; answers from the sign-in host also expire the old name, and
-signing out clears both. The date must be at least the last server's pin of
-the release, plus `SESSION_MAX_AGE`, plus 30 days; check it again whenever a
-server pins the release, and move it later if needed. Update each server's
-`auth.caddy` first (see the release order above). Rolling back to an earlier
-release signs out everyone who signed in after the upgrade, and everyone whose
-old cookie the sign-in host has since expired; a browser moved only at a guard
-keeps its old cookie until that cookie's own expiry, and stays signed in.
-Rolling forward again within `SESSION_MAX_AGE` brings back the sessions that
-the rollback signed out, because their browsers still hold the new cookie and
-the gateway still holds the session. A person who left a shared computer
-believing the rollback had signed them out would then find that computer
-signed in as them again. To prevent this, end every session with "sign out
-everyone" before rolling forward.
+**Under TLS the gateway reads the session only under
+`__Secure-vps_auth_session`.** A cookie under the plain name,
+`vps_auth_session`, which any host on the cookie domain can set, even over
+plain HTTP, is never a session under TLS. The release before the prefix set
+the plain name, so a browser that still holds only that cookie is asked to
+sign in again. Update each server's `auth.caddy` first (see the release order
+above).
 
 ### Staying signed in
 

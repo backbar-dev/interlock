@@ -37,6 +37,7 @@ import (
 	"time"
 
 	"github.com/backbar-dev/interlock/internal/authz"
+	"github.com/backbar-dev/interlock/internal/config"
 	"github.com/backbar-dev/interlock/internal/email"
 	"github.com/backbar-dev/interlock/internal/otp"
 	"github.com/backbar-dev/interlock/internal/session"
@@ -271,6 +272,11 @@ const totpAheadSteps = 10
 // than totpAheadSteps beyond the latest step a code can have now is taken to
 // have been written while the clock ran ahead, and is overwritten (logged at
 // WARN), rather than refusing every code until the clock catches up.
+// maxDailyWrongTOTP is the day's cap on wrong authenticator codes for one
+// address, the same as the emailed codes' (config.OTPMaxDailyWrong). The
+// wrong code that reaches it tells the administrators, once.
+const maxDailyWrongTOTP = config.OTPMaxDailyWrong
+
 func (s *Server) checkTOTPCode(r *http.Request, emailAddr, code string, secret func() (totpKey, bool), pending *int64, now time.Time) codeCheck {
 	ip := clientIP(r)
 	if !s.wrongCodes.Allow(limitKey(ip)) {
@@ -285,10 +291,27 @@ func (s *Server) checkTOTPCode(r *http.Request, emailAddr, code string, secret f
 		s.recordAuth(r, emailAddr, store.AuthEventTOTP, store.AuthOutcomeLockedOut)
 		return codeLocked
 	}
+	// The day's cap on wrong codes for the address, kept in the database,
+	// bounds a guesser who waits out each 15-minute window (finding 6 of the
+	// source review of 15 December 2026). An unknown count is taken as the
+	// cap reached.
+	day := s.codeDay(now)
+	if wrong, err := s.store.WrongTOTPCodesToday(r.Context(), emailAddr, day); err != nil || wrong >= maxDailyWrongTOTP {
+		if err != nil {
+			slog.Error("wrong authenticator code count (treating as at the daily cap)", "email", logValue(emailAddr), "err", logErr(err))
+		}
+		s.recordAuth(r, emailAddr, store.AuthEventTOTP, store.AuthOutcomeLockedOut)
+		return codeLocked
+	}
 	key, ok := secret()
 	step, valid := totp.ValidateStep(code, key.plain)
 	if !ok || !valid {
 		s.recordAuth(r, emailAddr, store.AuthEventTOTP, store.AuthOutcomeWrongCode)
+		if wrong, err := s.store.AddWrongTOTPCode(r.Context(), emailAddr, day); err != nil {
+			slog.Error("count wrong authenticator code", "email", logValue(emailAddr), "err", logErr(err))
+		} else if wrong == maxDailyWrongTOTP {
+			s.alertAboutCodes(emailAddr, codeAlertDailyWrongTOTP, now)
+		}
 		return codeWrong
 	}
 	if s.totpReplay.used(emailAddr, code) {

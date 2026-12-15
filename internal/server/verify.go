@@ -192,7 +192,6 @@ func (s *Server) verify(w http.ResponseWriter, r *http.Request, now time.Time) (
 	// planted by a sibling host) are left alone: the clear carries the shared
 	// Domain, so it would delete the visitor's real cookie and leave the
 	// planted one, turning a one-app nuisance into a sign-out everywhere.
-	// While the old name is read, the clear expires both names.
 	// A guard that names an app may admit a request with no session from a
 	// network its role is given to.
 	// A guard that asks for a person is never answered by a network. While

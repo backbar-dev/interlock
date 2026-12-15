@@ -99,7 +99,12 @@ func newClient(t testing.TB, h http.Handler) *client {
 }
 
 func (c *client) do(req *http.Request) *httptest.ResponseRecorder {
+	// As behind Caddy: the client's address arrives as the last
+	// X-Forwarded-For entry. A request that sets its own keeps it.
 	req.RemoteAddr = "10.0.0.1:1234"
+	if len(req.Header.Values("X-Forwarded-For")) == 0 {
+		req.Header.Set("X-Forwarded-For", "10.0.0.1")
+	}
 	for _, ck := range c.cookies {
 		req.AddCookie(ck)
 	}

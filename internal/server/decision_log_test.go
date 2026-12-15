@@ -233,7 +233,7 @@ func TestDecisionLogDropsRatherThanBlocks(t *testing.T) {
 func TestDecisionLineCannotBeForged(t *testing.T) {
 	b := &proclogtest.Buffer{}
 	d := newDecisionLog([]byte("key"), b)
-	d.add(decision{at: time.Now(), app: "a\n{\"decision\":\"allow\"}\u202e" + strings.Repeat("p", 300), role: strings.Repeat("r", 300), reader: readerAnonymous, reason: reasonSignIn, forwardedFor: "x\ny"})
+	d.add(decision{at: time.Now(), app: "a\n{\"decision\":\"allow\"}\u202e" + strings.Repeat("p", 300), role: strings.Repeat("r", 300), reader: readerAnonymous, reason: reasonSignIn, forwardedFor: []string{"x\ny"}})
 	d.close()
 	if got := b.String(); strings.Count(got, "\n") != 1 {
 		t.Fatalf("decision log = %q, want one line", got)

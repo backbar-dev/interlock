@@ -464,31 +464,54 @@ func (s *Server) reconstructOriginalURL(r *http.Request) string {
 // with the true peer as defense-in-depth (see deploy/auth.caddy); if another
 // proxy is ever placed in front of Caddy, configure trusted_proxies there.
 func clientIP(r *http.Request) string {
-	return clientIPFrom(r.Header.Get("X-Forwarded-For"), r.RemoteAddr)
+	return clientIPFrom(r.Header.Values("X-Forwarded-For"), r.RemoteAddr)
 }
 
-// clientIPFrom is clientIP from the request's X-Forwarded-For and
-// RemoteAddr, so the decision log's writer can work it out off /verify.
-func clientIPFrom(forwardedFor, remoteAddr string) string {
-	if forwardedFor != "" {
-		candidate := forwardedFor
-		if i := strings.LastIndexByte(forwardedFor, ','); i >= 0 {
-			candidate = forwardedFor[i+1:]
-		}
-		// Honor the forwarded value only when it is a well-formed IP. Caddy always
-		// writes a bare peer address here; a malformed value means the trusted-proxy
-		// contract was broken, so fall back to RemoteAddr rather than letting an
-		// attacker-shaped string become its own rate-limit key (defeating per-IP
-		// limits by rotating the header).
-		if ip := net.ParseIP(strings.TrimSpace(candidate)); ip != nil {
-			return ip.String()
-		}
+// clientIPFrom is clientIP from the request's X-Forwarded-For lines and
+// RemoteAddr, so the decision log's writer can work it out off /verify. A
+// missing or malformed forwarded value falls back to RemoteAddr, which is
+// Caddy's own address: good enough as a rate-limit key or a log value, never
+// for a network decision (networkIP).
+func clientIPFrom(forwardedFor []string, remoteAddr string) string {
+	if ip, ok := forwardedIP(forwardedFor); ok {
+		return ip
 	}
 	host, _, err := net.SplitHostPort(remoteAddr)
 	if err != nil {
 		return remoteAddr
 	}
 	return host
+}
+
+// forwardedIP is the address Caddy appended: the last element of the last
+// X-Forwarded-For line, when it is a well-formed IP. Reading the last line,
+// rather than the first, means a proxy that appends a line of its own
+// rather than joining it to the client's still decides (finding 5 of the
+// source review of 15 December 2026). Honouring only a well-formed IP keeps
+// an attacker-shaped string from becoming its own rate-limit key.
+func forwardedIP(lines []string) (string, bool) {
+	if len(lines) == 0 {
+		return "", false
+	}
+	last := lines[len(lines)-1]
+	if i := strings.LastIndexByte(last, ','); i >= 0 {
+		last = last[i+1:]
+	}
+	ip := net.ParseIP(strings.TrimSpace(last))
+	if ip == nil {
+		return "", false
+	}
+	return ip.String(), true
+}
+
+// networkIP is the client address for a network decision (NETWORK_RANGES):
+// the forwarded address only, or "" when the request carries none that is
+// well formed. It never falls back to RemoteAddr, which is Caddy's own
+// address and may lie inside a granted private range, so a request without
+// a forwarded address can match no network.
+func networkIP(r *http.Request) string {
+	ip, _ := forwardedIP(r.Header.Values("X-Forwarded-For"))
+	return ip
 }
 
 // ipv6LimitPrefix is the length of the IPv6 prefix that the per-client

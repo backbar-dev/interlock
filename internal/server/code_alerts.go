@@ -23,17 +23,21 @@ import (
 type codeAlert int
 
 const (
-	codeAlertDaily      codeAlert = iota // the address reached its daily ceiling
-	codeAlertBurned                      // a code was destroyed by wrong guesses
-	codeAlertDailyWrong                  // the address reached its daily cap on wrong codes
+	codeAlertDaily          codeAlert = iota // the address reached its daily ceiling
+	codeAlertBurned                          // a code was destroyed by wrong guesses
+	codeAlertDailyWrong                      // the address reached its daily cap on wrong codes
+	codeAlertDailyWrongTOTP                  // the address reached its daily cap on wrong authenticator codes
 )
 
 // key is the address's entry in codeAlerts. The cap on wrong codes has an
 // entry of its own, so that an alert about sends earlier in the day does not
 // hold back the alert that the address can no longer sign in by code.
 func (k codeAlert) key(addr string) string {
-	if k == codeAlertDailyWrong {
+	switch k {
+	case codeAlertDailyWrong:
 		return "wrong " + addr
+	case codeAlertDailyWrongTOTP:
+		return "totp " + addr
 	}
 	return addr
 }
@@ -195,6 +199,8 @@ func (k codeAlert) String() string {
 		return "code destroyed by wrong guesses"
 	case codeAlertDailyWrong:
 		return "daily cap on wrong codes reached"
+	case codeAlertDailyWrongTOTP:
+		return "daily cap on wrong authenticator codes reached"
 	}
 	return "daily ceiling reached"
 }
@@ -203,7 +209,12 @@ func (k codeAlert) String() string {
 func (s *Server) codeAlertEmail(to, origin, addr string, kind codeAlert, now time.Time) email.Message {
 	stamp := s.noticeStamp(now)
 	var subject, first string
+	who := "If the person was not trying to sign in, someone else may be trying to guess their codes, and you may wish to ask them."
 	switch kind {
+	case codeAlertDailyWrongTOTP:
+		subject = "Authenticator codes for " + addr + " have reached the daily limit on wrong codes"
+		first = fmt.Sprintf("On %s, %s reached the daily limit of %d wrong authenticator codes at the second step to the admin pages. The gateway will check no more authenticator codes for this address today. The person can still take the second step with an admin passkey.", stamp, addr, maxDailyWrongTOTP)
+		who = "If the person was not trying to open the admin pages, someone who has signed in as them may be trying to guess their authenticator codes, and you may wish to ask them."
 	case codeAlertDailyWrong:
 		subject = "Sign-in codes for " + addr + " have reached the daily limit on wrong codes"
 		first = fmt.Sprintf("On %s, %s reached the daily limit of %d wrong sign-in codes. The gateway will send and check no more codes for this address today. The person can still sign in with a passkey.", stamp, addr, s.maxDailyWrong())
@@ -215,9 +226,7 @@ func (s *Server) codeAlertEmail(to, origin, addr string, kind codeAlert, now tim
 		first = fmt.Sprintf("On %s, %s reached the daily limit on sign-in codes. The gateway will send no more codes to this address today, except to a network it has recently signed in from.", stamp, addr)
 	}
 	link := s.cfg.PublicURL + "/admin/access?email=" + url.QueryEscape(addr)
-	return s.adminAlert(to, origin, subject, []string{first,
-		"If the person was not trying to sign in, someone else may be trying to guess their codes, and you may wish to ask them.",
-	}, link, "The gateway sends this alert at most once a day for each address.", now)
+	return s.adminAlert(to, origin, subject, []string{first, who}, link, "The gateway sends this alert at most once a day for each address.", now)
 }
 
 // codeAlertOverflowEmail tells an administrator that the day's alerts have

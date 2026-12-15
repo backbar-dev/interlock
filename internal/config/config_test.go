@@ -13,7 +13,7 @@ import (
 // setValid sets a minimal valid environment; individual tests override pieces.
 func setValid(t *testing.T) {
 	t.Helper()
-	t.Setenv("AUTH_PUBLIC_URL", "https://auth.example.com")
+	t.Setenv("AUTH_PUBLIC_URL", "https://auth.example.test")
 	t.Setenv("DOMAIN", "example.com")
 	t.Setenv("ADMIN_EMAILS", "admin@example.com")
 	t.Setenv("APP_ROLES_FILE", "/etc/vps-auth/app-roles.tsv")
@@ -450,6 +450,12 @@ func TestLoadValidatesPublicURL(t *testing.T) {
 	for _, good := range []string{"https://auth.example.com", "http://127.0.0.1:8791", "https://Auth.Example.com/", "https://[::1]:8443", "https://auth.example.org:65535"} {
 		setValid(t)
 		t.Setenv("AUTH_PUBLIC_URL", good)
+		// Secure cookies and a real transport, since COOKIE_INSECURE is
+		// refused beside an https address (TestCookieInsecureNeedsALocalHost).
+		t.Setenv("COOKIE_INSECURE", "false")
+		t.Setenv("EMAIL_BACKEND", "smtp")
+		t.Setenv("SMTP_HOST", "smtp.example.com")
+		t.Setenv("EMAIL_FROM", "auth@example.com")
 		if _, err := Load(); err != nil {
 			t.Errorf("AUTH_PUBLIC_URL=%q: %v", good, err)
 		}
@@ -720,5 +726,36 @@ func TestGuardContractTransitionReminder(t *testing.T) {
 	}
 	if time.Now().After(guardContractRemoveBy) {
 		t.Error("GUARD_CONTRACT was to be removed after 1 June 2027; see the comment on this test")
+	}
+}
+
+// Finding 8 of the source review of 15 December 2026: COOKIE_INSECURE=true
+// is refused beside an https AUTH_PUBLIC_URL, naming the setting, unless the
+// host can never be a public server's (localhost, a name under localhost or
+// under test, or a loopback address). Beside an http address it stays the
+// local development mode it always was.
+func TestCookieInsecureNeedsALocalHost(t *testing.T) {
+	for _, public := range []string{"https://auth.example.org", "https://Auth.Example.com:8443", "https://example.test.example.org", "https://192.0.2.7"} {
+		setValid(t)
+		t.Setenv("AUTH_PUBLIC_URL", public)
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "COOKIE_INSECURE") {
+			t.Errorf("COOKIE_INSECURE=true with %s: %v, want a refusal naming COOKIE_INSECURE", public, err)
+		}
+	}
+	for _, public := range []string{"https://auth.e2e.test", "https://localhost:8443", "https://auth.localhost", "https://127.0.0.1:8443", "https://[::1]:8443", "http://auth.example.org"} {
+		setValid(t)
+		t.Setenv("AUTH_PUBLIC_URL", public)
+		if _, err := Load(); err != nil {
+			t.Errorf("COOKIE_INSECURE=true with %s: %v", public, err)
+		}
+	}
+	setValid(t)
+	t.Setenv("AUTH_PUBLIC_URL", "https://auth.example.org")
+	t.Setenv("COOKIE_INSECURE", "false")
+	t.Setenv("EMAIL_BACKEND", "smtp")
+	t.Setenv("SMTP_HOST", "smtp.example.com")
+	t.Setenv("EMAIL_FROM", "auth@example.com")
+	if _, err := Load(); err != nil {
+		t.Errorf("Secure cookies with an https address: %v", err)
 	}
 }

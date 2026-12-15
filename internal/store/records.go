@@ -39,6 +39,11 @@ const (
 // address.
 const SiteWrongCodes = "*"
 
+// TOTPWrongKey is the key under which an address's wrong authenticator
+// codes are counted for the day, beside its wrong emailed codes: the address
+// after "totp ", which no address begins with.
+func TOTPWrongKey(email string) string { return "totp " + email }
+
 // CodeCounts are the wrong codes counted on a day, after a ConsumeCode: for
 // the address, and for all addresses together.
 type CodeCounts struct {

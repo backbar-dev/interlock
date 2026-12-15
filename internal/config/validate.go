@@ -120,6 +120,9 @@ func (c *Config) validate() error {
 	if err := ValidPublicURL(c.PublicURL); err != nil {
 		return err
 	}
+	if err := checkInsecureCookies(c.CookieInsecure, c.PublicURL); err != nil {
+		return err
+	}
 	// Floor of 6: a 4-digit code (10^4 keyspace) is brute-forceable within the
 	// attempt cap + resends over a code's lifetime. 6 digits (10^6) is the default.
 	if c.OTPLength < 6 || c.OTPLength > 10 {
@@ -196,4 +199,32 @@ func ValidPublicURL(public string) error {
 		}
 	}
 	return nil
+}
+
+// checkInsecureCookies refuses COOKIE_INSECURE=true beside an https
+// AUTH_PUBLIC_URL (finding 8 of the source review of 15 December 2026): a
+// server reached over TLS would otherwise serve its cookies without Secure
+// and their prefixes, drop HSTS and allow EMAIL_BACKEND=log. Only a host
+// that can never be a public server's is exempt, so that a local or test
+// stack can still run without Secure cookies behind its own TLS: a loopback
+// address, localhost, a name under localhost, or a name under test, which
+// RFC 6761 reserves.
+func checkInsecureCookies(insecure bool, public string) error {
+	if !insecure {
+		return nil
+	}
+	u, err := url.Parse(public)
+	if err != nil || u.Scheme != "https" {
+		return nil
+	}
+	host := strings.ToLower(u.Hostname())
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return nil
+	}
+	for _, local := range []string{"localhost", "test"} {
+		if host == local || strings.HasSuffix(host, "."+local) {
+			return nil
+		}
+	}
+	return fmt.Errorf("COOKIE_INSECURE=true is for local development only and cannot be used with an https AUTH_PUBLIC_URL (%s); remove COOKIE_INSECURE", public)
 }

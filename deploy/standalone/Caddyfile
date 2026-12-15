@@ -1,4 +1,4 @@
-# guard-contract: 4
+# guard-contract: 5
 #
 # The guard contract of this catalogue; see the first line of
 # deploy/auth.caddy. It must stay the first line, and app-roles.tsv beside it
@@ -151,6 +151,68 @@
 	# an earlier release can never read a forged one.
 	header_up -Remote-Team
 	header_up -Remote-Tenant
+	header_up -X-WEBAUTH-*
+	header_up -X-Forwarded-User
+	header_up -X-Forwarded-Email
+	header_up -X-Forwarded-Groups
+	header_up -X-Forwarded-Preferred-Username
+	header_up -X-Forwarded-Access-Token
+	header_up -X-Auth-*
+	header_up -X-Remote-*
+	header_up -X-Authenticated-*
+	header_up -X-Authentik-*
+	header_up -X-User*
+	header_up -X-Email
+	header_up -X-Proxy-User
+	header_up -X-Preferred-Username
+	header_up -X-Vouch-*
+	header_up -X-Pomerium-*
+	header_up -X-Token-*
+	header_up -Cf-Access-*
+	header_up -X-Ms-Client-Principal*
+	header_up -X-Goog-Authenticated-*
+	header_up -X-Amzn-Oidc-*
+	header_up -X-HTTP-Method-Override
+	header_up -X-HTTP-Method
+	header_up -X-Method-Override
+	header_up -X-Original-*
+	header_up -X-Rewrite-URL
+	header_up -X-Override-URL
+	header_up -X-Forwarded-Prefix
+	header_up -X-Forwarded-Uri
+	header_up -X-Forwarded-Method
+	header_up -X-Forwarded-Path
+	header_up -X-Forwarded-Port
+	header_up -X-Forwarded-Server
+	header_up -X-Forwarded-Scheme
+	header_up -X-Forwarded-Ssl
+	header_up -X-Forwarded-Protocol
+	header_up -X-Forwarded-Root
+	header_up -X-Host
+	header_up -X-Url-Scheme
+	header_up -X-Scheme
+	header_up -Front-End-Https
+	header_up -X-Script-Name
+	header_up -X-Envoy-*
+	header_up -X-Ingress-Path
+	header_up -Base-Url
+	header_up -X-Base-Url
+	header_up -X-Proxy-Url
+	header_up -HTTP2-Settings
+	header_up -X-Real-IP
+	header_up -Forwarded
+	header_up -True-Client-IP
+	header_up -Client-IP
+	header_up -X-Client-IP
+	header_up -X-Cluster-Client-IP
+	header_up -CF-Connecting-IP
+	header_up -Fastly-Client-IP
+	header_up -X-ProxyUser-Ip
+	header_up -X-Forwarded-Client-Cert
+	header_up -X-Forwarded-Tls-Client-Cert
+	header_up -X-Ssl-*
+	header_up -Ssl-Client-*
+	header_up -X-Client-Cert*
 }
 
 # Delete any client-supplied identity headers from the request BEFORE forward_auth
@@ -163,6 +225,15 @@
 # would delete the authoritative value instead. Verified against Caddy 2 with a
 # live forward_auth + whoami harness.
 (strip_client_identity) {
+	@backbar_upgrade_ok expression "{http.request.header.Upgrade}.matches('^(?i:websocket)$')"
+	@backbar_upgrade_other {
+		header Upgrade *
+		not expression "{http.request.header.Upgrade}.matches('^(?i:websocket)$')"
+	}
+	@backbar_no_upgrade not expression "{http.request.header.Upgrade}.matches('^(?i:websocket)$')"
+	respond @backbar_upgrade_other 403
+	request_header @backbar_upgrade_ok Connection Upgrade
+	request_header @backbar_no_upgrade -Connection
 	request_header -Remote-User
 	request_header -Remote-Email
 	request_header -Remote-Groups
@@ -192,6 +263,68 @@
 	# strip_public).
 	request_header -*_*
 	request_header -*.*
+	request_header -X-WEBAUTH-*
+	request_header -X-Forwarded-User
+	request_header -X-Forwarded-Email
+	request_header -X-Forwarded-Groups
+	request_header -X-Forwarded-Preferred-Username
+	request_header -X-Forwarded-Access-Token
+	request_header -X-Auth-*
+	request_header -X-Remote-*
+	request_header -X-Authenticated-*
+	request_header -X-Authentik-*
+	request_header -X-User*
+	request_header -X-Email
+	request_header -X-Proxy-User
+	request_header -X-Preferred-Username
+	request_header -X-Vouch-*
+	request_header -X-Pomerium-*
+	request_header -X-Token-*
+	request_header -Cf-Access-*
+	request_header -X-Ms-Client-Principal*
+	request_header -X-Goog-Authenticated-*
+	request_header -X-Amzn-Oidc-*
+	request_header -X-HTTP-Method-Override
+	request_header -X-HTTP-Method
+	request_header -X-Method-Override
+	request_header -X-Original-*
+	request_header -X-Rewrite-URL
+	request_header -X-Override-URL
+	request_header -X-Forwarded-Prefix
+	request_header -X-Forwarded-Uri
+	request_header -X-Forwarded-Method
+	request_header -X-Forwarded-Path
+	request_header -X-Forwarded-Port
+	request_header -X-Forwarded-Server
+	request_header -X-Forwarded-Scheme
+	request_header -X-Forwarded-Ssl
+	request_header -X-Forwarded-Protocol
+	request_header -X-Forwarded-Root
+	request_header -X-Host
+	request_header -X-Url-Scheme
+	request_header -X-Scheme
+	request_header -Front-End-Https
+	request_header -X-Script-Name
+	request_header -X-Envoy-*
+	request_header -X-Ingress-Path
+	request_header -Base-Url
+	request_header -X-Base-Url
+	request_header -X-Proxy-Url
+	request_header -HTTP2-Settings
+	request_header -X-Real-IP
+	request_header -Forwarded
+	request_header -True-Client-IP
+	request_header -Client-IP
+	request_header -X-Client-IP
+	request_header -X-Cluster-Client-IP
+	request_header -CF-Connecting-IP
+	request_header -Fastly-Client-IP
+	request_header -X-ProxyUser-Ip
+	request_header -X-Forwarded-Client-Cert
+	request_header -X-Forwarded-Tls-Client-Cert
+	request_header -X-Ssl-*
+	request_header -Ssl-Client-*
+	request_header -X-Client-Cert*
 }
 
 # The login site. No auth in front of this — it IS the login. Overwrite

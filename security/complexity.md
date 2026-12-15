@@ -14,7 +14,7 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/assertion` | 3 | 590 | 401 |
 | `internal/authz` | 1 | 314 | 211 |
 | `internal/breakglass` | 9 | 1947 | 1464 |
-| `internal/config` | 7 | 1591 | 1070 |
+| `internal/config` | 7 | 1622 | 1092 |
 | `internal/netsplit` | 1 | 130 | 91 |
 | `internal/otp` | 1 | 56 | 36 |
 | `internal/passkey` | 1 | 553 | 355 |
@@ -22,10 +22,10 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/ratelimit` | 1 | 398 | 254 |
 | `internal/roles` | 2 | 975 | 682 |
 | `internal/secretbox` | 1 | 184 | 113 |
-| `internal/session` | 5 | 923 | 529 |
+| `internal/session` | 5 | 872 | 513 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (39 of its 109 files, below) | 39 | 11722 | 7991 |
-| **Total** | **74** | **20228** | **13723** |
+| `internal/server` (39 of its 109 files, below) | 39 | 11768 | 8019 |
+| **Total** | **74** | **20254** | **13757** |
 
 The files of `internal/server` counted:
 
@@ -36,15 +36,15 @@ The files of `internal/server` counted:
 | `admin_step.go` | 286 | 187 |
 | `admin_totp.go` | 406 | 334 |
 | `admission.go` | 187 | 134 |
-| `app_roles.go` | 439 | 298 |
+| `app_roles.go` | 441 | 298 |
 | `app_roles_signin.go` | 398 | 255 |
 | `breakglass.go` | 280 | 174 |
 | `card_scan.go` | 581 | 447 |
 | `code_entry.go` | 99 | 67 |
-| `decision_log.go` | 354 | 254 |
+| `decision_log.go` | 356 | 256 |
 | `dot_segments.go` | 93 | 60 |
 | `fresh_auth.go` | 129 | 56 |
-| `handlers.go` | 555 | 311 |
+| `handlers.go` | 578 | 323 |
 | `invite_public.go` | 391 | 305 |
 | `key_rotation.go` | 318 | 226 |
 | `known_device.go` | 111 | 75 |
@@ -64,12 +64,12 @@ The files of `internal/server` counted:
 | `session_legacy.go` | 248 | 136 |
 | `sessions.go` | 470 | 332 |
 | `sessions_end.go` | 346 | 255 |
-| `signed_identity.go` | 167 | 114 |
+| `signed_identity.go` | 164 | 113 |
 | `signed_out_mark.go` | 90 | 56 |
 | `signin_code.go` | 768 | 449 |
 | `totp_replay.go` | 75 | 46 |
-| `totp_setup.go` | 581 | 441 |
-| `verify.go` | 429 | 224 |
+| `totp_setup.go` | 604 | 456 |
+| `verify.go` | 428 | 224 |
 
 ## Module dependencies
 

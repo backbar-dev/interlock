@@ -47,10 +47,10 @@ func noSessionCookieAtApp(t *testing.T, h http.Header) {
 // person. The main pass signed cara and dev in by emailed code and left their
 // session tokens in the file E2E_TLS_SESSIONS names (tlsSessions).
 //
-// Until 30 June 2027 the gateway reads a cookie under the old name when there
-// is none under the new one, so a person signed in before the release stays
-// signed in, and moves it to the new name at the next renewal. The guards
-// copy the renewal and strip the cookie under either name.
+// Under TLS the gateway reads only the __Secure- name: a cookie under the
+// plain name, which any host on the cookie domain can set, is no session
+// (finding 2 of the source review of 15 December 2026). The guards copy the
+// renewal and strip the cookie under either name.
 func TestSessionCookieNamesUnderTLS(t *testing.T) {
 	if os.Getenv("E2E_TLS_COOKIES") == "" {
 		t.Skip("runs in the TLS-cookie step of scripts/e2e.sh only")
@@ -59,18 +59,17 @@ func TestSessionCookieNamesUnderTLS(t *testing.T) {
 	app := "https://app." + domain + "/"
 	m := session.NewManager([]byte(os.Getenv("E2E_SESSION_SECRET")), 10*time.Minute, 3*time.Second, "."+domain, true)
 	tokens := tlsSessions(t)
-	// withOldName is a browser holding value under the old name only, as
-	// the release before the prefix left it.
-	withOldName := func(value string) *browser {
+	// withName is a browser holding value under name only.
+	withName := func(name, value string) *browser {
 		b := newBrowser(t)
-		b.jar.SetCookies(authURL, []*http.Cookie{{Name: cookieKey, Value: value, Path: "/", Domain: domain}})
+		b.jar.SetCookies(authURL, []*http.Cookie{{Name: name, Value: value, Path: "/", Domain: domain}})
 		return b
 	}
 	// convert gives a fresh session to email and returns its token under the
 	// new name.
 	convert := func(t *testing.T, email string) string {
 		t.Helper()
-		b := withOldName(mintOldCookie(t, m, email))
+		b := withName(secureCookieKey, mintOldCookie(t, m, email))
 		r := b.get(app, nil)
 		if h := appSees(t, r); h.Get("Remote-User") != email {
 			t.Fatalf("the converted session reached the app as %q", h.Get("Remote-User"))
@@ -91,20 +90,25 @@ func TestSessionCookieNamesUnderTLS(t *testing.T) {
 		return tok
 	}
 
-	// An old-format cookie under the old name, from before the sessions
-	// table, is converted under the new name. It skips from 30 December
-	// 2026, when no old cookie can be converted (mintOldCookie).
-	t.Run("a cookie under the old name from before the sessions table is converted under the new name", func(t *testing.T) {
+	// An old-format cookie, from before the sessions table, is converted.
+	// It skips from 30 December 2026, when no old cookie can be converted
+	// (mintOldCookie).
+	t.Run("a cookie from before the sessions table is converted", func(t *testing.T) {
 		convert(t, "erin@example.org")
 	})
 
 	cara, dev := tokens["cara@example.org"], tokens["dev@example.net"]
-	// A browser that the release before the prefix signed in.
-	b := withOldName(cara)
-	t.Run("a person with the old name only stays signed in, and is moved at the next renewal", func(t *testing.T) {
+	t.Run("a live session under the plain name admits no one", func(t *testing.T) {
+		r := withName(cookieKey, cara).get(app, nil)
+		if r.status != http.StatusFound || !strings.HasPrefix(r.location(), authHost+"/login") {
+			t.Errorf("the plain name alone: %d to %q, want sign-in", r.status, r.location())
+		}
+	})
+	b := withName(secureCookieKey, cara)
+	t.Run("a person is renewed under the new name", func(t *testing.T) {
 		h := appSees(t, b.get(app, nil))
 		if h.Get("Remote-User") != "cara@example.org" {
-			t.Fatalf("the old name reached the app as %q", h.Get("Remote-User"))
+			t.Fatalf("the session reached the app as %q", h.Get("Remote-User"))
 		}
 		noSessionCookieAtApp(t, h)
 		time.Sleep(4 * time.Second) // past the stack's 3s renewal interval
@@ -117,20 +121,15 @@ func TestSessionCookieNamesUnderTLS(t *testing.T) {
 		if len(r.setCookies("app_own")) != 1 {
 			t.Errorf("the app's own Set-Cookie was lost on the renewal: %v", r.header.Values("Set-Cookie"))
 		}
-		if b.cookie("app."+domain, secureCookieKey) != cara {
-			t.Error("the browser does not hold the session under the new name")
-		}
-		// Both names, one token: admitted, the app sees neither.
-		noSessionCookieAtApp(t, appSees(t, b.get(app, nil)))
 	})
 
 	t.Run("the static gates copy a renewal under the new name", func(t *testing.T) {
 		for _, host := range []string{"static", "person"} {
-			old := withOldName(cara)
+			nb := withName(secureCookieKey, cara)
 			time.Sleep(4 * time.Second)
-			r := old.get("https://"+host+"."+domain+"/", nil)
+			r := nb.get("https://"+host+"."+domain+"/", nil)
 			if r.status != http.StatusOK || r.header.Get("X-Reader") != "person" {
-				t.Fatalf("%s with the old name: %d, X-Reader %q", host, r.status, r.header.Get("X-Reader"))
+				t.Fatalf("%s: %d, X-Reader %q", host, r.status, r.header.Get("X-Reader"))
 			}
 			if lines := sessionLines(r); len(lines) != 1 || !strings.HasPrefix(lines[0], secureCookieKey+"="+cara+";") {
 				t.Errorf("%s: the renewal reached the browser as %q", host, lines)
@@ -159,24 +158,21 @@ func TestSessionCookieNamesUnderTLS(t *testing.T) {
 		}
 	})
 
-	t.Run("signing out clears both names and marks the sign-out under both", func(t *testing.T) {
+	t.Run("signing out clears the session and marks the sign-out under both names", func(t *testing.T) {
 		confirm := b.get(authHost+"/logout", nil)
 		r := b.submit("/logout", hidden(confirm.body))
 		if r.status != http.StatusFound {
 			t.Fatalf("sign out: %d", r.status)
 		}
-		for _, name := range []string{secureCookieKey, cookieKey} {
-			got := r.setCookies(name)
-			if len(got) != 1 || !strings.Contains(got[0], "Max-Age=0") || !strings.Contains(got[0], "; Domain="+domain) {
-				t.Errorf("%s cleared as %q", name, got)
-			}
+		if got := r.setCookies(secureCookieKey); len(got) != 1 || !strings.Contains(got[0], "Max-Age=0") || !strings.Contains(got[0], "; Domain="+domain) {
+			t.Errorf("%s cleared as %q", secureCookieKey, got)
 		}
 		for _, name := range []string{"__Secure-vps_signed_out", "vps_signed_out"} {
 			if got := r.setCookies(name); len(got) != 1 {
 				t.Errorf("mark %s: %q", name, got)
 			}
 		}
-		if b.cookie("app."+domain, secureCookieKey) != "" || b.cookie("app."+domain, cookieKey) != "" {
+		if b.cookie("app."+domain, secureCookieKey) != "" {
 			t.Error("the browser still holds a session cookie")
 		}
 		if r := b.get(app, nil); r.status != http.StatusFound || !strings.Contains(r.location(), "/login?") {

@@ -54,10 +54,9 @@ func TestTokens(t *testing.T) {
 	}
 }
 
-// A response carries at most one session cookie under each name, and other
-// cookies are kept. While the old name is read, setting or clearing the
-// session also expires the old name; a 2xx answer to a guard carries the
-// session cookie alone (OneSessionCookie).
+// A response carries at most one session cookie, and other cookies are kept.
+// Under TLS only the __Secure- name is set or cleared: the plain name is
+// never read there, so nothing expires it.
 func TestOneSessionCookiePerResponse(t *testing.T) {
 	m := NewManager(testSecret, time.Hour, 30*time.Minute, ".example.com", true)
 	now := time.Unix(1_700_000_000, 0)
@@ -66,25 +65,17 @@ func TestOneSessionCookiePerResponse(t *testing.T) {
 	m.SetSession(rec, "first", now.Add(time.Hour), now)
 	m.SetSession(rec, "second", now.Add(time.Hour), now)
 	got := rec.Header().Values("Set-Cookie")
-	if len(got) != 3 || !strings.HasPrefix(got[0], "other=1") || !strings.HasPrefix(got[1], "__Secure-"+SessionCookie+"=second;") ||
-		!strings.HasPrefix(got[2], SessionCookie+"=;") || !strings.Contains(got[2], "Max-Age=0") {
+	if len(got) != 2 || !strings.HasPrefix(got[0], "other=1") || !strings.HasPrefix(got[1], "__Secure-"+SessionCookie+"=second;") {
 		t.Fatalf("cookies = %v", got)
-	}
-	m.OneSessionCookie(rec)
-	if got := rec.Header().Values("Set-Cookie"); len(got) != 2 || !strings.HasPrefix(got[1], "__Secure-"+SessionCookie+"=second;") {
-		t.Fatalf("for a guard: %v", got)
 	}
 	m.ClearSession(rec)
 	got = rec.Header().Values("Set-Cookie")
-	if len(got) != 3 || !strings.HasPrefix(got[1], "__Secure-"+SessionCookie+"=;") || !strings.HasPrefix(got[2], SessionCookie+"=;") ||
-		!strings.Contains(got[1], "Max-Age=0") || !strings.Contains(got[2], "Max-Age=0") {
+	if len(got) != 2 || !strings.HasPrefix(got[1], "__Secure-"+SessionCookie+"=;") || !strings.Contains(got[1], "Max-Age=0") {
 		t.Fatalf("after clearing: %v", got)
 	}
-	// Without TLS there is one name, and OneSessionCookie keeps it.
 	m = NewManager(testSecret, time.Hour, 30*time.Minute, ".example.com", false)
 	rec = httptest.NewRecorder()
 	m.SetSession(rec, "token", now.Add(time.Hour), now)
-	m.OneSessionCookie(rec)
 	if got := rec.Header().Values("Set-Cookie"); len(got) != 1 || !strings.HasPrefix(got[0], SessionCookie+"=token;") {
 		t.Fatalf("without TLS: %v", got)
 	}
