@@ -485,7 +485,9 @@ func TestTOTPDailyCapOnWrongCodes(t *testing.T) {
 	srv.cfg.TOTPEnabled = true
 	srv.cfg.AdminEmails = append(srv.cfg.AdminEmails, "other@example.com")
 	secret := provisionTOTP(t, srv, "admin@example.com")
-	start := time.Now()
+	// A fixed midday UTC, so the test's hour and a half never crosses the
+	// day boundary, where the daily cap starts again.
+	start := time.Date(2026, time.December, 16, 12, 0, 0, 0, time.UTC)
 	clock := start
 	srv.now = func() time.Time { return clock }
 	req := httptest.NewRequest(http.MethodPost, "/totp", nil)
