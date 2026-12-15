@@ -10,7 +10,7 @@
   tests:
     - TestDemoMailboxFull
   find: |
-    	if len(m.open) >= m.max {
+    	if len(m.open) >= m.max && !m.evictBusiestLocked(client.Network) {
     		return "", "", ErrFull
   replace: |
     	if false {

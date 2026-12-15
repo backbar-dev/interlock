@@ -666,8 +666,8 @@ runs `-check-guards` with the new image, in the server's CI and in the check
 before each deploy. In this repository, `caddy_contract_test.go` runs the
 same check on every catalogue shipped here.
 
-The catalogue declares its version on its first line, `# guard-contract: 3`.
-The gateway reads the number from the manifest's `@contract<TAB>3` line, and
+The catalogue declares its version on its first line, `# guard-contract: 4`.
+The gateway reads the number from the manifest's `@contract<TAB>4` line, and
 `-check-config` compares it with the version the gateway needs. When the
 manifest declares none or an older one, the check prints:
 
@@ -750,6 +750,14 @@ strips also delete a client's `Remote-Team`, beside the `Remote-Tenant` that <!-
 version 2 already deleted. Teams have been removed from Backbar and the gateway
 sends neither header, so the strips remain only so that an app written for an
 earlier release can never read a forged one.
+
+**Version 4.** This release ships guard contract 4 and still needs only 1.
+Version 4 changes one thing: both cookie strips also remove the session cookie
+when white space stands before or after its name, such as
+`vps_auth_session =x`, which Go's cookie parser reads as the session. A browser
+never sends that form. The gateway now reads no session at all from a request
+that carries one, so a server on an older version is not exposed while it
+waits to copy the new catalogue.
 
 #### Rotating the data key
 

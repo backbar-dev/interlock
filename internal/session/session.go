@@ -466,11 +466,34 @@ func (m *Manager) HasOneSessionCookie(r *http.Request) bool {
 // expireOldSessionName and OneSessionCookie after that date, and the old
 // name in cmd/benchload/main.go (lines 184 and 259).
 func (m *Manager) sessionCookie(r *http.Request) (*http.Cookie, bool) {
+	if spacedName(r, m.SessionName()) || spacedName(r, SessionCookie) {
+		return nil, false
+	}
 	c, n := onlyCookie(r, m.SessionName())
 	if n == 0 && m.secure {
 		c, n = onlyCookie(r, SessionCookie)
 	}
 	return c, n == 1
+}
+
+// spacedName reports whether the request carries a cookie named name with
+// white space between the name and its "=", such as "vps_auth_session =x".
+// Go's parser trims the name and reads it as the cookie, but the guards'
+// strip_auth_cookie before guard contract 4 does not remove it, so such a
+// session cookie would reach the app. A browser trims the name when it stores
+// a cookie and never sends this form, so a request that carries one is
+// treated as having no session at all.
+func spacedName(r *http.Request, name string) bool {
+	const cookieSpace = " \t\r\n" // what Go's parser trims (textproto.TrimString)
+	for _, line := range r.Header.Values("Cookie") {
+		for part := range strings.SplitSeq(line, ";") {
+			raw, _, _ := strings.Cut(strings.TrimLeft(part, cookieSpace), "=")
+			if raw != name && strings.TrimRight(raw, cookieSpace) == name {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // onlyCookie returns the first cookie by name and how many the request

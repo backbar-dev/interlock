@@ -1,7 +1,11 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -115,7 +119,7 @@ func TestCaddyCataloguesKnowBothSessionNames(t *testing.T) {
 	const (
 		plainMatch  = "header Set-Cookie vps_auth_session=*"
 		secureMatch = "header Set-Cookie __Secure-vps_auth_session=*"
-		strip       = `header_up Cookie "(^|;\s*)(__Secure-)?vps_auth_session=[^;]*" ""`
+		strip       = `header_up Cookie "(^|;)\s*(__Secure-)?vps_auth_session\s*=[^;]*" ""`
 	)
 	for _, path := range []string{"deploy/auth.caddy", "deploy/standalone/Caddyfile"} {
 		raw, err := os.ReadFile(path)
@@ -150,6 +154,55 @@ func TestCaddyCataloguesKnowBothSessionNames(t *testing.T) {
 		}
 		if matchers == 0 || strips < 2 {
 			t.Errorf("%s: found %d matchers and %d strips; the test no longer reads the file", path, matchers, strips)
+		}
+	}
+}
+
+// F2 of the break test of 15 December 2026: the catalogues' cookie strip,
+// run as Caddy runs it (Go's regexp, every match replaced), leaves no cookie
+// that Go's parser, and so the gateway, would read under either session
+// name, whatever white space stands around the name, and keeps the app's own
+// cookies.
+func TestCookieStripLeavesNoSessionForGo(t *testing.T) {
+	raw, err := os.ReadFile("deploy/auth.caddy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var expr string
+	for _, l := range strings.Split(string(raw), "\n") {
+		if s := strings.TrimSpace(l); strings.HasPrefix(s, "header_up Cookie ") {
+			fields := strings.SplitN(s, `"`, 3)
+			expr = fields[1]
+			break
+		}
+	}
+	re, err := regexp.Compile(expr)
+	if err != nil {
+		t.Fatalf("the strip %q: %v", expr, err)
+	}
+	for _, h := range []string{
+		"vps_auth_session=T",
+		"__Secure-vps_auth_session=T",
+		"vps_auth_session =T",
+		"vps_auth_session\t=T",
+		"__Secure-vps_auth_session  =T",
+		" vps_auth_session=T",
+		"app=1; vps_auth_session =T; other=2",
+		"app=1;vps_auth_session=T",
+		"app=1;\t__Secure-vps_auth_session \t= T ;other=2",
+		"vps_auth_session=T; __Secure-vps_auth_session =U",
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.Header.Set("Cookie", re.ReplaceAllString(h, ""))
+		names := []string{}
+		for _, c := range r.Cookies() {
+			names = append(names, c.Name)
+			if strings.HasSuffix(c.Name, "vps_auth_session") || strings.Contains(c.Value, "T") {
+				t.Errorf("%q: after the strip, %q still reads as %s=%s", h, r.Header.Get("Cookie"), c.Name, c.Value)
+			}
+		}
+		if strings.Contains(h, "app=1") && !slices.Contains(names, "app") {
+			t.Errorf("%q: the strip removed the app's own cookie", h)
 		}
 	}
 }

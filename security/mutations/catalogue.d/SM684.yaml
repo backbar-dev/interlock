@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM684
+  control: "The wider network the demonstration counts is an IPv6 /48, not a /32."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoCapKey
+  find: |
+    	demoNetworkPrefix  = 48
+  replace: |
+    	demoNetworkPrefix  = 32

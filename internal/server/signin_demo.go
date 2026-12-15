@@ -488,7 +488,7 @@ func (s *Server) demoBegin(w http.ResponseWriter, r *http.Request, a demo.Accoun
 			s.demo.mail.Close(st.Email)
 		}
 	}
-	address, nonce, err := s.demo.mail.Open(a, demoCapKey(clientIP(r)))
+	address, nonce, err := s.demo.mail.Open(a, demoClient(clientIP(r)))
 	if errors.Is(err, demo.ErrFull) {
 		s.render(w, http.StatusServiceUnavailable, "message", pageData{Title: msgDemoFullTitle, Message: msgDemoFull})
 		return
@@ -611,6 +611,37 @@ func (s *Server) handleDemoSwitch(w http.ResponseWriter, r *http.Request) {
 // many /64s cannot fill the demonstration. The per-client rate limits keep
 // their own key (limitKey, a /64).
 const demoCapPrefix = 56
+
+// demoNetworkPrefix and demoNetworkPrefix4 are the wider networks the
+// coarser cap on open deliveries counts as one: an IPv6 /48, which a free
+// tunnel broker hands to anyone and which holds 256 /56s, and an IPv4 /24.
+const (
+	demoNetworkPrefix  = 48
+	demoNetworkPrefix4 = 24
+)
+
+// demoClient is who the mailbox counts the client address ip as: the
+// visitor (demoCapKey) and its wider network (demoNetworkKey).
+func demoClient(ip string) demo.Client {
+	return demo.Client{Visitor: demoCapKey(ip), Network: demoNetworkKey(ip)}
+}
+
+// demoNetworkKey is the key the coarser cap on open deliveries counts the
+// client address ip by: an IPv4 address, or an IPv4-mapped IPv6 address, as
+// its demoNetworkPrefix4 network, and any other IPv6 address as its
+// demoNetworkPrefix network. A value that is not an address is returned as
+// it is.
+func demoNetworkKey(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	addr = addr.Unmap()
+	if addr.Is4() {
+		return netip.PrefixFrom(addr, demoNetworkPrefix4).Masked().String()
+	}
+	return netip.PrefixFrom(addr.WithZone(""), demoNetworkPrefix).Masked().String()
+}
 
 // demoCapKey is the key the cap on open deliveries counts the client
 // address ip by: an IPv4 address as it is, an IPv4-mapped IPv6 address as
