@@ -96,8 +96,10 @@ func (m *Mailbox) pruneLocked(now time.Time) {
 // oldest, provided it would still hold at least as many as client's own
 // network then does; otherwise Open refuses with ErrFull. A party with
 // several networks can therefore never hold the mailbox against a newcomer
-// whose network holds fewer, and a sign-in under way is never closed for a
-// newcomer whose network would then hold more.
+// whose network holds at least two fewer than the busiest, and a sign-in
+// under way is never closed for a newcomer whose network would then hold
+// more. A party that holds one sign-in in each of 500 networks still fills
+// the mailbox, which the demonstration accepts (G98).
 func (m *Mailbox) Open(a Account, client Client) (address, nonce string, err error) {
 	if _, ok := AccountByKey(a.Key); !ok {
 		return "", "", errors.New("demo: not an account")
