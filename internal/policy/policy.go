@@ -42,9 +42,8 @@ type Guard struct {
 	// an older guard sends.
 	OlderGuard bool
 	// Readers is the kinds of reader the route admits, from X-Auth-Readers
-	// (A10.2): person, network and card. The gateway never passes nil: a
-	// request without the header admits people only (readersOf). Nil is
-	// read as every kind, for callers that judge a guard without readers. A request with no session
+	// (A10.2): person, network and card. Nil, like a request without the
+	// header (readersOf), admits people only. A request with no session
 	// that the route does not admit is sent to sign in; a session of a kind
 	// the route does not admit is refused, since the hand-off would bring it
 	// straight back.
@@ -52,14 +51,22 @@ type Guard struct {
 	// ReadersRepeated is set when the request carries more than one
 	// X-Auth-Readers line, which no guard sends.
 	ReadersRepeated bool
-	// NotCardPage is set when the route names its readers, or the app
-	// declares card pages, and the request is not a GET of one of the
-	// app's card pages, exactly (A10.5). A card is then refused.
+	// NotCardPage is set when the guarded app declares card pages and the
+	// request is not a GET of one of them, exactly (A10.5). A card is then
+	// refused. At an app with no card pages it is never set, so a card on a
+	// route that lists card reaches what its role reaches.
 	NotCardPage bool
 }
 
 // admits reports whether the route admits a reader of kind, by Readers.
-func (g Guard) admits(kind string) bool { return g.Readers == nil || g.Readers[kind] }
+func (g Guard) admits(kind string) bool {
+	if g.Readers == nil {
+		// No readers named: people only, as for a request without
+		// X-Auth-Readers (A10.2).
+		return kind == ReaderPerson
+	}
+	return g.Readers[kind]
+}
 
 // Kind is the kind of reader a request carries.
 type Kind int
@@ -294,17 +301,21 @@ func GuardProblem(m roles.Manifest, g Guard) (app, role, problem string) {
 //     for a person; any other request with no session is sent to sign in.
 //  2. A session at a guard that names no app is refused.
 //  3. A card at a person guard is refused, worded for a person-only page.
+//     A session of a kind the guard's readers leave out is then refused
+//     (Guard.Readers; no readers named means people only).
 //  4. A card outside its own app, or no longer active, is answered as an
 //     anonymous visitor at its address would be: admitted only by a network
 //     that holds the guarded role, with no identity.
 //  5. A guard the manifest does not allow refuses a session and sends a
 //     request with no session to sign in, so declared names cannot be
 //     probed.
-//  6. A request with no session is admitted only by a network; otherwise it
-//     is sent to sign in.
+//  6. A request with no session is admitted only by a network, and only on a
+//     route whose readers list network; otherwise it is sent to sign in.
 //  7. A @require passkey app refuses every session that is not a person's
 //     own sign-in made with a verified passkey, and no network or card is
-//     admitted there at any step.
+//     admitted there at any step. A card is then refused anywhere but a GET
+//     of one of its app's card pages, when the app declares any
+//     (Guard.NotCardPage).
 //  8. A session is admitted by the declared roles it holds (roles.Held and
 //     roles.Admits); a guest's or member's staff-only lists are left out,
 //     and at a person guard the client's network gives nothing.
@@ -364,8 +375,9 @@ func Decide(in Input) Decision {
 		d.Refusals = append(d.Refusals, Refusal{Kind: RefusedPersonOnly})
 		return d.refuse(DeniedPersonOnly, ReasonPersonOnly)
 	}
-	// A reader of a kind the route does not list is sent to sign in, as a
-	// stranger is (A10.2).
+	// A session of a kind the route does not list is refused (A10.2): the
+	// decision is SignIn, which the handler answers for a session with the
+	// denied page, because the hand-off would bring it straight back.
 	if (rd.Kind == Card && !g.admits(ReaderCard)) || (rd.Kind != Card && !g.admits(ReaderPerson)) {
 		return d.signIn()
 	}

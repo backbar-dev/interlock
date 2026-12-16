@@ -62,6 +62,28 @@ func TestNetworkGates(t *testing.T) {
 		appGotAssertion(t, "a network reader, with forged headers", h, "e2e-warehouse", "network")
 	})
 
+	t.Run("a client's X-Auth-Readers changes no gate's readers", func(t *testing.T) {
+		// Naming person alone would refuse the network at each role gate,
+		// had the client's copy reached the gateway.
+		person := map[string]string{"X-Auth-Readers": "person"}
+		for _, host := range []string{"warehouse", "warehousestatic"} {
+			if r := newBrowser(t).get("https://"+host+"."+domain+"/", person); r.status != http.StatusOK {
+				t.Errorf("%s inside the network with a client's X-Auth-Readers: %d to %q, want 200", host, r.status, r.location())
+			}
+		}
+		if r := newBrowser(t).get("https://warehousego."+domain+"/", person); r.status != http.StatusFound || r.location() != "https://example.org/" {
+			t.Errorf("warehousego inside the network with a client's X-Auth-Readers: %d to %q", r.status, r.location())
+		}
+		// Naming every kind, in either case, does not open the person gate
+		// to the network.
+		for _, v := range []string{"person,network,card", "NETWORK"} {
+			r := newBrowser(t).get("https://warehouseperson."+domain+"/", map[string]string{"X-Auth-Readers": v})
+			if !strings.HasPrefix(r.location(), authHost+"/login?") {
+				t.Errorf("person gate inside the network with X-Auth-Readers %q: %d to %q, want sign-in", v, r.status, r.location())
+			}
+		}
+	})
+
 	t.Run("a client cannot ask the role gate for a person", func(t *testing.T) {
 		// Every guard deletes a client's X-Auth-Require, so the role gate
 		// still admits the network; a client's own copy would have closed it.

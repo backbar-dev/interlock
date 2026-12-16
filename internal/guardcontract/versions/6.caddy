@@ -1,7 +1,7 @@
 # Guard contract 6: the canonical text of each named snippet that a catalogue
 # declaring version 6 must contain unchanged. internal/guardcontract compares
 # each snippet with the catalogue's after dropping comments, blank lines and
-# repeated whitespace. Version 5 with six changes (December 2026), for the
+# repeated whitespace. Version 5 with seven changes (December 2026), for the
 # hand-off that gives each app address its own host-only session cookie
 # (A10.3) and the reader kinds of A10.2:
 #
@@ -19,7 +19,9 @@
 #   well as under X-Auth-*;
 # - the role gates send X-Auth-Readers person,network,card and the person
 #   gate sends X-Auth-Readers person, since a request without the header
-#   admits people only.
+#   admits people only;
+# - the role gate and the static role gate admit a 2xx only when its
+#   Remote-Reader is one of the kinds they named, as the person gate does.
 #
 # Never edit a version once released: a change is a new version, in a new
 # file.
@@ -42,6 +44,10 @@
 			status 2xx
 			header Set-Cookie backbar-session=*
 			header Set-Cookie __Host-backbar-session=*
+
+			header Remote-Reader person
+			header Remote-Reader network
+			header Remote-Reader card
 		}
 		handle_response @renewed {
 			request_header Remote-User {http.reverse_proxy.header.Remote-User}
@@ -52,7 +58,12 @@
 			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
 			header +Set-Cookie {http.reverse_proxy.header.Set-Cookie}
 		}
-		@allowed status 2xx
+		@allowed {
+			status 2xx
+			header Remote-Reader person
+			header Remote-Reader network
+			header Remote-Reader card
+		}
 		handle_response @allowed {
 			request_header Remote-User {http.reverse_proxy.header.Remote-User}
 			request_header Remote-Email {http.reverse_proxy.header.Remote-Email}
@@ -109,19 +120,6 @@
 			header +Set-Cookie {http.reverse_proxy.header.Set-Cookie}
 			header X-Reader {http.reverse_proxy.header.Remote-Reader}
 		}
-		@renewed {
-			status 2xx
-			header Set-Cookie backbar-session=*
-			header Set-Cookie __Host-backbar-session=*
-		}
-		handle_response @renewed {
-			request_header Remote-User {http.reverse_proxy.header.Remote-User}
-			request_header Remote-Email {http.reverse_proxy.header.Remote-Email}
-			request_header Remote-Roles {http.reverse_proxy.header.Remote-Roles}
-			request_header Remote-Assertion {http.reverse_proxy.header.Remote-Assertion}
-			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
-			header +Set-Cookie {http.reverse_proxy.header.Set-Cookie}
-		}
 		@allowed_known {
 			status 2xx
 			header Remote-Reader person
@@ -135,14 +133,6 @@
 			request_header Remote-Assertion {http.reverse_proxy.header.Remote-Assertion}
 			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
 			header X-Reader {http.reverse_proxy.header.Remote-Reader}
-		}
-		@allowed status 2xx
-		handle_response @allowed {
-			request_header Remote-User {http.reverse_proxy.header.Remote-User}
-			request_header Remote-Email {http.reverse_proxy.header.Remote-Email}
-			request_header Remote-Roles {http.reverse_proxy.header.Remote-Roles}
-			request_header Remote-Assertion {http.reverse_proxy.header.Remote-Assertion}
-			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
 		}
 	}
 }

@@ -117,7 +117,10 @@ auth.{$DOMAIN} {
 # X-Auth-Role, and copies Remote-Roles, the roles the person holds in the app,
 # to the upstream. It names every kind of reader in X-Auth-Readers, so a
 # network or a card is admitted by the roles, as before: a request without
-# the header admits people only (A10.2). Args: app, role.
+# the header admits people only (A10.2). It admits a request only when the
+# gateway answers 2xx with a Remote-Reader among the kinds it named; any
+# other 2xx matches no handler, so the browser receives /verify's empty
+# answer, never the page. Args: app, role.
 (auth_gate_role) {
 	# The gateway to ask is the one the route renderer names for this site
 	# (vars scaffold_gateway), so a server with a second gateway for another
@@ -135,6 +138,10 @@ auth.{$DOMAIN} {
 			status 2xx
 			header Set-Cookie backbar-session=*
 			header Set-Cookie __Host-backbar-session=*
+
+			header Remote-Reader person
+			header Remote-Reader network
+			header Remote-Reader card
 		}
 		handle_response @renewed {
 			request_header Remote-User {http.reverse_proxy.header.Remote-User}
@@ -145,7 +152,12 @@ auth.{$DOMAIN} {
 			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
 			header +Set-Cookie {http.reverse_proxy.header.Set-Cookie}
 		}
-		@allowed status 2xx
+		@allowed {
+			status 2xx
+			header Remote-Reader person
+			header Remote-Reader network
+			header Remote-Reader card
+		}
 		handle_response @allowed {
 			request_header Remote-User {http.reverse_proxy.header.Remote-User}
 			request_header Remote-Email {http.reverse_proxy.header.Remote-Email}
@@ -198,9 +210,8 @@ auth.{$DOMAIN} {
 # The gate for role_gate: the role guard's gate, which also tells the browser
 # which kind of reader it let in. On an allowed request it copies the
 # gateway's Remote-Reader to the browser's response as X-Reader: person,
-# network or card, and only one of those three. A gateway too old to send
-# Remote-Reader leaves X-Reader unset, which a site reads as unknown. The
-# header tells the page which kind of reader it has, so that it can decide
+# network or card, and only one of those three. A 2xx without one of those
+# three admits nothing, as at the role gate. The header tells the page which kind of reader it has, so that it can decide
 # what it may keep on the device. It names nobody, but it does tell the
 # browser whether the request was let in by a network or a card: a
 # deliberate, minor disclosure. Args: app, role.
@@ -230,19 +241,6 @@ auth.{$DOMAIN} {
 			header +Set-Cookie {http.reverse_proxy.header.Set-Cookie}
 			header X-Reader {http.reverse_proxy.header.Remote-Reader}
 		}
-		@renewed {
-			status 2xx
-			header Set-Cookie backbar-session=*
-			header Set-Cookie __Host-backbar-session=*
-		}
-		handle_response @renewed {
-			request_header Remote-User {http.reverse_proxy.header.Remote-User}
-			request_header Remote-Email {http.reverse_proxy.header.Remote-Email}
-			request_header Remote-Roles {http.reverse_proxy.header.Remote-Roles}
-			request_header Remote-Assertion {http.reverse_proxy.header.Remote-Assertion}
-			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
-			header +Set-Cookie {http.reverse_proxy.header.Set-Cookie}
-		}
 		@allowed_known {
 			status 2xx
 			header Remote-Reader person
@@ -256,14 +254,6 @@ auth.{$DOMAIN} {
 			request_header Remote-Assertion {http.reverse_proxy.header.Remote-Assertion}
 			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
 			header X-Reader {http.reverse_proxy.header.Remote-Reader}
-		}
-		@allowed status 2xx
-		handle_response @allowed {
-			request_header Remote-User {http.reverse_proxy.header.Remote-User}
-			request_header Remote-Email {http.reverse_proxy.header.Remote-Email}
-			request_header Remote-Roles {http.reverse_proxy.header.Remote-Roles}
-			request_header Remote-Assertion {http.reverse_proxy.header.Remote-Assertion}
-			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
 		}
 	}
 }

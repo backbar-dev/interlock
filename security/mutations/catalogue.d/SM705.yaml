@@ -12,4 +12,4 @@
   find: |
     		return map[string]bool{policy.ReaderPerson: true}
   replace: |
-    		return nil
+    		return map[string]bool{policy.ReaderPerson: true, policy.ReaderNetwork: true, policy.ReaderCard: true}

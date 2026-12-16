@@ -1088,12 +1088,12 @@ func TestChain(t *testing.T) {
 		if got := alice.get("https://roles."+domain+"/", nil).header.Values("X-Reader"); len(got) != 0 {
 			t.Errorf("the role guard sent X-Reader %q to the browser", got)
 		}
-		// In front of a gateway too old to send Remote-Reader, the role gate
-		// serves the page with no X-Reader, and the person gate never serves
-		// the page: its 2xx matches no handler.
-		page := newBrowser(t).get("https://oldstatic."+domain+"/", nil)
-		if page.status != http.StatusOK || !strings.Contains(page.body, "Caddy") || len(page.header.Values("X-Reader")) != 0 {
-			t.Errorf("role gate before an old gateway: %d, X-Reader %q, body %.80q", page.status, page.header.Values("X-Reader"), page.body)
+		// In front of a gateway too old to send Remote-Reader, neither gate
+		// serves the page: a 2xx without a reader the gate named matches no
+		// handler (guard contract 6).
+		page := newBrowser(t).get("https://oldstatic."+domain+"/", map[string]string{"Remote-Reader": "person"})
+		if strings.Contains(page.body, "Caddy") || len(page.header.Values("X-Reader")) != 0 {
+			t.Errorf("role gate before an old gateway served the page: %d, X-Reader %q, body %.80q", page.status, page.header.Values("X-Reader"), page.body)
 		}
 		closed := newBrowser(t).get("https://oldperson."+domain+"/", map[string]string{"Remote-Reader": "person"})
 		if strings.Contains(closed.body, "Caddy") || len(closed.header.Values("X-Reader")) != 0 {
@@ -1247,6 +1247,17 @@ func TestChain(t *testing.T) {
 		r = alice.get("https://go."+domain+"/somewhere?x=1", forged)
 		if r.status != http.StatusFound || r.location() != "https://example.org/somewhere?x=1" {
 			t.Errorf("redirect for a holder: %d to %q", r.status, r.location())
+		}
+		// A client's X-Auth-Readers is replaced by each gate's own: naming
+		// only card would refuse Alice if it reached the gateway.
+		readers := map[string]string{"X-Auth-Readers": "card"}
+		for _, host := range []string{"roles", "static", "person"} {
+			if r := alice.get("https://"+host+"."+domain+"/", readers); r.status != http.StatusOK {
+				t.Errorf("%s with a client's X-Auth-Readers: %d to %q, want 200", host, r.status, r.location())
+			}
+		}
+		if r := alice.get("https://go."+domain+"/", readers); r.status != http.StatusFound || r.location() != "https://example.org/" {
+			t.Errorf("go with a client's X-Auth-Readers: %d to %q", r.status, r.location())
 		}
 		// A role the guard does not name, sent by the client, opens nothing:
 		// the administrator, who holds no role in the app, is still refused.

@@ -100,8 +100,8 @@ func TestRepeatedReadersHeaderIsRefused(t *testing.T) {
 	}
 }
 
-// A person on a route that lists only network or card is sent to sign in,
-// and on a route that lists person is admitted as a person.
+// A person on a route that lists only network or card is refused, and on a
+// route that lists person is admitted as a person.
 func TestReadersHeaderLimitsAPerson(t *testing.T) {
 	srv, sender := testServer(t)
 	g := anyGuard(t, srv)
@@ -125,8 +125,8 @@ func TestReadersHeaderLimitsAPerson(t *testing.T) {
 	}
 }
 
-// On a route that names its readers, a card is admitted only by a GET of
-// one of its app's card pages, the path matched exactly (A10.5), and only
+// At an app that declares card pages, a card is admitted only by a GET of
+// one of those pages, the path matched exactly (A10.5), and only
 // when the route lists card. A card that the route does not admit is
 // refused rather than sent to sign in, which would send it round the
 // hand-off for ever. A guard that names no readers admits no card at all.
