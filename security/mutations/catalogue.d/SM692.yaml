@@ -9,6 +9,6 @@
   tests:
     - TestSignInHostCookieOutlastsTheIdleLimit
   find: |
-    	case s.hostToken(token, x):
+    	case s.hostToken(token, x), s.kept(x.Kind, x.TTL):
   replace: |
-    	case false && s.hostToken(token, x):
+    	case s.kept(x.Kind, x.TTL):

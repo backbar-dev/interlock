@@ -95,19 +95,26 @@ func loginWithoutCode(t *testing.T, c *client, sender *captureSender, email stri
 	}
 }
 
-// "Keep me signed in" gives no longer lifetime: every session ends after
-// SESSION_TTL without use (A10.4), and its cookie's Max-Age is SESSION_TTL.
-func TestRememberMeKeepsTheIdleLimit(t *testing.T) {
+// "Keep me signed in" makes a kept session, which has no idle limit and
+// lasts until SESSION_MAX_AGE from sign-in, and its cookie's Max-Age reaches
+// that expiry (A10.4).
+func TestRememberMeExtendsCookie(t *testing.T) {
 	srv, sender := testServer(t)
+	srv.cfg.SessionMaxAge = 720 * time.Hour
+	anyGuard(t, srv)
 	c := newClient(t, srv.Handler())
 
 	loginAs(t, c, sender, "user@example.com", url.Values{"remember": {"1"}})
-	ck := c.cookies[session.SessionCookie]
+	c.handOff(t, "any.example.com")
+	ck := c.cookieAt("any.example.com", session.SessionCookie)
 	if ck == nil {
-		t.Fatal("no session cookie set")
+		t.Fatal("no session cookie set at the address")
 	}
-	if ck.MaxAge != int(srv.cfg.SessionTTL.Seconds()) {
-		t.Errorf("remember-me MaxAge = %d, want SESSION_TTL", ck.MaxAge)
+	if want := int(srv.cfg.SessionMaxAge.Seconds()); ck.MaxAge < want-5 || ck.MaxAge > want {
+		t.Errorf("the address's remember-me MaxAge = %d, want SESSION_MAX_AGE (%d)", ck.MaxAge, want)
+	}
+	if x := sessionOf(t, srv, c); time.Duration(x.TTL)*time.Second != srv.cfg.SessionMaxAge {
+		t.Errorf("a kept session's lifetime = %v, want SESSION_MAX_AGE", x.TTL)
 	}
 }
 

@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -117,5 +118,68 @@ func TestHealthClassNeedsTheSecondFactor(t *testing.T) {
 	var got struct{ Features []string }
 	if err := json.Unmarshal(c.get("/features", nil).Body.Bytes(), &got); err != nil || strings.Join(got.Features, ",") != "second-factor" {
 		t.Errorf("features %v (%v), want second-factor alone", got.Features, err)
+	}
+}
+
+// "Keep me signed in" makes a kept session (A10.4): it has no idle limit
+// and lasts until SESSION_MAX_AGE from sign-in, unless the person signs out.
+// The address's cookie has a Max-Age reaching that expiry, and no request
+// sends it again.
+func TestKeptSessionHasNoIdleLimit(t *testing.T) {
+	srv, sender := testServer(t)
+	srv.cfg.SessionMaxAge = 48 * time.Hour
+	at := time.Now()
+	onClock(srv, &at)
+	ttl := srv.cfg.SessionTTL
+	guard := anyGuard(t, srv)
+	c := newClient(t, srv.Handler())
+	loginAs(t, c, sender, "user@example.com", url.Values{"remember": {"1"}})
+	if rec := c.get("/verify", guard); rec.Code != http.StatusOK {
+		t.Fatalf("first request: %d", rec.Code)
+	}
+	ck := c.cookieAt("any.example.com", session.SessionCookie)
+	if ck == nil || ck.MaxAge != int(srv.cfg.SessionMaxAge.Seconds()) {
+		t.Fatalf("the address's cookie = %v, want Max-Age of SESSION_MAX_AGE", ck)
+	}
+	// Unused for three times the idle limit, the session still admits, and
+	// no request renews the cookie.
+	for range 3 {
+		at = at.Add(3*ttl + time.Second)
+		rec := c.get("/verify", guard)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("a kept session unused for %s: %d", 3*ttl, rec.Code)
+		}
+		if sc := setCookieLines(rec, session.SessionCookie); len(sc) != 0 {
+			t.Errorf("a kept session's cookie was sent again: %q", sc)
+		}
+	}
+	// At the absolute limit, it has ended.
+	at = time.Now().Add(srv.cfg.SessionMaxAge + time.Second)
+	if rec := c.get("/verify", guard); rec.Code == http.StatusOK {
+		t.Error("a kept session was admitted after SESSION_MAX_AGE")
+	}
+}
+
+// A health-class server offers no "Keep me signed in", and a submitted
+// choice to stay signed in leaves the idle limit in force (A10.4).
+func TestHealthClassKeepsTheIdleLimit(t *testing.T) {
+	standardOnly(t)
+	srv, sender := rolesServerWith(t, func(c *config.Config) {
+		c.PasskeysEnabled = true
+		c.DataClass = config.DataClassHealth
+		c.SessionMaxAge = 48 * time.Hour
+	})
+	c := newClient(t, srv.Handler())
+	if body := c.get("/login", nil).Body.String(); strings.Contains(body, `type="checkbox" name="remember"`) {
+		t.Error("a health-class server's sign-in page offers Keep me signed in")
+	}
+	loginAs(t, c, sender, "amy@example.com", url.Values{"remember": {"1"}})
+	if ttl := time.Duration(sessionOf(t, srv, c).TTL) * time.Second; ttl != srv.cfg.SessionTTL {
+		t.Errorf("a session asked to be kept on a health-class server lasts %s without use, want SESSION_TTL", ttl)
+	}
+	// Elsewhere the box is offered.
+	other, _ := testServer(t)
+	if body := newClient(t, other.Handler()).get("/login", nil).Body.String(); !strings.Contains(body, `type="checkbox" name="remember"`) {
+		t.Error("the sign-in page does not offer Keep me signed in")
 	}
 }

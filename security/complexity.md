@@ -14,7 +14,7 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/assertion` | 3 | 590 | 401 |
 | `internal/authz` | 1 | 314 | 211 |
 | `internal/breakglass` | 9 | 1947 | 1464 |
-| `internal/config` | 7 | 1642 | 1102 |
+| `internal/config` | 7 | 1637 | 1096 |
 | `internal/netsplit` | 1 | 130 | 91 |
 | `internal/otp` | 1 | 56 | 36 |
 | `internal/passkey` | 1 | 553 | 355 |
@@ -24,8 +24,8 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/secretbox` | 1 | 184 | 113 |
 | `internal/session` | 6 | 956 | 574 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (38 of its 114 files, below) | 38 | 11623 | 7945 |
-| **Total** | **74** | **20353** | **13831** |
+| `internal/server` (38 of its 114 files, below) | 38 | 11632 | 7951 |
+| **Total** | **74** | **20357** | **13831** |
 
 The files of `internal/server` counted:
 
@@ -62,10 +62,10 @@ The files of `internal/server` counted:
 | `seen_browser.go` | 117 | 70 |
 | `server.go` | 427 | 293 |
 | `sessions.go` | 468 | 325 |
-| `sessions_end.go` | 344 | 253 |
+| `sessions_end.go` | 349 | 256 |
 | `signed_identity.go` | 164 | 113 |
 | `signed_out_mark.go` | 96 | 61 |
-| `signin_code.go` | 765 | 446 |
+| `signin_code.go` | 769 | 449 |
 | `totp_replay.go` | 75 | 46 |
 | `totp_setup.go` | 615 | 460 |
 | `verify.go` | 423 | 222 |

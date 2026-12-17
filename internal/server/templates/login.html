@@ -17,7 +17,7 @@
   <input id="email" name="email" type="email" inputmode="email" autocomplete="{{if .Passkey}}email webauthn{{else}}email{{end}}"
          autocapitalize="off" autocorrect="off" spellcheck="false" required autofocus
          value="{{.Email}}" placeholder="{{if .EmailPlaceholder}}{{.EmailPlaceholder}}{{else}}you@example.com{{end}}">
-  <label class="check"><input type="checkbox" name="remember" value="1" {{if .Remember}}checked{{end}}> Keep me signed in</label>
+  {{if .OfferKeep}}<label class="check"><input type="checkbox" name="remember" value="1" {{if .Remember}}checked{{end}}> Keep me signed in</label>{{end}}
   <button type="submit">Send code</button>
 </form>
 {{with .Passkey}}

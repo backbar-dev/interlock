@@ -219,13 +219,15 @@ func TestAdminComputerOnTheNetworkSpendsNoCode(t *testing.T) {
 	}
 }
 
-// A passkey sign-in gives the ordinary session wherever it is made, on the
-// phone that holds the passkey included: no session is longer than
-// SESSION_TTL without use (A10.4).
-func TestPasskeyOnOwnDeviceKeepsTheIdleLimit(t *testing.T) {
+// A passkey sign-in on a phone that holds the passkey, away from a known
+// network, keeps the person signed in as "Keep me signed in" would. A phone
+// held up to a computer ("cross-platform"), a browser that does not say, a
+// computer (whose passkey may be a synced one on a shared machine) and any
+// sign-in from a known network get the ordinary session.
+func TestPasskeyOnOwnDeviceIsRemembered(t *testing.T) {
 	// Standard build only: passkeys are closed in the demonstration build.
 	standardOnly(t)
-	srv, sender := pkNetworkServer(t, func(c *config.Config) { c.SessionRememberTTL = 720 * time.Hour })
+	srv, sender := pkNetworkServer(t, func(c *config.Config) { c.SessionMaxAge = 720 * time.Hour })
 	setup := newClient(t, srv.Handler())
 	rec := phoneSignIn(t, setup, sender, "user@example.com")
 	a := passkeytest.New()
@@ -237,7 +239,7 @@ func TestPasskeyOnOwnDeviceKeepsTheIdleLimit(t *testing.T) {
 		hdr              map[string]string
 		long             bool
 	}{
-		{"on the phone itself", "platform", phone, false},
+		{"on the phone itself", "platform", phone, true},
 		{"a phone held up to a computer", "cross-platform", phone, false},
 		{"a browser that does not say", "", phone, false},
 		{"on the phone, on the organisation's network", "platform", phoneOnNet, false},
@@ -254,12 +256,12 @@ func TestPasskeyOnOwnDeviceKeepsTheIdleLimit(t *testing.T) {
 		if rec.Code != http.StatusFound {
 			t.Fatalf("%s: sign-in %d", c.name, rec.Code)
 		}
-		ck := cl.cookies[session.SessionCookie]
-		if ck == nil {
+		if cl.cookies[session.SessionCookie] == nil {
 			t.Fatalf("%s: no session cookie", c.name)
 		}
-		if long := ck.MaxAge > int((24 * time.Hour).Seconds()); long != c.long {
-			t.Errorf("%s: cookie lasts %ds, want long %v", c.name, ck.MaxAge, c.long)
+		ttl := time.Duration(sessionOf(t, srv, cl).TTL) * time.Second
+		if long := ttl > 24*time.Hour; long != c.long {
+			t.Errorf("%s: the session lasts %s, want long %v", c.name, ttl, c.long)
 		}
 	}
 }

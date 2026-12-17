@@ -39,7 +39,7 @@ const (
 // it was added, once no server sets the setting.
 var RetiredSettings = []struct{ Name, Warning string }{
 	{"SESSION_RENEW_AFTER", "SESSION_RENEW_AFTER is no longer read, so remove it from the environment. A session cookie is renewed once half of SESSION_TTL has passed since it was set."},
-	{"SESSION_REMEMBER_TTL", "SESSION_REMEMBER_TTL is no longer read, so remove it from the environment. Every session ends after SESSION_TTL without use, including one where the person chose to stay signed in."},
+	{"SESSION_REMEMBER_TTL", "SESSION_REMEMBER_TTL is no longer read, so remove it from the environment."},
 	{"ALLOW_ADMIN_WITHOUT_TOTP", "ALLOW_ADMIN_WITHOUT_TOTP is no longer read, so remove it from the environment. The gateway starts only with TOTP_ENABLED=true while ADMIN_EMAILS names a sysadmin."},
 	{"BREAKGLASS_REFUSED_GROUPS", "BREAKGLASS_REFUSED_GROUPS is no longer read, so remove it from the environment. A list is staff only when it holds an app role other than User."},
 	{"RATELIMIT_PER_EMAIL_DAILY", "RATELIMIT_PER_EMAIL_DAILY is no longer read, so remove it from the environment. One address is sent at most 20 codes a day."},
@@ -214,12 +214,12 @@ type Config struct {
 	FeedAlertToken     string
 	DisplayLocation    *time.Location
 
-	SessionTTL         time.Duration
-	SessionRenew       time.Duration
-	SessionRememberTTL time.Duration // "remember me" lifetime (>= SessionTTL)
+	SessionTTL   time.Duration
+	SessionRenew time.Duration
 	// SessionMaxAge is the longest a session lasts from sign-in, however
-	// often it renews (SESSION_MAX_AGE). Default: the longer of
-	// SESSION_REMEMBER_TTL and seven days.
+	// often it renews (SESSION_MAX_AGE), and how long a kept session lasts:
+	// one signed in with "Keep me signed in" ticked (A10.4). Default: seven
+	// days.
 	SessionMaxAge time.Duration
 
 	// DataEncryptionKey (32 bytes, from DATA_ENCRYPTION_KEY in hex) seals the
@@ -444,15 +444,10 @@ func LoadLogging(logf func(string, ...any)) (*Config, error) {
 	if c.SessionTTL, err = getdur("SESSION_TTL", time.Hour); err != nil {
 		return nil, err
 	}
-	// A session is renewed at half of SESSION_TTL (A10.3), and no session
-	// outlasts SESSION_TTL without use, however the person signed in (A10.4).
+	// A session is renewed at half of SESSION_TTL (A10.3). A kept session
+	// has no idle limit and lasts until SESSION_MAX_AGE (A10.4).
 	c.SessionRenew = c.SessionTTL / 2
-	c.SessionRememberTTL = c.SessionTTL
-	defaultMaxAge := 7 * 24 * time.Hour
-	if c.SessionRememberTTL > defaultMaxAge {
-		defaultMaxAge = c.SessionRememberTTL
-	}
-	if c.SessionMaxAge, err = getdur("SESSION_MAX_AGE", defaultMaxAge); err != nil {
+	if c.SessionMaxAge, err = getdur("SESSION_MAX_AGE", 7*24*time.Hour); err != nil {
 		return nil, err
 	}
 	if c.BreakGlassSessionTTL, err = getdur("BREAKGLASS_SESSION_TTL", 8*time.Hour); err != nil {

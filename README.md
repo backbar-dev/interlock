@@ -513,9 +513,9 @@ for the annotated list. Key ones:
 | `DATA_ENCRYPTION_KEY` | Required. The key that seals the secrets kept at rest, 32 bytes in hex (`openssl rand -hex 32`). A gateway that ran without it seals its stored secrets again with it at the first start that has it |
 | `DATA_ENCRYPTION_KEY_PREVIOUS` | Set only while `DATA_ENCRYPTION_KEY` is being replaced: the key being replaced. See [Rotating the data key](#rotating-the-data-key) |
 | `COOKIE_DOMAIN` | Leading-dot domain for the shared session cookie. Unset, it is `.` followed by `DOMAIN`, and the start log and `-check-config` name that domain |
-| `SESSION_TTL` | The idle limit, `sign_in.idle` (default `1h`). Every session ends this long after it was last used, and each session cookie's `Max-Age` is this; a cookie is renewed at the first request after half of it has passed since the cookie was set. `SESSION_RENEW_AFTER` and `SESSION_REMEMBER_TTL` are no longer read |
-| `SESSION_MAX_AGE` | The absolute limit, `sign_in.absolute`: the longest a session lasts from sign-in (default 7 days) |
-| `DATA_CLASS` | `none` (default), `personal` or `health`, the server's `data.class`. On a health-class server every app admits only a sign-in made with an approved passkey, the second factor, so `PASSKEYS_ENABLED` must be `true`; no network and no card is admitted, and `GET /features` declares `second-factor` alone |
+| `SESSION_TTL` | The idle limit, `sign_in.idle` (default `1h`). Every session ends this long after it was last used, and each session cookie's `Max-Age` is this; a cookie is renewed at the first request after half of it has passed since the cookie was set. A session kept with "Keep me signed in" has no idle limit. `SESSION_RENEW_AFTER` and `SESSION_REMEMBER_TTL` are no longer read |
+| `SESSION_MAX_AGE` | The absolute limit, `sign_in.absolute`: the longest a session lasts from sign-in (default 7 days), and how long a kept session lasts |
+| `DATA_CLASS` | `none` (default), `personal` or `health`, the server's `data.class`. On a health-class server every app admits only a sign-in made with an approved passkey, the second factor, so `PASSKEYS_ENABLED` must be `true`; no network and no card is admitted, `GET /features` declares `second-factor` alone, and the sign-in page offers no "Keep me signed in" |
 | `EMAIL_BACKEND` | `smtp` \| `resend` \| `log` (`log` is dev-only; refused unless `COOKIE_INSECURE=true`) |
 | `COOKIE_INSECURE` | `true` drops `Secure`, the cookie prefixes and HSTS, for local development only. The gateway refuses to start with it beside an `https` `AUTH_PUBLIC_URL`, unless that host is a loopback address, `localhost`, or a name under `localhost` or `test` |
 | `TOTP_ENABLED` | Admin TOTP at the admin door; required, because `ADMIN_EMAILS` always names a sysadmin |
@@ -1223,11 +1223,15 @@ after the upgrade.
 
 ### Staying signed in
 
-Every session ends `SESSION_TTL` (default 1h) after it was last used, up to
-`SESSION_MAX_AGE` from sign-in, whether or not the person ticked **"Keep me
-signed in"**, which no longer lengthens a session (A10.4). Each address's
-cookie is renewed on its own, at the first request after half of
-`SESSION_TTL` has passed since that cookie was set. Removing a domain from the
+A session ends `SESSION_TTL` (default 1h) after it was last used, up to
+`SESSION_MAX_AGE` from sign-in. Each address's cookie is renewed on its own,
+at the first request after half of `SESSION_TTL` has passed since that cookie
+was set. A person who ticks **"Keep me signed in"** gets a kept session
+(A10.4), which has no idle limit and lasts until `SESSION_MAX_AGE` from
+sign-in unless the person signs out. Each address's cookie for a kept session
+has a `Max-Age` reaching that expiry and is never renewed. A guest's session
+is never kept. A health-class server (`DATA_CLASS=health`) shows no box,
+ignores a submitted one, and keeps the idle limit for every session. Removing a domain from the
 domain groups, a person from the admin listing (once the gateway has restarted
 with the new setting), or guests from every app takes effect at each person's
 next request, as a group change does. The renewal is issued by `/verify`

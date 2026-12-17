@@ -5,7 +5,7 @@ status: live
 contact: The platform's owner
 decided-by: The platform's owner
 weight: 12
-lastmod: 2026-12-14
+lastmod: 2026-12-17
 ---
 
 *One visit, from walking in to walking out.*
@@ -21,7 +21,7 @@ A sign-in is one person signed in on one browser, called a session in the record
 ## Allowed
 
 - A sign-in lasts 1 hour and is renewed while in use.
-- A sign-in made with "Keep me signed in" ends after 1 hour without use, as any other does.
+- A sign-in made with "Keep me signed in" lasts 7 days, however long it goes unused, except on a health-class server, which offers no such box.
 
 ## Limits
 
@@ -46,11 +46,11 @@ Ending a sign-in does not stop the person signing in again.
 ```text
 status built
 can 1: code internal/session/session.go NeedsRenew; code internal/server/sessions.go expiry; test TestSessionDefaults; test TestSessionLifecycle
-can 2: code internal/server/signin_code.go completeLogin; test TestSessionDefaults; test TestRememberMeKeepsTheIdleLimit
+can 2: code internal/server/signin_code.go completeLogin; code internal/server/cookie_renewal.go mayKeep; test TestKeptSessionHasNoIdleLimit; test TestRememberMeExtendsCookie; test TestHealthClassKeepsTheIdleLimit
 never 1: code internal/server/sessions.go expiry; code internal/server/sessions.go sessionLive; test TestSessionMaxAge; test TestSessionDefaults
 never 2: code internal/server/verify.go policyWithdrawn; code internal/server/sessions_end.go revokeAnd; test TestRevokedPrincipalNotRenewed; test TestPkReviewRemovingTheVerifiedPasskeyEndsItsSession; test TestRevokingACardEndsItsSessions
 never 3: code internal/session/session.go NeedsRenew; test TestBreakGlassSessionNotRenewed
 ends 1: code internal/server/admin.go handleAdminEndSessions; code internal/server/sessions.go sessionLive; test TestSignOutEndsTheSessionNotOnlyTheCookie; test TestAdminSignsAPersonOutEverywhere; test TestSessionMaxAge
 number 1 hour: internal/config/config.go SESSION_TTL
-number 7 day: internal/config/config.go defaultMaxAge
+number 7 day: internal/config/config.go SESSION_MAX_AGE
 ```

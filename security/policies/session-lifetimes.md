@@ -8,10 +8,13 @@ signed in".
 
 | Setting | Default | What it does |
 |---|---|---|
-| `SESSION_TTL` | 1 hour | The idle limit: every session ends this long after it was last used, "Keep me signed in" or not, and each cookie is renewed at half of it |
-| `SESSION_MAX_AGE` | 7 days | No session lasts longer than this from sign-in |
+| `SESSION_TTL` | 1 hour | The idle limit: a session ends this long after it was last used, unless it is kept, and each cookie is renewed at half of it |
+| `SESSION_MAX_AGE` | 7 days | No session lasts longer than this from sign-in. A session signed in with "Keep me signed in" ticked is kept: it has no idle limit and lasts this long |
 | Admin step | 12 hours | The admin pages need the second step again after this |
 | Break-glass session | 8 hours, at most 12 | A card's session is never renewed |
+
+A health-class server (`DATA_CLASS=health`) offers no "Keep me signed in",
+so every session there keeps the idle limit (G106).
 
 Each deployment sets its own values. The deployments' chosen caps range up to
 30 days of inactivity and 90 days overall.
@@ -20,7 +23,7 @@ Each deployment sets its own values. The deployments' chosen caps range up to
 
 Section 2.2 says that an AAL2 session SHOULD end after at most 24 hours
 overall and one hour of inactivity. The default inactivity timeout of one hour
-meets that limit. The default overall cap of seven days does not, because two
+meets that limit, except for a kept session, which has none. The default overall cap of seven days does not, because two
 live servers rely on it, and the deployments' chosen caps are longer than both
 limits.
 The emailed code meets no NIST assurance level in any case (see

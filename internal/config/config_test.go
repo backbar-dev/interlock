@@ -209,7 +209,7 @@ func TestLoadSMTPRequiresHost(t *testing.T) {
 // The built-in session lifetimes: one hour without use, renewed at half of
 // it (A10.3), and a cap of seven days. SESSION_RENEW_AFTER and
 // SESSION_REMEMBER_TTL are retired: a set value is warned about and has no
-// effect, and "Keep me signed in" gives no longer lifetime (A10.4).
+// effect: a kept session lasts until SESSION_MAX_AGE (A10.4).
 func TestSessionDefaults(t *testing.T) {
 	setValid(t)
 	for _, k := range []string{"SESSION_TTL", "SESSION_RENEW_AFTER", "SESSION_REMEMBER_TTL", "SESSION_MAX_AGE"} {
@@ -219,8 +219,8 @@ func TestSessionDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.SessionTTL != time.Hour || c.SessionRenew != 30*time.Minute || c.SessionRememberTTL != time.Hour || c.SessionMaxAge != 7*24*time.Hour {
-		t.Errorf("session defaults: TTL=%v Renew=%v Remember=%v MaxAge=%v", c.SessionTTL, c.SessionRenew, c.SessionRememberTTL, c.SessionMaxAge)
+	if c.SessionTTL != time.Hour || c.SessionRenew != 30*time.Minute || c.SessionMaxAge != 7*24*time.Hour {
+		t.Errorf("session defaults: TTL=%v Renew=%v MaxAge=%v", c.SessionTTL, c.SessionRenew, c.SessionMaxAge)
 	}
 	t.Setenv("SESSION_TTL", "12h")
 	t.Setenv("SESSION_RENEW_AFTER", "5m")
@@ -229,8 +229,8 @@ func TestSessionDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.SessionRenew != 6*time.Hour || c.SessionRememberTTL != 12*time.Hour || c.SessionMaxAge != 7*24*time.Hour {
-		t.Errorf("with the retired settings set: Renew=%v Remember=%v MaxAge=%v", c.SessionRenew, c.SessionRememberTTL, c.SessionMaxAge)
+	if c.SessionRenew != 6*time.Hour || c.SessionMaxAge != 7*24*time.Hour {
+		t.Errorf("with the retired settings set: Renew=%v MaxAge=%v", c.SessionRenew, c.SessionMaxAge)
 	}
 	warned := map[string]bool{}
 	for _, r := range RetiredSettings {

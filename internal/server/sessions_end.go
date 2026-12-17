@@ -109,10 +109,15 @@ func (s *Server) renewSessionRow(w http.ResponseWriter, r *http.Request, id *ses
 	// a renewal for any other reason changes the session alone.
 	due := s.cookieDue(r, id, now)
 	next.Kind, next.Groups, next.Renewed = kind, groups, now
-	// No session outlasts the idle limit without use (A10.4), so a session
-	// given a longer lifetime by an earlier release gives it up here.
-	if next.Kind != session.KindBreakGlass && s.cfg.SessionTTL > 0 && next.TTL > s.cfg.SessionTTL {
+	// A kept session lasts until SESSION_MAX_AGE (A10.4), including one kept
+	// for a shorter time by an earlier release. A session that may not be
+	// kept, such as a guest's or any on a health-class server, gives up a
+	// longer lifetime here and keeps the idle limit.
+	if next.Kind != session.KindBreakGlass && next.Kind != session.KindSmoke && s.cfg.SessionTTL > 0 && next.TTL > s.cfg.SessionTTL {
 		next.TTL = s.cfg.SessionTTL
+		if s.mayKeep(next.Kind) {
+			next.TTL = s.keptTTL()
+		}
 	}
 	next.Expires = s.expiry(next.SignedIn, now, next.TTL)
 	if err := s.store.UpdateSession(r.Context(), next); err != nil {

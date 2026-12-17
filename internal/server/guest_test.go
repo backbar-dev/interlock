@@ -483,7 +483,7 @@ func TestGuestIgnoresRememberMe(t *testing.T) {
 	// Standard build only: signs in through /request, which the demonstration build closes.
 	standardOnly(t)
 	srv, sender := guestServer(t)
-	srv.cfg.SessionRememberTTL = 720 * time.Hour
+	srv.cfg.SessionMaxAge = 720 * time.Hour
 	c := newClient(t, srv.Handler())
 
 	sender.reset()
@@ -495,12 +495,8 @@ func TestGuestIgnoresRememberMe(t *testing.T) {
 	if rec := c.postForm("/verify-code", url.Values{"code": {code}, "rd": {openHostRD}}); rec.Code != http.StatusFound {
 		t.Fatalf("guest verify-code = %d, want 302", rec.Code)
 	}
-	ck := c.cookies[session.SessionCookie]
-	if ck == nil {
-		t.Fatal("no session cookie")
-	}
-	if ck.MaxAge > int(srv.cfg.SessionTTL.Seconds()) {
-		t.Errorf("guest remember-me MaxAge = %d, want <= %d (the short lifetime)", ck.MaxAge, int(srv.cfg.SessionTTL.Seconds()))
+	if ttl := time.Duration(sessionOf(t, srv, c).TTL) * time.Second; ttl > srv.cfg.SessionTTL {
+		t.Errorf("guest remember-me lifetime = %s, want <= %s (the short lifetime)", ttl, srv.cfg.SessionTTL)
 	}
 	if id := sessionOf(t, srv, c); id.Kind != session.KindGuest {
 		t.Errorf("kind = %q, want guest", id.Kind)

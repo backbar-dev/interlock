@@ -103,8 +103,12 @@ such a browser sign out or start a sign-in, but cannot complete one.
 
 A session ends after one hour without use by default (`SESSION_TTL`). Each
 app address renews its own cookie on the first request after half of that
-time has passed, so a session in use carries on. The "Keep me signed in"
-box no longer lengthens a session.
+time has passed, so a session in use carries on.
+
+A person who ticks "Keep me signed in" stays signed in until the fixed time
+below, however long the browser goes unused, unless they sign out. A guest
+never stays signed in this way. A health-class server offers no such box, and
+every session there ends after the idle limit without use.
 
 A change to the rules takes effect at each person's next request. A person
 who may no longer sign in is signed out, a person removed from the admin

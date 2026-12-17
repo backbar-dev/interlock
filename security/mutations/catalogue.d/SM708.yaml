@@ -1,0 +1,17 @@
+# "Keep me signed in" on a health-class server (internal/server/cookie_renewal.go)
+
+- id: SM708
+  control: "On a health-class server no session is kept, whatever the form asked for, and a guest's never is."
+  row: G106
+  asvs: V7.3.1
+  file: internal/server/cookie_renewal.go
+  package: ./internal/server
+  tests:
+    - TestHealthClassKeepsTheIdleLimit
+    - TestGuestIgnoresRememberMe
+  find: |
+    	return kind != session.KindGuest && kind != session.KindBreakGlass && kind != session.KindSmoke &&
+    		s.cfg.DataClass != config.DataClassHealth
+  replace: |
+    	_ = config.DataClassHealth
+    	return true

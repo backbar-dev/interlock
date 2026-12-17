@@ -35,7 +35,7 @@ setting, for the owner to decide.
 | `PASSKEYS_ENABLED` | Off | Yes | The only setting that adds a script to the sign-in pages (G21) |
 | `NETWORK_RANGES` | Empty; no request is admitted by its address | Yes | A network admits only once a sysadmin gives it a role, and only the User role (G31, C11) |
 | `SESSION_TTL` | 1 hour of inactivity | Yes | NIST SP 800-63B-4's AAL2 limit |
-| `SESSION_MAX_AGE` | 7 days | No | See below |
+| `SESSION_MAX_AGE` | 7 days, which is also how long a kept session lasts | No | See below |
 | `BREAKGLASS_SESSION_TTL` | 8 hours, never renewed | Yes | The admin Settings page may set it, to at most 12 hours (G7) |
 | `BREAKGLASS_WEBHOOK_TIMEOUT` | 5 seconds | Yes | A notification never delays the grant |
 | `OTP_TTL` | 10 minutes, which is also the most allowed | Yes | ASVS V6.5.5 |
@@ -148,8 +148,10 @@ These are listed for the owner to decide.
 
 1. **Session lifetimes** (`SESSION_MAX_AGE`).
    `SESSION_TTL` defaults to one hour, and a cookie is renewed at half of it.
-   `SESSION_REMEMBER_TTL` is retired, so no session outlasts `SESSION_TTL`
-   without use. The default overall cap, 7 days, exceeds NIST SP
+   A session signed in with "Keep me signed in" ticked is kept: it has no
+   idle limit and lasts until `SESSION_MAX_AGE`, except on a health-class
+   server, which offers no box (G106). The default overall cap, 7 days,
+   and so a kept session's lifetime, exceeds NIST SP
    800-63B-4's AAL2 limit of 24 hours. ASVS V7.1.1 records this as an
    exception, and [session-lifetimes.md](policies/session-lifetimes.md) gives
    the rationale. **Proposed:** a default `SESSION_MAX_AGE` of 24 hours.

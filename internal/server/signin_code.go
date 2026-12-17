@@ -699,9 +699,13 @@ func (s *Server) completeLogin(w http.ResponseWriter, r *http.Request, emailAddr
 	case authz.RoleMember:
 		kind = session.KindMember
 	}
-	// Every session ends after SESSION_TTL without use, whether or not the
-	// person chose "Keep me signed in" (A10.4).
+	// A session ends after SESSION_TTL without use, unless the person ticked
+	// "Keep me signed in" and may keep a session (mayKeep): a kept session
+	// lasts until SESSION_MAX_AGE from sign-in (A10.4).
 	ttl := s.cfg.SessionTTL
+	if remember && s.mayKeep(kind) {
+		ttl = s.keptTTL()
+	}
 	next.Kind = kind
 	if err := s.startSession(w, r, next, ttl, now); errors.Is(err, errSuspended) {
 		// The address was suspended while this sign-in was under way, and
