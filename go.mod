@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/backbar-dev/label v0.5.1-0.20261214083655-24bdea8c9e97
-	github.com/boombuler/barcode v1.1.0
+	github.com/boombuler/barcode v1.2.0
 	github.com/fxamacker/cbor/v2 v2.10.0
 	github.com/go-pdf/fpdf v0.9.0
 	github.com/go-webauthn/webauthn v0.18.2
