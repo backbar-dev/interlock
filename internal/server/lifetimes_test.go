@@ -183,3 +183,29 @@ func TestHealthClassKeepsTheIdleLimit(t *testing.T) {
 		t.Error("the sign-in page does not offer Keep me signed in")
 	}
 }
+
+// A session kept before the server became health-class is held to the idle
+// limit from the next request (A10.4): sessionLive applies SESSION_TTL to
+// every person's session there, whatever lifetime the session holds.
+func TestHealthClassEndsASessionKeptEarlier(t *testing.T) {
+	srv, sender := testServer(t)
+	srv.cfg.SessionMaxAge = 48 * time.Hour
+	at := time.Now()
+	onClock(srv, &at)
+	ttl := srv.cfg.SessionTTL
+	guard := anyGuard(t, srv)
+	c := newClient(t, srv.Handler())
+	loginAs(t, c, sender, "user@example.com", url.Values{"remember": {"1"}})
+	if rec := c.get("/verify", guard); rec.Code != http.StatusOK {
+		t.Fatalf("first request: %d", rec.Code)
+	}
+	srv.cfg.DataClass = config.DataClassHealth
+	at = at.Add(ttl / 4)
+	if rec := c.get("/verify", guard); rec.Code != http.StatusOK {
+		t.Fatalf("within the idle limit on a health-class server: %d", rec.Code)
+	}
+	at = at.Add(ttl)
+	if rec := c.get("/verify", guard); rec.Code == http.StatusOK {
+		t.Error("a session kept earlier outlived the idle limit on a health-class server")
+	}
+}

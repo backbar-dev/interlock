@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/backbar-dev/interlock/internal/config"
 	"github.com/backbar-dev/interlock/internal/session"
 	"github.com/backbar-dev/interlock/internal/store"
 )
@@ -135,9 +136,16 @@ func (s *Server) expiry(signedIn, now time.Time, ttl time.Duration) time.Time {
 	return exp
 }
 
-// sessionLive reports whether a row is a session at now.
+// sessionLive reports whether a row is a session at now. On a health-class
+// server every person's session is held to the idle limit, a session kept
+// before the server became health-class included, so such a session ends
+// SESSION_TTL after its last renewal whatever its own lifetime (A10.4).
 func (s *Server) sessionLive(x *store.Session, now time.Time) bool {
 	if !now.Before(x.Expires) {
+		return false
+	}
+	if s.cfg.DataClass == config.DataClassHealth && x.Kind != session.KindBreakGlass && x.Kind != session.KindSmoke &&
+		s.cfg.SessionTTL > 0 && !now.Before(x.Renewed.Add(s.cfg.SessionTTL)) {
 		return false
 	}
 	max := s.cfg.SessionMaxAge
