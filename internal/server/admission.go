@@ -57,10 +57,16 @@ func readersOf(r *http.Request) map[string]bool {
 	return out
 }
 
-// declaresCardPages reports whether app declares any card page.
-func (s *Server) declaresCardPages(app string) bool {
+// holdsCardToPages reports whether a card for app is held to the app's card
+// pages: the app declares any, and is not a Backbar copy. A card for a
+// Backbar copy holds one role declared with card: true, and reaches every
+// route that admits that role or user and whose readers Machine lists card
+// on, with every method the route allows, forms and assets included, and no
+// other route (A3, owner, 16 December 2026). roles.Admits and the route's
+// readers decide that; a scan still lands on the card page.
+func (s *Server) holdsCardToPages(app string) bool {
 	a := s.appRoles.Apps[app]
-	return a != nil && len(a.CardPages) > 0
+	return a != nil && len(a.CardPages) > 0 && !a.Backbar()
 }
 
 // notCardPage reports whether the guarded request is anything but a GET of
@@ -91,11 +97,12 @@ func (s *Server) notCardPage(r *http.Request, app string) bool {
 // holds, so the role data is not read for it.
 func (s *Server) decisionInput(r *http.Request, id *session.Identity, renewed bool, unavailable bool) policy.Input {
 	g := guardOf(r)
-	// A card is held to its app's card pages at every route of an app that
-	// declares any (A10.5). The platform's guards list card only on a
-	// card_page route; the catalogue's role gates list every kind, and at
-	// an app with no card pages a card reaches what its role reaches.
-	g.NotCardPage = s.declaresCardPages(g.App) && s.notCardPage(r, g.App)
+	// Outside a Backbar copy, a card is held to its app's card pages at
+	// every route of an app that declares any (A10.5). The catalogue's role
+	// gates list every kind, and at an app with no card pages a card
+	// reaches what its role reaches. In a Backbar copy the route's readers
+	// and the card's one role decide (holdsCardToPages).
+	g.NotCardPage = s.holdsCardToPages(g.App) && s.notCardPage(r, g.App)
 	rd := policy.Reader{Kind: policy.NoSession, Addr: clientAddr(r)}
 	in := policy.Input{Now: s.now(), RoleDataUnavailable: unavailable, Guard: g, Reader: rd, Manifest: s.appRoles}
 	if id == nil && (!g.Named || g.Person) {

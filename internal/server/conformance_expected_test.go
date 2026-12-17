@@ -59,7 +59,7 @@ var interlockExpected = map[string]interlockPin{
 	"Case22": {Result: "pass", Messages: []string{}},
 	"Case23": {Result: "pass", Messages: []string{}},
 	"Case24": {Result: "fail", Messages: []string{
-		"the service declares cards, but its World has no CardSession hook",
+		"the service declares network readers, but its World has no GrantNetwork and AssignNetwork hooks",
 	}},
 	"Case25": {Result: "fail", Messages: []string{
 		"Remote-User = \"alice@example.test\", want an opaque key with no colon that differs from the address",
@@ -68,4 +68,8 @@ var interlockExpected = map[string]interlockPin{
 	"Case26": {Result: "fail", Messages: []string{
 		"the service declares network readers, but its World has no GrantNetwork and AssignNetwork hooks",
 	}},
+	"Case28": {Result: "skip", Messages: []string{
+		"skipped: the service does not declare the directory",
+	}},
+	"Case29": {Result: "pass", Messages: []string{}},
 }

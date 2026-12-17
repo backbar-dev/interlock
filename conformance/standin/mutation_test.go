@@ -66,6 +66,13 @@ var mutations = []struct {
 	{"colon-key", 25, nil, false},
 	{"key-reuse", 25, nil, false},
 	{"missing-readers-admits-all", 26, nil, false},
+	{"directory-any-group", 28, nil, false},
+	{"directory-any-copy-token", 28, nil, false},
+	{"directory-no-token", 28, nil, false},
+	{"card-any-role", 29, nil, false},
+	{"card-get-only", 29, nil, false},
+	{"card-for-user", 29, nil, false},
+	{"card-role-widened", 29, nil, false},
 }
 
 // configFor is the stand-in's configuration for a case. Every extension is

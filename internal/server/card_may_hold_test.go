@@ -116,8 +116,6 @@ func TestBackbarCardHoldsTheCardRoleOnly(t *testing.T) {
 	if rec := c.scan(token); rec.Code != http.StatusFound {
 		t.Fatalf("scan = %d", rec.Code)
 	}
-	// The gateway still holds a card to its app's card pages (policy's
-	// NotCardPage), so this tests the card page only.
 	if rec := c.get("/verify", handoverGuard("oncall", http.MethodGet, "/today")); rec.Code != http.StatusOK || rec.Header().Get("Remote-Roles") != "oncall" {
 		t.Errorf("the oncall card on its card page = %d %q, want 200 oncall", rec.Code, rec.Header().Get("Remote-Roles"))
 	}
@@ -127,5 +125,70 @@ func TestBackbarCardHoldsTheCardRoleOnly(t *testing.T) {
 	// nothing.
 	if !srv.opensNothing(store.BreakGlassCode{App: "handover", Role: store.RoleUser}) {
 		t.Error("a User card for a Backbar copy opens something")
+	}
+}
+
+// The owner's rule of 16 December 2026 (A3): a card for a Backbar copy
+// reaches every page, form and asset that its role reaches, and no other.
+// Machine lists card in the readers of each route for a card: true role or
+// for user, so the oncall card is admitted on those routes with every
+// method they allow, and refused on a route for another role, on a route
+// whose readers leave card out, at another copy and at the person gate.
+func TestBackbarCardReachesWhatItsRoleReaches(t *testing.T) {
+	standardOnly(t)
+	srv, _, admin := handoverAdmin(t)
+	f := url.Values{"csrf": {csrfOf(t, admin, "/admin/break/new")}, "label": {"Theatre 3"}, "app": {"handover"},
+		"page.handover": {"/today"}, "design": {strconv.FormatInt(firstDesign(t, srv).ID, 10)}}
+	rec := admin.postForm("/admin/break", f)
+	if rec.Code != http.StatusFound {
+		t.Fatalf("an oncall card: create = %d: %s", rec.Code, html.UnescapeString(rec.Body.String()))
+	}
+	id, _ := strconv.ParseInt(strings.TrimPrefix(rec.Header().Get("Location"), "/admin/break/"), 10, 64)
+	code, _, _ := srv.store.GetBreakGlassCode(context.Background(), id)
+	token, err := srv.secrets.Open(code.TokenEnc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, srv.Handler())
+	rec = c.scan(token)
+	if rec.Code != http.StatusFound {
+		t.Fatalf("scan = %d", rec.Code)
+	}
+	// The scan hands the card off to the copy's address, which returns it
+	// to the card page.
+	if loc, err := url.Parse(rec.Header().Get("Location")); err != nil || loc.Host != "handover.example.com" || loc.Query().Get("rd") != "/today" {
+		t.Errorf("the scan lands on %q, want a hand-off to the card page /today", rec.Header().Get("Location"))
+	}
+	for _, q := range []struct{ role, method, path string }{
+		{"oncall", http.MethodGet, "/today"},
+		{"oncall", http.MethodHead, "/today"},
+		{"oncall", http.MethodGet, "/today/notes/1"},
+		{"oncall", http.MethodPost, "/today/notes/1"},
+		{"oncall", http.MethodPut, "/today/notes/1"},
+		{"oncall", http.MethodDelete, "/today/notes/1"},
+		{"user", http.MethodGet, "/"},
+		{"user", http.MethodPost, "/feedback"},
+		{"user", http.MethodGet, "/static/app.css"},
+		{"", http.MethodGet, "/lists"},
+	} {
+		rec := c.get("/verify", handoverGuard(q.role, q.method, q.path))
+		if rec.Code != http.StatusOK || rec.Header().Get("Remote-Roles") != "oncall" || rec.Header().Get("Remote-Reader") != "card" {
+			t.Errorf("the oncall card, %s %s on a %q route = %d roles %q reader %q, want 200 oncall card",
+				q.method, q.path, q.role, rec.Code, rec.Header().Get("Remote-Roles"), rec.Header().Get("Remote-Reader"))
+		}
+	}
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		wantDenied(t, "the oncall card, "+method+" on the clinician route", c.get("/verify", handoverGuard("clinician", method, "/lists/1")))
+	}
+	people := handoverGuard("user", http.MethodGet, "/")
+	people["X-Auth-Readers"] = "person,network"
+	if rec := c.get("/verify", people); rec.Code == http.StatusOK {
+		t.Errorf("the oncall card on a user route whose readers leave out card = %d, want a refusal", rec.Code)
+	}
+	person := handoverGuard("user", http.MethodGet, "/")
+	person["X-Auth-Readers"] = "person"
+	person["X-Auth-Require"] = "person"
+	if rec := c.get("/verify", person); rec.Code == http.StatusOK {
+		t.Errorf("the oncall card at the person gate = %d, want a refusal", rec.Code)
 	}
 }

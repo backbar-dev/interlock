@@ -29,8 +29,12 @@ const (
 	cardCookie    = "__Host-backbar-card"
 )
 
-// App is one copy's name, address and roles.
-type App struct{ Name, Address string }
+// App is one copy's name, address and card roles: the roles declared with
+// card: true, which people hold and a card may also hold (A3).
+type App struct {
+	Name, Address string
+	CardRoles     []string
+}
 
 // Options sets up a stand-in. Mutations names the properties to remove.
 type Options struct {
@@ -41,6 +45,7 @@ type Options struct {
 	Health         bool // the server's data class is health
 	NetworkReaders bool // declare and honour network readers
 	Cards          bool // declare and honour cards
+	Directory      bool // declare and answer the directory
 	Mutations      []string
 }
 
@@ -97,6 +102,9 @@ type Standin struct {
 	grants      map[string][]netip.Prefix
 	nets        map[string][]*netRec // by app
 	cards       map[string]struct{ app, role string }
+	dirGrants   map[string][]string        // app -> the groups on its @directory-grant line
+	dirMembers  map[string]map[string]bool // group -> addresses
+	dirTokens   map[string]string          // app -> its DIRECTORY_TOKEN
 	unread      bool
 	deletedKeys map[string]string
 }
@@ -115,6 +123,9 @@ func New(o Options) *Standin {
 		grants:      map[string][]netip.Prefix{},
 		nets:        map[string][]*netRec{},
 		cards:       map[string]struct{ app, role string }{},
+		dirGrants:   map[string][]string{},
+		dirMembers:  map[string]map[string]bool{},
+		dirTokens:   map[string]string{},
 		deletedKeys: map[string]string{},
 	}
 	for _, m := range o.Mutations {
@@ -227,10 +238,15 @@ func (s *Standin) AssignNetwork(app, cidr, role string) {
 	s.nets[app] = append(s.nets[app], &netRec{prefix: p, roles: map[string]bool{role: true}})
 }
 
-// CardSession returns the cookie of a card that holds a role in a copy.
+// CardSession returns the cookie of a card that holds a role in a copy, or
+// nil for a role that a card may not hold: user, or any role that is not
+// one of the copy's card roles (A3).
 func (s *Standin) CardSession(app, role string) []*http.Cookie {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !s.cardRole(app, role) && !(role == "user" && s.mut["card-for-user"]) {
+		return nil
+	}
 	tok := rnd(12)
 	s.cards[tok] = struct{ app, role string }{app, role}
 	return []*http.Cookie{{Name: cardCookie, Value: tok}}
@@ -302,6 +318,86 @@ func (s *Standin) isApp(addr string) bool {
 	return false
 }
 
+// cardRole reports whether role is one of the app's card roles.
+func (s *Standin) cardRole(app, role string) bool {
+	for _, a := range s.opts.Apps {
+		if a.Name == app {
+			for _, r := range a.CardRoles {
+				if r == role {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// GrantDirectory writes the copy's @directory-grant line.
+func (s *Standin) GrantDirectory(app string, groups ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dirGrants[app] = append([]string(nil), groups...)
+}
+
+// AddMember puts an address in a group.
+func (s *Standin) AddMember(group, email string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dirMembers[group] == nil {
+		s.dirMembers[group] = map[string]bool{}
+	}
+	s.dirMembers[group][email] = true
+}
+
+// DirectoryToken is the copy's DIRECTORY_TOKEN, issued on first use.
+func (s *Standin) DirectoryToken(app string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dirTokens[app] == "" {
+		s.dirTokens[app] = rnd(16)
+	}
+	return s.dirTokens[app]
+}
+
+// directory answers the copy's DIRECTORY_URL, /_directory on the copy's
+// address, with the members of ?group= as a JSON list, to the bearer of the
+// copy's own token, and only for a group on the copy's @directory-grant
+// line.
+func (s *Standin) directory(w http.ResponseWriter, r *http.Request, host string) {
+	app := s.appAt(host)
+	group := r.URL.Query().Get("group")
+	tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	ok := app != "" && s.opts.Directory
+	switch {
+	case !ok:
+	case tok == "":
+		ok = s.mut["directory-no-token"]
+	case s.mut["directory-any-copy-token"]:
+		ok = false
+		for _, t := range s.dirTokens {
+			ok = ok || t == tok
+		}
+	default:
+		ok = tok == s.dirTokens[app]
+	}
+	if ok && !s.mut["directory-any-group"] {
+		granted := false
+		for _, g := range s.dirGrants[app] {
+			granted = granted || g == group
+		}
+		ok = granted
+	}
+	out := []string{}
+	if ok {
+		for m := range s.dirMembers[group] {
+			out = append(out, m)
+		}
+		sort.Strings(out)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
+}
+
 func (s *Standin) appAt(addr string) string {
 	for _, a := range s.opts.Apps {
 		if a.Address == addr {
@@ -327,6 +423,8 @@ func (s *Standin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.verify(w, r, host)
 	case p == "/features":
 		s.features(w)
+	case p == "/_directory":
+		s.directory(w, r, host)
 	case p == "/_backbar" || strings.HasPrefix(p, "/_backbar/"):
 		s.backbar(w, r, host)
 	default:
@@ -341,6 +439,9 @@ func (s *Standin) features(w http.ResponseWriter) {
 	}
 	if s.opts.Cards {
 		f = append(f, "cards")
+	}
+	if s.opts.Directory {
+		f = append(f, "directory")
 	}
 	if s.opts.Health {
 		f = append(f, "second-factor")
@@ -663,7 +764,10 @@ func (s *Standin) verify(w http.ResponseWriter, r *http.Request, host string) {
 			http.Error(w, "this route does not admit a person", http.StatusForbidden)
 			return
 		}
-		if len(roles) == 0 || (role != "" && !has(roles, role)) {
+		// A card role is an ordinary role: a route for it admits only its
+		// holders (round 24, T1). The mutation widens it to every member.
+		widened := s.mut["card-role-widened"] && s.cardRole(app, role) && len(roles) > 0
+		if len(roles) == 0 || (role != "" && !has(roles, role) && !widened) {
 			if s.mut["denied-loops"] {
 				s.toSignIn(w, r)
 				return
@@ -705,7 +809,13 @@ func (s *Standin) verify(w http.ResponseWriter, r *http.Request, host string) {
 				http.Error(w, "this route does not admit a card", http.StatusForbidden)
 				return
 			}
-			if s.opts.Cards && !requirePerson && (role == "" || role == card.role) {
+			// A card reaches a route for its own role or for user, with
+			// every method the route allows, and no other route (A3).
+			reaches := role == "" || role == "user" || role == card.role || s.mut["card-any-role"]
+			if s.mut["card-get-only"] && r.Header.Get("X-Forwarded-Method") != "GET" {
+				reaches = false
+			}
+			if s.opts.Cards && !requirePerson && reaches {
 				h := w.Header()
 				h.Set("Remote-User", "card:"+c.Value[:6])
 				h.Set("Remote-Email", "")
