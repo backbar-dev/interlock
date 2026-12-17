@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 
 	"github.com/backbar-dev/interlock/internal/breakglass"
@@ -80,12 +81,13 @@ func (s *Server) handleAdminBreakNew(w http.ResponseWriter, r *http.Request) {
 	s.renderNewCard(w, r, http.StatusOK, q.Get("label"), q.Get("note"), app, role, q.Get("page."+app), q.Get("design"), "")
 }
 
-// cardRoles are the roles a card for a may hold: the user role, then each of
-// the app's card roles in the manifest's order.
+// cardRoles are the roles a card for a may hold (roles.App.CardMayHold), in
+// the manifest's order: the user role first, except in a Backbar copy, whose
+// cards hold only the roles its @card-may-hold lines name.
 func cardRoles(a *roles.App) []string {
-	out := []string{roles.UserRole}
+	out := []string{}
 	for _, r := range a.RoleOrder {
-		if a.CardRole(r) {
+		if a.CardMayHold(r) {
 			out = append(out, r)
 		}
 	}
@@ -145,17 +147,30 @@ func (s *Server) renderNewCard(w http.ResponseWriter, r *http.Request, status in
 		if len(a.Hosts) > 0 {
 			host = a.Hosts[0]
 		}
-		chosen := roles.UserRole
-		if a.Name == app && a.CardRole(role) {
+		crs := cardRoles(a)
+		chosen := ""
+		if len(crs) > 0 {
+			chosen = crs[0]
+		}
+		if a.Name == app && slices.Contains(crs, role) {
 			chosen = role
 		}
-		if crs := cardRoles(a); len(crs) > 1 {
+		if len(crs) == 1 && crs[0] != roles.UserRole {
+			na.PagesHint = fmt.Sprintf(msgCardPagesHintRoles, a.Label)
+		}
+		if len(crs) > 1 {
 			na.RoleHeading, na.RoleHint = msgCardRoleHeading, msgCardRoleHint
+			if a.Backbar() {
+				na.RoleHint = msgCardHoldHint
+			}
 			na.PagesHint = fmt.Sprintf(msgCardPagesHintRoles, a.Label)
 			for _, cr := range crs {
 				says := msgCardRoleUserSays
-				if cr != roles.UserRole {
+				switch {
+				case a.CardRole(cr):
 					says = fmt.Sprintf(msgCardRoleCardSays, a.Roles[cr])
+				case cr != roles.UserRole:
+					says = fmt.Sprintf(msgCardHoldSays, a.Roles[cr])
 				}
 				na.Roles = append(na.Roles, newCardRole{Role: cr, Label: a.Roles[cr], Says: says, Checked: cr == chosen})
 			}
@@ -164,9 +179,14 @@ func (s *Server) renderNewCard(w http.ResponseWriter, r *http.Request, status in
 		// or else the first page the role reaches.
 		keep := a.Name == app && hasPage(a, page) && cardReaches(a, chosen, page)
 		first := true
-		for _, p := range a.CardPages {
+		// An app whose cards may hold no role offers no page.
+		pages := a.CardPages
+		if len(crs) == 0 {
+			pages = nil
+		}
+		for _, p := range pages {
 			np := newCardPage{Path: p.Path, Label: p.Label, URL: host + p.Path}
-			for _, cr := range cardRoles(a) {
+			for _, cr := range crs {
 				if cardReaches(a, cr, p.Path) {
 					np.Reach = append(np.Reach, cr)
 				}
@@ -240,8 +260,8 @@ func (s *Server) handleAdminBreakPreview(w http.ResponseWriter, r *http.Request)
 }
 
 // handleAdminBreakCreate makes a card. A card opens one of an app's card
-// pages, holding the app's User role or one of its card roles, and nothing
-// more. A form that names a group is
+// pages, holding a role the app lets a card hold (roles.App.CardMayHold),
+// and nothing more. A form that names a group is
 // refused, since a card can no longer be made for a group.
 func (s *Server) handleAdminBreakCreate(w http.ResponseWriter, r *http.Request) {
 	if !s.checkCSRF(w, r) {
@@ -251,11 +271,17 @@ func (s *Server) handleAdminBreakCreate(w http.ResponseWriter, r *http.Request) 
 	note := trimField(r.PostFormValue("note"))
 	app := r.PostFormValue("app")
 	page := r.PostFormValue("page." + app)
-	// A form for an app that declares no card role sends no role: the card
-	// then holds the User role, as every card did before card roles.
+	// A form for an app whose cards may hold one role only sends no role:
+	// the card then holds that role, which is the User role in an app that
+	// declares no card role, as every card did before card roles.
 	role := r.PostFormValue("role." + app)
 	if role == "" {
 		role = roles.UserRole
+		if a, ok := s.appRoles.Apps[app]; ok {
+			if crs := cardRoles(a); len(crs) == 1 {
+				role = crs[0]
+			}
+		}
 	}
 	design := r.PostFormValue("design")
 	refuse := func(msg string) {
@@ -283,9 +309,10 @@ func (s *Server) handleAdminBreakCreate(w http.ResponseWriter, r *http.Request) 
 		refuse(msgCardNoApp)
 		return
 	}
-	// A card holds the User role or one of the app's card roles, never a
-	// role a person can be given.
-	if role != roles.UserRole && !a.CardRole(role) {
+	// A card holds only a role its app lets a card hold: the User role or
+	// one of the app's card roles, or in a Backbar copy one of the roles
+	// its @card-may-hold lines name and never the User role.
+	if !a.CardMayHold(role) {
 		refuse(msgCardNoRole)
 		return
 	}

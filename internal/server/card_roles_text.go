@@ -11,6 +11,12 @@ const (
 	// msgCardRoleHint introduces the role choice of an app that declares
 	// card roles.
 	msgCardRoleHint = "A card holds the User role or one of the roles that the app keeps for cards. A card with a role kept for cards reaches only the pages that the role guards."
+	// msgCardHoldHint introduces the role choice of a Backbar copy, whose
+	// cards hold only the roles it lets a card hold.
+	msgCardHoldHint = "A card holds one of the roles that the app lets a card hold."
+	// msgCardHoldSays describes the choice of a role that people hold as
+	// well; %s is its label.
+	msgCardHoldSays = "The card reaches every page the %s role reaches."
 	// msgCardRoleUserSays describes the User choice.
 	msgCardRoleUserSays = "The card reaches every page the User role reaches."
 	// msgCardRoleCardSays describes a card role's choice; %s is its label.
