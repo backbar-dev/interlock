@@ -63,8 +63,8 @@ func TestCheckConfigRefusesProductionInTheDemoBuild(t *testing.T) {
 
 // The extended workflow must run the demonstration's end-to-end check
 // unconditionally and cannot publish. The ordinary publisher may only ship
-// the standard binary. Any future demonstration publisher must require the
-// e2e job.
+// the standard binary, and the demonstration publisher requires its own
+// end to end job.
 func TestCIRunsTheDemonstrationEndToEnd(t *testing.T) {
 	src, err := os.ReadFile("e2e/demo/demo_test.go")
 	if err != nil || !strings.Contains(string(src), "func TestVisitorSignsInAsEachAccount(") {
@@ -122,6 +122,65 @@ func TestCIRunsTheDemonstrationEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkStandardPublisher(t, string(ordinary))
+	checkDemoPublisher(t, string(ordinary))
+}
+
+// The demonstration publisher runs only after the demonstration's end to end
+// job and the standard publisher, from a protected main push, and promotes
+// only demonstration tags. It is the last job in the file.
+func checkDemoPublisher(t *testing.T, src string) {
+	t.Helper()
+	jobs := parseJobs(t, src)
+	pub, e2e := jobs["publish-demo"], jobs["demo-e2e"]
+	if pub == nil || e2e == nil || !slices.Contains(pub.needs, "build") ||
+		!slices.Contains(pub.needs, "publish") || !slices.Contains(pub.needs, "demo-e2e") ||
+		pub.continueOnError || e2e.cond != "" || e2e.continueOnError {
+		t.Fatal("demonstration publication requires the standard publisher and the demonstration end to end job")
+	}
+	found := false
+	for _, st := range e2e.steps {
+		if strings.TrimSpace(st.run) == "scripts/e2e-demo.sh" && st.cond == "" && !st.continueOnError && st.shell == "" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the demo-e2e job does not run scripts/e2e-demo.sh unconditionally")
+	}
+	if pub.cond != "github.event_name == 'push' && github.repository == 'backbar-dev/interlock' && github.ref == 'refs/heads/main' && github.ref_protected" {
+		t.Fatal("demonstration publication must only run on a successful protected main push")
+	}
+	for _, step := range pub.steps {
+		if step.continueOnError || step.cond != "" {
+			t.Fatal("a demonstration publisher step can be skipped or allowed to fail")
+		}
+	}
+	_, publisher, ok := strings.Cut(src, "\n  publish-demo:\n")
+	if !ok || strings.Count(publisher, "packages: write") != 1 {
+		t.Fatal("the demonstration publisher must be the last job")
+	}
+	if strings.Count(publisher, "docker/build-push-action@") != 2 ||
+		strings.Count(publisher, "build-args:") != 2 ||
+		strings.Count(publisher, "build-args: GATEWAY_BUILD=demo\n") != 2 ||
+		strings.Contains(publisher, "GATEWAY_BUILD=standard") {
+		t.Fatal("both smoke and release builds must explicitly select demo")
+	}
+	if strings.Contains(publisher, `-t "$image:latest"`) || strings.Contains(publisher, `-t "$image:sha-`) {
+		t.Fatal("the demonstration publisher must not write a standard tag")
+	}
+	for _, required := range []string{
+		"for arch in amd64 arm64; do",
+		`test "$(docker inspect -f '{{index .Config.Labels "org.backbar.gateway.build"}}' "$image")" = demo`,
+		`test "$(sha256sum "$RUNNER_TEMP/$arch" | cut -d' ' -f1)" = "$expected"`,
+		"actions/attest-build-provenance@",
+		"gh attestation verify",
+		`docker buildx imagetools create -t "$image:demo-sha-$GITHUB_SHA" -t "$image:demo" "$image@$DIGEST"`,
+	} {
+		_, rest, ok := strings.Cut(publisher, required)
+		if !ok {
+			t.Fatalf("missing or misplaced demonstration publisher check %q", required)
+		}
+		publisher = rest
+	}
 }
 
 // This checks the repository's workflow conventions, just like parseJobs.
@@ -141,6 +200,8 @@ func checkStandardPublisher(t *testing.T, src string) {
 		t.Fatal("standard publication must only run on a successful protected main push")
 	}
 	before, publisher, ok := strings.Cut(src, "\n  publish:\n")
+	// The standard publisher ends where the demonstration publisher begins.
+	publisher, _, _ = strings.Cut(publisher, "\n  publish-demo:\n")
 	if !ok || strings.Contains(before, "packages: write") || strings.Count(publisher, "packages: write") != 1 {
 		t.Fatal("only the standard publisher may write packages")
 	}
