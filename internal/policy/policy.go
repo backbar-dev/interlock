@@ -52,9 +52,9 @@ type Guard struct {
 	// X-Auth-Readers line, which no guard sends.
 	ReadersRepeated bool
 	// NotCardPage is set when the guarded app declares card pages, is not a
-	// Backbar copy, and the request is not a GET of one of them, exactly
+	// copy with @card-may-hold and no @card-role, and the request is not a GET of one of them, exactly
 	// (A10.5). A card is then refused. At an app with no card pages, and at
-	// a Backbar copy, it is never set, so a card on a route that lists card
+	// a copy with @card-may-hold and no @card-role, it is never set, so a card on a route that lists card
 	// reaches what its role reaches, with every method the route allows.
 	NotCardPage bool
 }
@@ -316,7 +316,7 @@ func GuardProblem(m roles.Manifest, g Guard) (app, role, problem string) {
 //     own sign-in made with a verified passkey, and no network or card is
 //     admitted there at any step. A card is then refused anywhere but a GET
 //     of one of its app's card pages, when the app declares any and is not
-//     a Backbar copy (Guard.NotCardPage).
+//     a copy with @card-may-hold and no @card-role (Guard.NotCardPage).
 //  8. A session is admitted by the declared roles it holds (roles.Held and
 //     roles.Admits); a guest's or member's staff-only lists are left out,
 //     and at a person guard the client's network gives nothing.
@@ -400,7 +400,7 @@ func Decide(in Input) Decision {
 		d.Refusals = append(d.Refusals, Refusal{Kind: RefusedPasskey})
 		return d.refuse(DeniedPasskey, ReasonPasskey)
 	}
-	// Outside a Backbar copy, a card opens only its app's card pages, each
+	// Outside a copy with @card-may-hold and no @card-role, a card opens only its app's card pages, each
 	// by an exact GET (A10.5).
 	if rd.Kind == Card && g.NotCardPage {
 		d.Refusals = append(d.Refusals, Refusal{Kind: RefusedRole})

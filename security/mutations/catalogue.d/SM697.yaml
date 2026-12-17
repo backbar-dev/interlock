@@ -1,7 +1,7 @@
 # Card pages (internal/server/admission.go)
 
 - id: SM697
-  control: "At an app that declares card pages and is not a Backbar copy, a card is held to them on every route."
+  control: "At an app that declares card pages unless it has @card-may-hold and no @card-role, a card is held to them on every route."
   row: G103
   asvs: V8.2.1
   file: internal/server/admission.go

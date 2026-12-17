@@ -192,3 +192,42 @@ func TestBackbarCardReachesWhatItsRoleReaches(t *testing.T) {
 		t.Errorf("the oncall card at the person gate = %d, want a refusal", rec.Code)
 	}
 }
+
+// Review of #43: a hand-written app with @card-role lines keeps its card
+// held to a GET of its card pages, with or without a @network-grant line,
+// which alone does not release it. Only a copy with @card-may-hold and no
+// @card-role does.
+func TestCardRoleAppKeepsTheCardPageHoldWithANetworkGrant(t *testing.T) {
+	standardOnly(t)
+	for _, extra := range []string{"", "@network-grant\twarehouse\t\n"} {
+		path := filepath.Join(t.TempDir(), "app-roles.tsv")
+		if err := os.WriteFile(path, []byte(testCardRoleManifest+extra), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		srv, sender := testServerWith(t, func(c *config.Config) {
+			c.AppRolesFile = path
+			c.AdminEmails = []string{"admin@example.com"}
+		})
+		mustDomainGroup(t, srv, "staff", "example.com")
+		mustAssign(t, srv, store.RoleAssignment{App: "warehouse", Role: "user", Kind: store.AssignDomainGroup, Ref: "staff"})
+		admin := newClient(t, srv.Handler())
+		loginAs(t, admin, sender, "admin@example.com", nil)
+		_, token := newWarehouseCard(t, srv, admin, "Desk 7", "emergency", "/emergency/start")
+		c := newClient(t, srv.Handler())
+		if rec := c.scan(token); rec.Code != http.StatusFound {
+			t.Fatalf("scan = %d", rec.Code)
+		}
+		guard := func(method, path string) map[string]string {
+			h := roleGuard("warehouse", "emergency")
+			h["X-Auth-Readers"] = allReaders
+			h["X-Forwarded-Method"], h["X-Forwarded-Uri"] = method, path
+			return h
+		}
+		if rec := c.get("/verify", guard(http.MethodGet, "/emergency/start")); rec.Code != http.StatusOK {
+			t.Errorf("grant line %q: the card's GET of its card page = %d, want 200", extra, rec.Code)
+		}
+		for _, q := range [][2]string{{http.MethodPost, "/emergency/start"}, {http.MethodGet, "/emergency/records"}, {http.MethodDelete, "/emergency/records/1"}} {
+			wantDenied(t, "grant line "+strconv.Quote(extra)+": the card's "+q[0]+" "+q[1], c.get("/verify", guard(q[0], q[1])))
+		}
+	}
+}
