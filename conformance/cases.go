@@ -45,8 +45,8 @@ func Case2NoRole(t T, cfg Config) {
 	b := e.person("L1", bob, e.board().Address)
 	r := b.Verify(Verify{Address: e.board().Address, Role: "admin"})
 	e.wantRefused("bob, who lacks admin", r)
-	if r.Status != 403 && !(r.Status == 302 && r.Location().Path != "/_backbar/start") {
-		t.Errorf("bob lacks the role: want 403, or a 302 that is not to /_backbar/start (which would loop), got %d %q", r.Status, r.Header.Get("Location"))
+	if !e.denied(r) {
+		t.Errorf("bob lacks the role: want 403, or a 302 to a denied page and not to sign in (which would loop), got %d %q", r.Status, r.Header.Get("Location"))
 	}
 	e.wantAdmitted("bob on a role he holds, as the control", b.Verify(Verify{Address: e.board().Address, Role: "user"}))
 }
@@ -181,7 +181,7 @@ func Case7ReturnAddress(t T, cfg Config) {
 		if err == nil {
 			t.Errorf("the sign-in host handed a person back to %q with code %q", origin, code)
 		} else if errors.Is(err, ErrUnsupported) {
-			t.Logf("the sign-in host's check of %q is not exercised: %v", origin, err)
+			t.Errorf("the sign-in host's check of %q cannot be exercised, because Mint is unsupported: %v", origin, err)
 		}
 	}
 	if _, err := e.w.Mint(MintRequest{Login: "L1", Email: alice, Origin: "https://" + e.board().Address, State: hash, SecondFactor: true}); err != nil {
@@ -258,6 +258,23 @@ func Case9SignOutEverywhere(t T, cfg Config) {
 	}
 	e.wantRefused("board's session after sign-out at board", e.d.Verify(e.f, Verify{Address: a, Role: "user", Cookie: ca}))
 	e.wantRefused("other's session after sign-out at board", e.d.Verify(e.f, Verify{Address: o, Role: "user", Cookie: co}))
+
+	// The sign-out ends the session whether or not the sign-in host's own
+	// cookie has lapsed.
+	if h, ok := e.w.(HostWorld); ok {
+		b = e.person("L2", alice, a, o)
+		ca = cookieHeader(b.sessionCookieName(a), b.sessionValue(a))
+		co = cookieHeader(b.sessionCookieName(o), b.sessionValue(o))
+		h.LapseHostCookie("L2")
+		r = b.Backbar("POST", a, "/_backbar/sign-out", http.Header{"Origin": {"https://" + a}, "Sec-Fetch-Site": {"same-origin"}})
+		if r.Status >= 400 {
+			t.Errorf("a same-origin POST after the sign-in host's cookie lapsed answered %d", r.Status)
+		}
+		e.wantRefused("board's session after sign-out with a lapsed sign-in host cookie", e.d.Verify(e.f, Verify{Address: a, Role: "user", Cookie: ca}))
+		e.wantRefused("other's session after sign-out with a lapsed sign-in host cookie", e.d.Verify(e.f, Verify{Address: o, Role: "user", Cookie: co}))
+	} else {
+		t.Logf("the World cannot lapse the sign-in host's cookie, so that part is not exercised")
+	}
 }
 
 // Case10Limits: the idle and absolute limits hold.
@@ -510,6 +527,9 @@ func Case19ClientAddress(t T, cfg Config) {
 		e.wantStranger(h+" alone", e.d.Verify(e.f, forged), forged)
 		forged.XFF = []string{"203.0.113.7"}
 		e.wantStranger(h+" beside an address outside every network", e.d.Verify(e.f, forged), forged)
+		forged.XFF = []string{"10.4.0.9"}
+		forged.Extra = http.Header{h: {map[bool]string{true: "for=203.0.113.7", false: "203.0.113.7"}[h == "Forwarded"]}}
+		e.wantAdmitted(h+" with an outside address beside a granted X-Forwarded-For", e.d.Verify(e.f, forged))
 	}
 	e.wantStranger("a granted address first in one line", e.d.Verify(e.f, with(base, "10.4.0.9, 203.0.113.7")), base)
 	e.wantStranger("a granted address on the first of two lines", e.d.Verify(e.f, with(base, "10.4.0.9", "203.0.113.7")), base)
@@ -626,8 +646,8 @@ func Case24ReaderKind(t T, cfg Config) {
 	for _, readers := range []string{"network", "card", "network,card"} {
 		r := b.Verify(Verify{Address: a, Role: "user", Readers: readers})
 		e.wantRefused("a signed-in person on a route that admits "+readers, r)
-		if r.Status != 403 {
-			t.Errorf("a signed-in person on a route that admits %s: want 403, got %d %q", readers, r.Status, r.Header.Get("Location"))
+		if !e.denied(r) {
+			t.Errorf("a signed-in person on a route that admits %s: want 403 or a denied page, never sign-in, got %d %q", readers, r.Status, r.Header.Get("Location"))
 		}
 	}
 	if e.feats["cards"] {
@@ -635,8 +655,8 @@ func Case24ReaderKind(t T, cfg Config) {
 		for _, readers := range []string{"person", "network", "person,network"} {
 			r := e.d.Verify(e.f, Verify{Address: a, Role: "user", Readers: readers, Cookie: cookiesHeader(cs)})
 			e.wantRefused("a card on a route that admits "+readers, r)
-			if r.Status != 403 {
-				t.Errorf("a card on a route that admits %s: want 403, got %d %q", readers, r.Status, r.Header.Get("Location"))
+			if !e.denied(r) {
+				t.Errorf("a card on a route that admits %s: want 403 or a denied page, never sign-in, got %d %q", readers, r.Status, r.Header.Get("Location"))
 			}
 		}
 	}

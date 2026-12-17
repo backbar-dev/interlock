@@ -39,9 +39,13 @@ case with its function, such as `conformance.Case8CodeAndState(t, cfg)`.
 
 ## The stand-in and the mutations
 
+A10.3 also names tests in Chromium and WebKit, for example that a cookie a page
+sets with `Domain` is never read. Those browser tests are outside this suite,
+which checks what the service sends and accepts over HTTP.
+
 `standin/` is a minimal in-memory implementation of A10. `go test
 ./conformance/...` runs every case against it, so the suite is satisfiable.
-`standin/mutation_test.go` removes one property at a time (36 mutations, at
+`standin/mutation_test.go` removes one property at a time (38 mutations, at
 least one for each case) and requires the mutated stand-in to fail the case it
 names and to pass every other case, apart from the cases that rely on that
 property as a step.

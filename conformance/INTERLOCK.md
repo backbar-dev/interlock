@@ -5,8 +5,10 @@ Interlock at this commit follows the earlier gateway contract. It has no
 `GET /features`, and it does not read `X-Auth-Readers`. The suite runs against
 it in process (`TestConformanceInterlock` in `internal/server`), with the
 `SignIn` hook, because Interlock signs a person in at its own host. The test
-holds this table as `interlockExpected`, and fails when a case starts to pass
-or a new one fails. The failures are the work list.
+pins each case's result and messages in `interlockExpected`
+(`conformance_expected_test.go`), and fails when a case passes, skips or fails
+otherwise, or gives other messages. Run it with `-update-conformance` to
+rewrite the pins, then update this table. The failures are the work list.
 
 26 cases: 8 pass, 13 fail and 5 skip.
 

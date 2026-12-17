@@ -142,6 +142,9 @@ type HostWorld interface {
 	// HostSessionCookies returns the Set-Cookie lines that the sign-in host
 	// sets for a login.
 	HostSessionCookies(login string) []string
+	// LapseHostCookie makes the sign-in host's own cookie for the login
+	// lapse, while the server-side session stays.
+	LapseHostCookie(login string)
 }
 
 // SignInRequest asks the SignIn hook for a signed-in browser.

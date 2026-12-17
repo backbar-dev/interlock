@@ -51,14 +51,15 @@ type account struct {
 }
 
 type session struct {
-	id       string
-	email    string
-	key      string
-	start    time.Time
-	lastSeen time.Time
-	second   bool
-	ended    bool
-	snapshot map[string][]string // used by the role-snapshot mutation
+	id         string
+	email      string
+	key        string
+	start      time.Time
+	lastSeen   time.Time
+	second     bool
+	ended      bool
+	hostLapsed bool
+	snapshot   map[string][]string // used by the role-snapshot mutation
 }
 
 type cookieRec struct {
@@ -273,7 +274,20 @@ func (s *Standin) Mint(req conformance.MintRequest) (string, error) {
 
 // HostSessionCookies returns the sign-in host's own session cookie lines.
 func (s *Standin) HostSessionCookies(login string) []string {
-	return []string{"__Host-backbar-signin=" + rnd(8) + "; Path=/; Secure; HttpOnly; SameSite=Lax"}
+	line := "__Host-backbar-signin=" + rnd(8) + "; Path=/; Secure; HttpOnly; SameSite=Lax"
+	if s.mut["domain-on-host-cookie"] {
+		line += "; Domain=" + s.opts.Domain
+	}
+	return []string{line}
+}
+
+// LapseHostCookie records that the sign-in host's own cookie has lapsed.
+func (s *Standin) LapseHostCookie(login string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if se := s.sessions[login]; se != nil {
+		se.hostLapsed = true
+	}
 }
 
 func (s *Standin) isApp(addr string) bool {
@@ -463,6 +477,10 @@ func (s *Standin) signOut(w http.ResponseWriter, r *http.Request, host string) {
 		}
 	}
 	if rec := s.recordFor(r, host); rec != nil {
+		if s.mut["signout-needs-host-cookie"] && rec.sess.hostLapsed {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		if s.mut["signout-this-address-only"] {
 			for k, v := range s.cookies {
 				if v == rec {

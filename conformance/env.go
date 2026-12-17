@@ -187,3 +187,21 @@ func (e *env) wantStranger(what string, r Resp, v Verify) {
 		e.t.Errorf("%s: want the answer a stranger gets (%d %q), got %d %q", what, ref.Status, ref.Header.Get("Location"), r.Status, r.Header.Get("Location"))
 	}
 }
+
+// denied reports whether an answer tells a signed-in reader that they are not
+// admitted, as A10.2 allows: a 403, or a redirect to the service's denied page.
+// A redirect to sign in is not that, because the hand-off would loop.
+func (e *env) denied(r Resp) bool {
+	if r.Status == 403 {
+		return true
+	}
+	if r.Status != 302 {
+		return false
+	}
+	u := r.Location()
+	p := strings.ToLower(u.Path)
+	if strings.HasPrefix(p, "/_backbar/start") || strings.Contains(p, "login") || strings.Contains(p, "sign-in") || strings.Contains(p, "signin") {
+		return false
+	}
+	return true
+}

@@ -45,6 +45,8 @@ jobs:
           go vet -tags demo ./...
           go test -count=1 ./internal/roles ./internal/proclog ./internal/safego ./internal/config
           go test -count=1 -tags demo ./internal/roles ./internal/proclog ./internal/safego ./internal/config
+          go test -count=1 -race ./conformance/...
+          go test -count=1 -race -run '^TestConformanceInterlock$' ./internal/server
           git diff --exit-code -- go.mod go.sum
       - name: Verify generated documentation and build boundaries
         run: |
