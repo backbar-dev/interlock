@@ -7,6 +7,7 @@ import (
 	"go/format"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -34,6 +35,9 @@ type interlockWorld struct {
 	ts  *httptest.Server
 	mu  sync.Mutex
 	clk time.Time
+	// logins holds the signed-in browser of each Login, so that two sign-ins
+	// of one Login share one session, as the suite's contract says.
+	logins map[string]*client
 }
 
 func (w *interlockWorld) URL() string { return w.ts.URL }
@@ -97,7 +101,6 @@ func interlockConfig(t *testing.T) conformance.Config {
 				c.AdminEmails = []string{"admin@" + f.Domain}
 				c.SessionTTL = f.Idle
 				c.SessionRenew = f.Idle / 2
-				c.SessionRememberTTL = f.Absolute
 				c.SessionMaxAge = f.Absolute
 			})
 			w := &interlockWorld{t: t, srv: srv, clk: time.Now().Truncate(time.Second)}
@@ -109,18 +112,29 @@ func interlockConfig(t *testing.T) conformance.Config {
 		// email, and the session cookie it sets covers every address.
 		SignIn: func(ct conformance.T, cw conformance.World, r conformance.SignInRequest) ([]*http.Cookie, error) {
 			w := cw.(*interlockWorld)
-			sender := w.srv.sender.(*captureSender)
-			c := newClient(t, w.srv.Handler())
-			loginAs(t, c, sender, r.Email, nil)
-			// The hook's contract: the cookie that carries the session comes first.
-			var out []*http.Cookie
-			for _, ck := range c.cookies {
-				if ck.Name == "vps_auth_session" {
-					out = append(out, &http.Cookie{Name: ck.Name, Value: ck.Value})
+			c := w.logins[r.Login]
+			if c == nil {
+				sender := w.srv.sender.(*captureSender)
+				c = newClient(t, w.srv.Handler())
+				var form url.Values
+				if r.Keep {
+					form = url.Values{"remember": {"1"}}
 				}
+				loginAs(t, c, sender, r.Email, form)
+				if w.logins == nil {
+					w.logins = map[string]*client{}
+				}
+				w.logins[r.Login] = c
 			}
-			for _, ck := range c.cookies {
-				if ck.Name != "vps_auth_session" {
+			// The session reaches the address by a hand-off, as a browser's
+			// first visit would. The hook's contract: the cookie that carries
+			// the session comes first.
+			c.handOff(t, r.Address)
+			var out []*http.Cookie
+			for name, ck := range c.at[r.Address] {
+				if holdsSession(map[string]*http.Cookie{name: ck}) {
+					out = append([]*http.Cookie{{Name: ck.Name, Value: ck.Value}}, out...)
+				} else {
 					out = append(out, &http.Cookie{Name: ck.Name, Value: ck.Value})
 				}
 			}

@@ -115,8 +115,20 @@ func (b *Browser) Session(address, code string) Resp {
 // for the hook).
 func (b *Browser) SignIn(login, email, address string) *Resp {
 	b.e.t.Helper()
+	return b.signIn(login, email, address, false)
+}
+
+// SignInKept signs the person in as SignIn does, with "Keep me signed in"
+// ticked (A10.4).
+func (b *Browser) SignInKept(login, email, address string) *Resp {
+	b.e.t.Helper()
+	return b.signIn(login, email, address, true)
+}
+
+func (b *Browser) signIn(login, email, address string, keep bool) *Resp {
+	b.e.t.Helper()
 	if h := b.e.cfg.SignIn; h != nil {
-		cs, err := h(b.e.t, b.e.w, SignInRequest{Login: login, Email: email, Address: address})
+		cs, err := h(b.e.t, b.e.w, SignInRequest{Login: login, Email: email, Address: address, Keep: keep})
 		if err != nil {
 			b.e.t.Fatalf("the SignIn hook failed for %s: %v", email, err)
 		}
@@ -124,7 +136,7 @@ func (b *Browser) SignIn(login, email, address string) *Resp {
 		return nil
 	}
 	_, hash, _ := b.Start(address, "/")
-	code, err := b.e.w.Mint(MintRequest{Login: login, Email: email, Origin: "https://" + address, State: hash, SecondFactor: true})
+	code, err := b.e.w.Mint(MintRequest{Login: login, Email: email, Origin: "https://" + address, State: hash, SecondFactor: true, Keep: keep})
 	if err != nil {
 		b.e.t.Fatalf("Mint for %s at %s: %v", email, address, err)
 	}
