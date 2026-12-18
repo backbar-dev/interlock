@@ -91,6 +91,9 @@ type MintRequest struct {
 	// SecondFactor says whether the person has met the second factor in this
 	// Login.
 	SecondFactor bool
+	// Keep says whether the person ticked "Keep me signed in" in this Login
+	// (A10.4). A health-class service ignores it.
+	Keep bool
 }
 
 // World is a service under test, in a state the suite controls. Each case
@@ -152,6 +155,8 @@ type SignInRequest struct {
 	Login   string
 	Email   string
 	Address string
+	// Keep asks for a kept session, as MintRequest.Keep does.
+	Keep bool
 }
 
 // Config tells the suite how to reach a service.

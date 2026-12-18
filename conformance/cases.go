@@ -277,12 +277,17 @@ func Case9SignOutEverywhere(t T, cfg Config) {
 	}
 }
 
-// Case10Limits: the idle and absolute limits hold.
+// Case10Limits: the idle and absolute limits hold. A kept session outlasts
+// sign_in.idle without use and ends at sign_in.absolute, and its cookie's
+// Max-Age is the time left until that expiry. On a health-class server, a
+// submitted choice to stay signed in leaves the idle limit in force (A10.4).
 func Case10Limits(t T, cfg Config) {
 	e := newEnv(t, cfg)
 	a := e.board().Address
 	idle, abs := e.f.Idle, e.f.Absolute
 	v := Verify{Address: a, Role: "user"}
+
+	keptSession(t, e, idle, abs)
 
 	b := e.person("L-idle", alice, a)
 	e.advance(idle - margin)
@@ -313,6 +318,54 @@ func Case10Limits(t T, cfg Config) {
 			t.Fatalf("the session was still admitted after twice sign_in.absolute")
 		}
 	}
+}
+
+// keptSession is case 10's part for "Keep me signed in". The session is
+// kept at the board, then given to the other address once sign_in.idle has
+// passed without use, so that the second cookie's Max-Age is the time left
+// rather than the whole of sign_in.absolute.
+func keptSession(t T, e *env, idle, abs time.Duration) {
+	t.Helper()
+	a, o := e.board().Address, e.other().Address
+	v := Verify{Address: a, Role: "user"}
+	b := e.browser()
+	r := b.SignInKept("L-keep", alice, a)
+	if e.f.Health {
+		e.advance(idle + margin)
+		e.wantRefused("on a health-class server, a sign-in that asked to be kept, after sign_in.idle with no use", b.Verify(v))
+		return
+	}
+	keptMaxAge(t, e, r, "at sign-in", abs)
+	e.advance(idle + margin)
+	e.wantAdmitted("a kept session after sign_in.idle with no use", b.Verify(v))
+	r = b.SignInKept("L-keep", alice, o)
+	keptMaxAge(t, e, r, "at a second address, after sign_in.idle", abs-idle-margin)
+	e.advance(abs - idle)
+	e.wantRefused("a kept session past sign_in.absolute", b.Verify(v))
+	e.wantRefused("a kept session past sign_in.absolute, at the second address", b.Verify(Verify{Address: o, Role: "user"}))
+}
+
+// keptMaxAge checks that a kept session's cookie, issued in r, has a
+// Max-Age of the time left until sign_in.absolute. A service signed in by a
+// SignIn hook gives no answer to read.
+func keptMaxAge(t T, e *env, r *Resp, when string, left time.Duration) {
+	t.Helper()
+	if r == nil {
+		t.Logf("the service signs in by a hook, so the kept cookie's Max-Age %s is not read", when)
+		return
+	}
+	for _, l := range r.SetCookies {
+		c := parseLine(l)
+		if c.Name != sessionName || c.clears() {
+			continue
+		}
+		got, _ := strconv.Atoi(c.Attrs["max-age"])
+		if d := time.Duration(got) * time.Second; d > left || d < left-2*margin {
+			t.Errorf("a kept session's cookie %s has Max-Age %q, want %d, the time left until sign_in.absolute", when, c.Attrs["max-age"], int(left.Seconds()))
+		}
+		return
+	}
+	t.Errorf("a kept sign-in %s set no session cookie", when)
 }
 
 // Case11RoleRemoved: a removed role is refused within the bound.

@@ -15,57 +15,65 @@ import (
 //
 // A few cases rely on another case's property as a step, and those fail with
 // it. also lists them, so that the test still names every failure exactly.
+//
+// A mutation marked plain runs on a server whose data class is not health,
+// because the property it removes, a kept session, exists only there. Case
+// 13 skips on such a server.
 var mutations = []struct {
-	name string
-	n    int
-	also []int
+	name  string
+	n     int
+	also  []int
+	plain bool
 }{
-	{"roles-only-requested", 1, nil},
-	{"denied-loops", 2, nil},
-	{"stranger-to-login", 3, nil},
-	{"first-cookie-wins", 4, nil},
-	{"renew-no-priority", 5, nil},
-	{"renew-every-request", 5, nil},
-	{"cookie-any-address", 6, nil},
-	{"start-any-host", 7, nil},
-	{"state-not-checked", 8, nil},
-	{"code-reusable", 8, nil},
-	{"code-not-address-bound", 8, nil},
-	{"signout-this-address-only", 9, nil},
-	{"signout-needs-host-cookie", 9, nil},
-	{"no-idle-limit", 10, nil},
-	{"no-absolute-limit", 10, nil},
-	{"role-snapshot", 11, nil},
-	{"trust-remote-headers", 12, nil},
-	{"no-second-factor", 13, nil},
-	{"unreadable-as-redirect", 14, nil},
-	{"unknown-backbar-path-ok", 15, nil},
-	{"network-without-extension", 16, nil},
-	{"network-route-errors", 16, nil},
-	{"ignore-grants", 17, nil},
-	{"require-person-ignored", 18, nil},
-	{"no-xff-uses-connection-address", 19, nil},
-	{"trust-real-ip-headers", 19, nil},
-	{"first-xff", 19, nil},
-	{"accept-any-cookie-name", 20, nil},
-	{"domain-on-issue", 20, nil},
-	{"domain-on-host-cookie", 20, nil},
-	{"open-redirect", 21, nil},
-	{"signout-get", 22, []int{15}},
-	{"signout-cross-origin", 22, nil},
-	{"case-insensitive-cookie-name", 23, nil},
-	{"denied-kind-redirects", 24, nil},
-	{"colon-key", 25, nil},
-	{"key-reuse", 25, nil},
-	{"missing-readers-admits-all", 26, nil},
+	{"roles-only-requested", 1, nil, false},
+	{"denied-loops", 2, nil, false},
+	{"stranger-to-login", 3, nil, false},
+	{"first-cookie-wins", 4, nil, false},
+	{"renew-no-priority", 5, nil, false},
+	{"renew-every-request", 5, nil, false},
+	{"cookie-any-address", 6, nil, false},
+	{"start-any-host", 7, nil, false},
+	{"state-not-checked", 8, nil, false},
+	{"code-reusable", 8, nil, false},
+	{"code-not-address-bound", 8, nil, false},
+	{"signout-this-address-only", 9, nil, false},
+	{"signout-needs-host-cookie", 9, nil, false},
+	{"no-idle-limit", 10, nil, false},
+	{"no-absolute-limit", 10, nil, false},
+	{"no-keep", 10, nil, true},
+	{"kept-cookie-idle", 10, nil, true},
+	{"keep-on-health", 10, nil, false},
+	{"role-snapshot", 11, nil, false},
+	{"trust-remote-headers", 12, nil, false},
+	{"no-second-factor", 13, nil, false},
+	{"unreadable-as-redirect", 14, nil, false},
+	{"unknown-backbar-path-ok", 15, nil, false},
+	{"network-without-extension", 16, nil, false},
+	{"network-route-errors", 16, nil, false},
+	{"ignore-grants", 17, nil, false},
+	{"require-person-ignored", 18, nil, false},
+	{"no-xff-uses-connection-address", 19, nil, false},
+	{"trust-real-ip-headers", 19, nil, false},
+	{"first-xff", 19, nil, false},
+	{"accept-any-cookie-name", 20, nil, false},
+	{"domain-on-issue", 20, nil, false},
+	{"domain-on-host-cookie", 20, nil, false},
+	{"open-redirect", 21, nil, false},
+	{"signout-get", 22, []int{15}, false},
+	{"signout-cross-origin", 22, nil, false},
+	{"case-insensitive-cookie-name", 23, nil, false},
+	{"denied-kind-redirects", 24, nil, false},
+	{"colon-key", 25, nil, false},
+	{"key-reuse", 25, nil, false},
+	{"missing-readers-admits-all", 26, nil, false},
 }
 
 // configFor is the stand-in's configuration for a case. Every extension is
 // declared, except for case 16, which is about a service without network
 // readers.
-func configFor(n int, mutation string) conformance.Config {
+func configFor(n int, mutation string, health bool) conformance.Config {
 	network := n != 16
-	return standin.Config(true, network, true, mutation)
+	return standin.Config(health, network, true, mutation)
 }
 
 func TestEachCaseFailsForAServiceThatLacksItsProperty(t *testing.T) {
@@ -75,7 +83,7 @@ func TestEachCaseFailsForAServiceThatLacksItsProperty(t *testing.T) {
 		t.Run(m.name, func(t *testing.T) {
 			for _, c := range conformance.Cases {
 				c := c
-				res := conformance.Probe(func(rt conformance.T) { c.Run(rt, configFor(c.N, m.name)) })
+				res := conformance.Probe(func(rt conformance.T) { c.Run(rt, configFor(c.N, m.name, !m.plain)) })
 				also := false
 				for _, a := range m.also {
 					also = also || a == c.N
@@ -89,7 +97,7 @@ func TestEachCaseFailsForAServiceThatLacksItsProperty(t *testing.T) {
 					t.Errorf("case %d (%s) passed, but the stand-in lacks %s", c.N, c.Name, m.name)
 				case c.N != m.n && res.Failed:
 					t.Errorf("case %d (%s) failed for %s, which belongs to case %d: %s", c.N, c.Name, m.name, m.n, strings.Join(res.Messages, "; "))
-				case c.N == m.n && res.Skipped:
+				case c.N == m.n && res.Skipped && !(m.plain && c.N == 13):
 					t.Errorf("case %d skipped", c.N)
 				}
 			}
@@ -103,10 +111,13 @@ func TestEachCaseFailsForAServiceThatLacksItsProperty(t *testing.T) {
 }
 
 func TestUnmutatedStandinPassesEveryCase(t *testing.T) {
-	for _, c := range conformance.Cases {
-		res := conformance.Probe(func(rt conformance.T) { c.Run(rt, configFor(c.N, "")) })
-		if res.Failed || res.Skipped {
-			t.Errorf("case %d (%s): %s", c.N, c.Name, fmt.Sprint(res.Messages))
+	for _, health := range []bool{true, false} {
+		for _, c := range conformance.Cases {
+			res := conformance.Probe(func(rt conformance.T) { c.Run(rt, configFor(c.N, "", health)) })
+			skipped := res.Skipped && !(c.N == 13 && !health) // case 13 needs a health-class server
+			if res.Failed || skipped {
+				t.Errorf("health %v, case %d (%s): %s", health, c.N, c.Name, fmt.Sprint(res.Messages))
+			}
 		}
 	}
 }

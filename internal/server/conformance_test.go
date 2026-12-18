@@ -7,6 +7,7 @@ import (
 	"go/format"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -115,7 +116,11 @@ func interlockConfig(t *testing.T) conformance.Config {
 			if c == nil {
 				sender := w.srv.sender.(*captureSender)
 				c = newClient(t, w.srv.Handler())
-				loginAs(t, c, sender, r.Email, nil)
+				var form url.Values
+				if r.Keep {
+					form = url.Values{"remember": {"1"}}
+				}
+				loginAs(t, c, sender, r.Email, form)
 				if w.logins == nil {
 					w.logins = map[string]*client{}
 				}

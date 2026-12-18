@@ -57,6 +57,7 @@ type session struct {
 	start      time.Time
 	lastSeen   time.Time
 	second     bool
+	kept       bool // "Keep me signed in" (A10.4)
 	ended      bool
 	hostLapsed bool
 	snapshot   map[string][]string // used by the role-snapshot mutation
@@ -264,6 +265,8 @@ func (s *Standin) Mint(req conformance.MintRequest) (string, error) {
 	se := s.sessions[login]
 	if se == nil || se.ended {
 		se = &session{id: rnd(8), email: email, key: a.key, start: s.now, lastSeen: s.now}
+		// A health-class server keeps no session.
+		se.kept = req.Keep && !s.mut["no-keep"] && (!s.opts.Health || s.mut["keep-on-health"])
 		s.sessions[login] = se
 	}
 	se.second = se.second || second
@@ -344,6 +347,15 @@ func (s *Standin) features(w http.ResponseWriter) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"backbar-sign-in": 1, "features": f})
+}
+
+// cookieLife is the Max-Age of an address's session cookie: sign_in.idle,
+// or for a kept session the time left until sign_in.absolute.
+func (s *Standin) cookieLife(se *session) time.Duration {
+	if se.kept && !s.mut["kept-cookie-idle"] {
+		return se.start.Add(s.opts.Absolute).Sub(s.now)
+	}
+	return s.opts.Idle
 }
 
 func (s *Standin) sessionAttrs(name, val string, maxAge time.Duration, host string, domain bool) string {
@@ -451,7 +463,7 @@ func (s *Standin) issue(w http.ResponseWriter, r *http.Request, host string) {
 			rd = safeRD(rd)
 		}
 	}
-	line := s.sessionAttrs(sessionCookie, tok, s.opts.Idle, host, s.mut["domain-on-issue"])
+	line := s.sessionAttrs(sessionCookie, tok, s.cookieLife(c.sess), host, s.mut["domain-on-issue"])
 	w.Header().Add("Set-Cookie", line)
 	w.Header().Add("Set-Cookie", stateCookie+"=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax")
 	w.Header().Set("Location", rd)
@@ -529,7 +541,7 @@ func (s *Standin) recordFor(r *http.Request, host string) *cookieRec {
 	if se.ended {
 		return nil
 	}
-	if !s.mut["no-idle-limit"] && s.now.Sub(se.lastSeen) > s.opts.Idle {
+	if !s.mut["no-idle-limit"] && !se.kept && s.now.Sub(se.lastSeen) > s.opts.Idle {
 		return nil
 	}
 	if !s.mut["no-absolute-limit"] && s.now.Sub(se.start) > s.opts.Absolute {
@@ -675,7 +687,9 @@ func (s *Standin) verify(w http.ResponseWriter, r *http.Request, host string) {
 		h.Set("Remote-Roles", strings.Join(out, ","))
 		h.Set("Remote-Reader", "person")
 		half := s.opts.Idle / 2
-		if s.mut["renew-every-request"] || s.now.Sub(rec.setAt) >= half {
+		// A kept session's cookie already lasts until its absolute expiry,
+		// so it is never renewed.
+		if !se.kept && (s.mut["renew-every-request"] || s.now.Sub(rec.setAt) >= half) {
 			rec.setAt = s.now
 			h.Add("Set-Cookie", s.sessionAttrs(sessionCookie, firstVal(s.cookieValues(r)), s.opts.Idle, host, false))
 		}
