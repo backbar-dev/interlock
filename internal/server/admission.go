@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/backbar-dev/interlock/internal/policy"
+	"github.com/backbar-dev/interlock/internal/roles"
 	"github.com/backbar-dev/interlock/internal/session"
 	"github.com/backbar-dev/interlock/internal/store"
 )
@@ -57,10 +58,27 @@ func readersOf(r *http.Request) map[string]bool {
 	return out
 }
 
-// declaresCardPages reports whether app declares any card page.
-func (s *Server) declaresCardPages(app string) bool {
+// holdsCardToPages reports whether a card for app is held to the app's card
+// pages: the app declares any, and is not released by cardReachesRole. Every
+// other app that declares card pages keeps the hold, whatever other lines it
+// has, so it fails closed.
+func (s *Server) holdsCardToPages(app string) bool {
 	a := s.appRoles.Apps[app]
-	return a != nil && len(a.CardPages) > 0
+	return a != nil && len(a.CardPages) > 0 && !cardReachesRole(a)
+}
+
+// cardReachesRole reports whether a card for a reaches every route that its
+// role reaches: a has a @card-may-hold line and no @card-role line, as
+// Machine writes a Backbar copy since round 24. Such a card holds one role
+// declared with card: true, and reaches every route that admits that role
+// or user and whose readers Machine lists card on, with every method the
+// route allows, forms and assets included, and no other route (A3, owner,
+// 16 December 2026). roles.Admits and the route's readers decide that; a
+// scan still lands on the card page. An app with a @card-role line is
+// hand-written or from an older Machine, and a @network-grant line alone
+// does not release it (review of #43).
+func cardReachesRole(a *roles.App) bool {
+	return len(a.CardHolds) > 0 && len(a.CardRoles) == 0
 }
 
 // notCardPage reports whether the guarded request is anything but a GET of
@@ -92,10 +110,11 @@ func (s *Server) notCardPage(r *http.Request, app string) bool {
 func (s *Server) decisionInput(r *http.Request, id *session.Identity, renewed bool, unavailable bool) policy.Input {
 	g := guardOf(r)
 	// A card is held to its app's card pages at every route of an app that
-	// declares any (A10.5). The platform's guards list card only on a
-	// card_page route; the catalogue's role gates list every kind, and at
+	// declares any (A10.5), unless the app has @card-may-hold and no
+	// @card-role, where the route's readers and the card's one role decide
+	// (cardReachesRole). The catalogue's role gates list every kind, and at
 	// an app with no card pages a card reaches what its role reaches.
-	g.NotCardPage = s.declaresCardPages(g.App) && s.notCardPage(r, g.App)
+	g.NotCardPage = s.holdsCardToPages(g.App) && s.notCardPage(r, g.App)
 	rd := policy.Reader{Kind: policy.NoSession, Addr: clientAddr(r)}
 	in := policy.Input{Now: s.now(), RoleDataUnavailable: unavailable, Guard: g, Reader: rd, Manifest: s.appRoles}
 	if id == nil && (!g.Named || g.Person) {

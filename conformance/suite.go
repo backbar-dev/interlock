@@ -42,6 +42,8 @@ var Cases = []Case{
 	{24, "reader_kind", Case24ReaderKind},
 	{25, "stable_key", Case25StableKey},
 	{26, "no_readers_header", Case26NoReadersHeader},
+	{28, "directory", Case28Directory},
+	{29, "card_rule", Case29CardRule},
 }
 
 // Run runs every case against the service, each as a subtest named

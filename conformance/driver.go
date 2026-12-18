@@ -44,6 +44,10 @@ type App struct {
 	Name    string
 	Address string // the host name, without a scheme
 	Roles   []string
+	// CardRoles are the roles of Roles declared with card: true: ordinary
+	// roles that people are given and that an emergency card may also hold
+	// (A3). Machine writes one @card-may-hold line for each. Never user.
+	CardRoles []string
 }
 
 // Fixture is the world the suite asks a service to set up.
@@ -65,7 +69,7 @@ type Fixture struct {
 func DefaultFixture() Fixture {
 	return Fixture{
 		Apps: []App{
-			{Name: "board", Address: "board.example.test", Roles: []string{"user", "admin"}},
+			{Name: "board", Address: "board.example.test", Roles: []string{"user", "admin", "oncall"}, CardRoles: []string{"oncall"}},
 			{Name: "other", Address: "other.example.test", Roles: []string{"user", "auditor"}},
 		},
 		SignInHost: "signin.example.test",
@@ -131,8 +135,27 @@ type NetworkWorld interface {
 // CardWorld is a World whose service declares cards.
 type CardWorld interface {
 	// CardSession returns the cookies that a browser holds after it scans a
-	// card that holds the role in the copy.
+	// card that holds the role in the copy. It returns nil when the service
+	// makes no such card, as it must for user (A3).
 	CardSession(app, role string) []*http.Cookie
+}
+
+// DirectoryWorld is a World whose service declares the directory. A10.5
+// fixes what the directory answers but not the form of a request to
+// DIRECTORY_URL or of its answer, so Members asks in the service's own form.
+type DirectoryWorld interface {
+	// GrantDirectory writes the copy's @directory-grant line for the groups,
+	// none for an empty list.
+	GrantDirectory(app string, groups ...string)
+	// AddMember puts the address in the group.
+	AddMember(group, email string)
+	// DirectoryToken is the DIRECTORY_TOKEN the service issues to the copy.
+	DirectoryToken(app string) string
+	// Members asks the copy's DIRECTORY_URL for the members of the group,
+	// with the token as the bearer, none for an empty token. It returns the
+	// addresses the answer names, and an error only when the request could
+	// not be made.
+	Members(app, token, group string) ([]string, error)
 }
 
 // RoleDataWorld is a World whose role data the suite can make unreadable.
@@ -293,6 +316,7 @@ type Verify struct {
 	NoCookie bool
 	XFF      []string // one X-Forwarded-For line for each element
 	URI      string   // default /page?x=1
+	Method   string   // X-Forwarded-Method; default GET
 	Extra    http.Header
 }
 
@@ -310,7 +334,11 @@ func (v Verify) header(f Fixture) http.Header {
 	if uri == "" {
 		uri = "/page?x=1"
 	}
-	h.Set("X-Forwarded-Method", "GET")
+	method := v.Method
+	if method == "" {
+		method = "GET"
+	}
+	h.Set("X-Forwarded-Method", method)
 	h.Set("X-Forwarded-Uri", uri)
 	h.Set("X-Forwarded-Proto", "https")
 	h.Set("X-Forwarded-Host", v.Address)

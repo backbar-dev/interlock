@@ -93,6 +93,26 @@ func (e *env) skipUnlessNetwork() {
 	}
 }
 
+// cardRole is the fixture's card role in board, which every card that a
+// case scans holds. A card never holds user (A3).
+func (e *env) cardRole() string {
+	e.t.Helper()
+	if rs := e.board().CardRoles; len(rs) > 0 {
+		return rs[0]
+	}
+	e.t.Fatalf("the fixture declares no card role in board")
+	return ""
+}
+
+func (e *env) directory() DirectoryWorld {
+	e.t.Helper()
+	d, ok := e.w.(DirectoryWorld)
+	if !ok {
+		e.t.Fatalf("the service declares the directory, but its World has no directory hooks")
+	}
+	return d
+}
+
 func (e *env) card() CardWorld {
 	c, ok := e.w.(CardWorld)
 	if !ok {

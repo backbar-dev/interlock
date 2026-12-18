@@ -2,7 +2,8 @@
 
 This folder holds the conformance suite of A10.7 in the app definition
 (`backbar-dev/machine`, `spec/backbar-yaml/v1/README.md`). It tests any sign-in
-service over HTTP, and has one test for each of the 26 cases, named
+service over HTTP, and has one test for each of its 28 cases (case 27 is not
+in the suite yet), named
 `Case<N>_<name>` in `suite.go` and `TestCase<N>_<name>` in
 `conformance_test.go`. A first test, `Features`, checks `GET /features` before
 the cases, as A10.4 says.
@@ -26,7 +27,12 @@ case with its function, such as `conformance.Case8CodeAndState(t, cfg)`.
   return address and return `ErrRefused` for a foreign one) and moves the
   service's clock (`Advance`; a service on the real clock sleeps).
 - A service that declares an extension also implements `NetworkWorld` (the
-  copy's `@network-grant` and a network's role) or `CardWorld`. A service whose
+  copy's `@network-grant` and a network's role), `CardWorld` or
+  `DirectoryWorld`. The fixture's `board` declares a card role, `oncall`,
+  and every card that a case scans holds it; `CardWorld.CardSession` returns
+  nil for a role the service makes no card for, such as `user`. A10.5 does not
+  fix the form of a request to `DIRECTORY_URL`, so `DirectoryWorld.Members`
+  asks in the service's own form. A service whose
   role data can be made unreadable implements `RoleDataWorld`, which lets case
   14 check the 503. `HostWorld` shows the sign-in host's own session cookie.
 - By default the suite signs a person in by the contract: `/_backbar/start`,
@@ -45,7 +51,7 @@ which checks what the service sends and accepts over HTTP.
 
 `standin/` is a minimal in-memory implementation of A10. `go test
 ./conformance/...` runs every case against it, so the suite is satisfiable.
-`standin/mutation_test.go` removes one property at a time (38 mutations, at
+`standin/mutation_test.go` removes one property at a time (48 mutations, at
 least one for each case) and requires the mutated stand-in to fail the case it
 names and to pass every other case, apart from the cases that rely on that
 property as a step.

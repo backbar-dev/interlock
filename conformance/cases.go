@@ -548,7 +548,7 @@ func Case18RequirePerson(t T, cfg Config) {
 		e.wantStranger("a granted network with X-Auth-Require: person", e.d.Verify(e.f, v), v)
 	}
 	if e.feats["cards"] {
-		cs := e.card().CardSession("board", "user")
+		cs := e.card().CardSession("board", e.cardRole())
 		v := Verify{Address: a, Role: "user", Readers: "person,card", Cookie: cookiesHeader(cs)}
 		e.wantAdmitted("a card without the require header, as the control", e.d.Verify(e.f, v))
 		v.Require = "person"
@@ -704,7 +704,7 @@ func Case24ReaderKind(t T, cfg Config) {
 		}
 	}
 	if e.feats["cards"] {
-		cs := e.card().CardSession("board", "user")
+		cs := e.card().CardSession("board", e.cardRole())
 		for _, readers := range []string{"person", "network", "person,network"} {
 			r := e.d.Verify(e.f, Verify{Address: a, Role: "user", Readers: readers, Cookie: cookiesHeader(cs)})
 			e.wantRefused("a card on a route that admits "+readers, r)
@@ -777,8 +777,92 @@ func Case26NoReadersHeader(t T, cfg Config) {
 		e.wantStranger("a network with no X-Auth-Readers", e.d.Verify(e.f, v), v)
 	}
 	if e.feats["cards"] {
-		cs := e.card().CardSession("board", "user")
+		cs := e.card().CardSession("board", e.cardRole())
 		e.wantAdmitted("a card with the header, as the control", e.d.Verify(e.f, Verify{Address: a, Role: "user", Readers: "person,card", Cookie: cookiesHeader(cs)}))
 		e.wantRefused("a card with no X-Auth-Readers", e.d.Verify(e.f, Verify{Address: a, Role: "user", NoReaders: true, Cookie: cookiesHeader(cs)}))
+	}
+}
+
+// Case28Directory: on a service that offers the directory, a copy's own
+// DIRECTORY_TOKEN at its DIRECTORY_URL returns the members of the groups on
+// its @directory-grant line. A group not on that line, another copy's token
+// and a request without a token return no member.
+func Case28Directory(t T, cfg Config) {
+	e := newEnv(t, cfg)
+	if !e.feats["directory"] {
+		t.Skipf("the service does not declare the directory")
+	}
+	d := e.directory()
+	d.AddMember("volunteers", alice)
+	d.AddMember("nurses", bob)
+	d.GrantDirectory("board", "volunteers")
+	d.GrantDirectory("other", "nurses")
+	tb, to := d.DirectoryToken("board"), d.DirectoryToken("other")
+	if tb == "" || tb == to {
+		t.Fatalf("the service must issue each copy its own DIRECTORY_TOKEN")
+	}
+	ask := func(what, app, token, group string, want ...string) {
+		t.Helper()
+		got, err := d.Members(app, token, group)
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("%s: members %q, want %q", what, got, want)
+		}
+	}
+	ask("board's token for volunteers, on board's line", "board", tb, "volunteers", alice)
+	ask("other's token for nurses, on other's line, as the control", "other", to, "nurses", bob)
+	ask("board's token for nurses, not on board's line", "board", tb, "nurses")
+	ask("other's token at board's DIRECTORY_URL", "board", to, "volunteers")
+	ask("no token at board's DIRECTORY_URL", "board", "", "volunteers")
+}
+
+// Case29CardRule: on a service that offers cards, a route for the fixture's
+// card role admits a person who holds that role and refuses a person who
+// holds only user or another role. A card holds one card role, never user,
+// and reaches every route that admits its role or user and lists card in its
+// readers, with every method the route allows, and no other route (A3,
+// owner, 16 December 2026). The service makes no card for user.
+func Case29CardRule(t T, cfg Config) {
+	e := newEnv(t, cfg)
+	if !e.feats["cards"] {
+		t.Skipf("the service does not declare cards")
+	}
+	a := e.board().Address
+	cr := e.cardRole()
+	const carol = "carol@example.test"
+	e.grant(carol, "board", "user", cr)
+	methods := []string{"GET", "HEAD", "POST", "PUT", "DELETE"}
+
+	c := e.person("L1", carol, a)
+	for _, m := range methods {
+		e.wantAdmitted("carol, who holds "+cr+", "+m+" on its route", c.Verify(Verify{Address: a, Role: cr, Readers: "person,card", Method: m}))
+	}
+	for _, p := range []struct{ login, email, holds string }{{"L2", bob, "only user"}, {"L3", alice, "user and admin"}} {
+		r := e.person(p.login, p.email, a).Verify(Verify{Address: a, Role: cr, Readers: "person,card"})
+		e.wantRefused("a person who holds "+p.holds+", on the "+cr+" route", r)
+	}
+
+	ck := cookiesHeader(e.card().CardSession("board", cr))
+	for _, role := range []string{cr, "user"} {
+		for _, m := range methods {
+			r := e.d.Verify(e.f, Verify{Address: a, Role: role, Readers: "person,card", Method: m, Cookie: ck})
+			e.wantAdmitted("the card for "+cr+", "+m+" on a "+role+" route", r)
+			if r.Admitted() && (r.Header.Get("Remote-Reader") != "card" || !roleSet(r.Header.Get("Remote-Roles"))[cr]) {
+				t.Errorf("the card for %s, %s on a %s route: Remote-Reader %q and Remote-Roles %q, want card and %s",
+					cr, m, role, r.Header.Get("Remote-Reader"), r.Header.Get("Remote-Roles"), cr)
+			}
+		}
+	}
+	for _, m := range []string{"GET", "POST"} {
+		e.wantRefused("the card for "+cr+", "+m+" on the admin route", e.d.Verify(e.f, Verify{Address: a, Role: "admin", Readers: "person,card", Method: m, Cookie: ck}))
+		e.wantRefused("the card for "+cr+", "+m+" at another copy", e.d.Verify(e.f, Verify{Address: e.other().Address, Role: "user", Readers: "person,card", Method: m, Cookie: ck}))
+	}
+
+	if us := e.card().CardSession("board", "user"); us != nil {
+		for _, role := range []string{"user", cr} {
+			e.wantRefused("a card made for user, on a "+role+" route", e.d.Verify(e.f, Verify{Address: a, Role: role, Readers: "person,card", Cookie: cookiesHeader(us)}))
+		}
 	}
 }
