@@ -1,0 +1,15 @@
+# The admin second step: the day's cap is worded for the day
+
+- id: SM691
+  control: "At the day's cap on wrong authenticator codes, the admin door says that no code will be checked today."
+  row: G6
+  asvs: V2.4.1
+  file: internal/server/totp_setup.go
+  package: ./internal/server
+  tests:
+    - TestTOTPDailyCapOnWrongCodes
+    - TestTOTPDailyCapIsWordedForTheDay
+  find: |
+    		return codeLockedToday
+  replace: |
+    		return codeLocked

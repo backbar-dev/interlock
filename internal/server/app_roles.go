@@ -398,9 +398,11 @@ func forwardedHost(r *http.Request) string {
 	return strings.ToLower(h)
 }
 
-// clientAddr is the client address the gateway trusts, as a netip.Addr.
+// clientAddr is the client address the gateway trusts for a network
+// decision (networkIP), as a netip.Addr; the zero Addr, which matches no
+// network, when the request carries no forwarded address.
 func clientAddr(r *http.Request) netip.Addr {
-	a, err := netip.ParseAddr(clientIP(r))
+	a, err := netip.ParseAddr(networkIP(r))
 	if err != nil {
 		return netip.Addr{}
 	}

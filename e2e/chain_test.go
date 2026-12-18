@@ -12,6 +12,7 @@
 package e2e
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -836,6 +837,74 @@ func TestChain(t *testing.T) {
 		}
 	})
 
+	// Finding 4 of the source review of 15 December 2026, and E1 and E5 of
+	// the seventh proxy breaking round (guard contract 5).
+	t.Run("other products' headers never reach an app, and Connection cannot drop the gateway's", func(t *testing.T) {
+		forged := map[string]string{
+			"X-Webauth-User": "boss@admins.example", "X-Forwarded-User": "boss", "X-Forwarded-Email": "boss@admins.example",
+			"X-Auth-Request-User": "boss", "X-Remote-User": "boss", "X-Authenticated-User": "boss", "Cf-Access-Authenticated-User-Email": "boss@admins.example",
+			"X-Script-Name": "/static", "X-Forwarded-Prefix": "/static", "Client-Ip": "10.0.0.1", "Cf-Connecting-Ip": "10.0.0.1",
+			"X-Forwarded-Client-Cert": "Hash=1;Subject=boss", "X-Ssl-Client-S-Dn": "CN=boss",
+			"X-Forwarded-Foo": "boss", "X-Forwarded-Tls-Client-Cert-Info": "Subject=boss",
+		}
+		for _, target := range []string{"https://app." + domain + "/", "https://public." + domain + "/", "https://mixed." + domain + "/webhooks/x"} {
+			hdr := map[string]string{"Connection": "Remote-User, Remote-Roles, Remote-Assertion"}
+			for k, v := range forged {
+				hdr[k] = v
+			}
+			h := appSees(t, alice.get(target, hdr))
+			for k := range forged {
+				if got := h.Get(k); got != "" {
+					t.Errorf("%s received the client's %s: %q", target, k, got)
+				}
+			}
+			// Caddy's own forwarded headers still reach the app, written afresh.
+			u, _ := url.Parse(target)
+			if got := h.Get("X-Forwarded-Proto"); got != "https" {
+				t.Errorf("%s: X-Forwarded-Proto = %q, want Caddy's https", target, got)
+			}
+			if got := h.Get("X-Forwarded-Host"); got != u.Host {
+				t.Errorf("%s: X-Forwarded-Host = %q, want %q", target, got, u.Host)
+			}
+			if got := h.Get("X-Forwarded-For"); got == "" || strings.Contains(got, "10.0.0.1") {
+				t.Errorf("%s: X-Forwarded-For = %q, want Caddy's own", target, got)
+			}
+			if strings.HasPrefix(target, "https://app.") {
+				if got := h.Get("Remote-User"); got != "alice@example.org" {
+					t.Errorf("a client's Connection header dropped the gateway's Remote-User: %q", got)
+				}
+				if got := h.Get("Remote-Roles"); got == "" {
+					t.Error("a client's Connection header dropped the gateway's Remote-Roles")
+				}
+			}
+		}
+		// Any upgrade but websocket is refused at a guard, and so is a second
+		// Upgrade line in either order, before the gate is asked.
+		var token string
+		for _, c := range alice.jar.Cookies(&url.URL{Scheme: "https", Host: "app." + domain}) {
+			if c.Name == cookieKey {
+				token = c.Value
+			}
+		}
+		// The same holds on a public route (public_route), and only ASCII
+		// "websocket" in any case is an upgrade: the long s and the Kelvin
+		// sign, which Unicode case folding would match, are refused.
+		for _, at := range []struct{ host, path string }{{"app." + domain, "/"}, {"public." + domain, "/"}, {"mixed." + domain, "/webhooks/x"}} {
+			for what, upgrades := range map[string][]string{
+				"h2c":                  {"h2c"},
+				"h2c then websocket":   {"h2c", "websocket"},
+				"websocket then h2c":   {"websocket", "h2c"},
+				"websocket twice":      {"websocket", "websocket"},
+				"with the long s":      {"web\u017focket"},
+				"with the Kelvin sign": {"websoc\u212aet"},
+			} {
+				if got := rawStatus(t, at.host, at.path, token, upgrades); got != http.StatusForbidden {
+					t.Errorf("Upgrade %s at %s%s: %d, want 403", what, at.host, at.path, got)
+				}
+			}
+		}
+	})
+
 	t.Run("an address at the wrong domain is declined before a code is sent", func(t *testing.T) {
 		b := newBrowser(t)
 		before := mailsTo(t, "bob@outside.example")
@@ -1461,4 +1530,39 @@ func setUpAtDoor(t *testing.T, b *browser, addr, setupCode string) string {
 		t.Fatalf("admin pages after the authenticator was saved: %d", r.status)
 	}
 	return secret
+}
+
+// rawStatus sends one HTTP/1.1 GET to host through Caddy, with the session
+// cookie, Connection: Upgrade and one Upgrade line for each entry, and
+// returns the status. The Go client joins nothing, so each line is sent as
+// written.
+func rawStatus(t *testing.T, host, path, token string, upgrades []string) int {
+	t.Helper()
+	pool := x509.NewCertPool()
+	pem, err := os.ReadFile(envOr("E2E_CA", "e2e/.root.crt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.AppendCertsFromPEM(pem)
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", addr, &tls.Config{RootCAs: pool, ServerName: host, NextProtos: []string{"http/1.1"}, MinVersion: tls.VersionTLS12})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+	var b strings.Builder
+	fmt.Fprintf(&b, "GET %s HTTP/1.1\r\nHost: %s\r\nCookie: %s=%s\r\nConnection: Upgrade\r\n", path, host, cookieKey, token)
+	for _, u := range upgrades {
+		fmt.Fprintf(&b, "Upgrade: %s\r\n", u)
+	}
+	b.WriteString("\r\n")
+	if _, err := conn.Write([]byte(b.String())); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatalf("reading the answer: %v", err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
 }

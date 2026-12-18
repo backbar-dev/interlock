@@ -1,0 +1,14 @@
+# The admin second step: the daily cap on wrong authenticator codes
+
+- id: SM686
+  control: "Once an address reaches the day's cap on wrong authenticator codes, no code is checked for it, not even the right one."
+  row: G6
+  asvs: V2.4.1
+  file: internal/server/totp_setup.go
+  package: ./internal/server
+  tests:
+    - TestTOTPDailyCapOnWrongCodes
+  find: |
+    	if wrong, err := s.store.WrongTOTPCodesToday(r.Context(), emailAddr, day); err != nil || wrong >= maxDailyWrongTOTP {
+  replace: |
+    	if wrong, err := s.store.WrongTOTPCodesToday(r.Context(), emailAddr, day); err != nil || wrong >= maxDailyWrongTOTP+1000 {

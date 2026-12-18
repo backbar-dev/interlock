@@ -264,7 +264,7 @@ func (s *Server) maxSiteDailyWrong() int {
 // an address with history from one without. Neither reads the store, so the
 // answer takes the same time for every kind of address.
 func (s *Server) exemptFromSitePause(r *http.Request, emailAddr string, now time.Time) bool {
-	return s.onListedNetwork(clientIP(r)) || s.knownDevice(r, emailAddr, now)
+	return s.onListedNetwork(networkIP(r)) || s.knownDevice(r, emailAddr, now)
 }
 
 // sitePausedFor reports whether the site's budget of wrong codes is spent and

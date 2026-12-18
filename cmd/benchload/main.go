@@ -190,7 +190,7 @@ func verify(args []string) {
 	token := fs.String("person", "", "the person's session token")
 	domain := fs.String("domain", "bench.test", "")
 	fs.Parse(args)
-	cookie := session.SessionCookie + "=" + *token
+	cookie := benchSessionCookie(*token)
 	common := func(host string) map[string]string {
 		return map[string]string{
 			"X-Forwarded-Host": host + "." + *domain, "X-Forwarded-Uri": "/", "X-Forwarded-Method": "GET",
@@ -265,7 +265,7 @@ func cards(args []string) {
 	host := fs.String("host", "auth.bench.test", "")
 	fs.Parse(args)
 	target := *base + "/admin/break/" + strconv.FormatInt(*card, 10) + "/" + *file
-	h := map[string]string{"Cookie": session.SessionCookie + "=" + *token, "Host": *host, "X-Forwarded-Proto": "https"}
+	h := map[string]string{"Cookie": benchSessionCookie(*token), "Host": *host, "X-Forwarded-Proto": "https"}
 	c := client(*conc)
 	if code, n := get(c, target, h); code != http.StatusOK || n < 1000 {
 		fail(fmt.Sprintf("%s answered %d with %d bytes before the load", target, code, n))
@@ -405,4 +405,10 @@ func gatewayMemory() (rss, hwm float64) {
 		}
 	}
 	return rss, hwm
+}
+
+// benchSessionCookie is the Cookie header that carries token under both
+// session names, so that it reads under TLS (__Secure-) and without it.
+func benchSessionCookie(token string) string {
+	return session.SharedCookie(true, session.SessionCookie) + "=" + token + "; " + session.SessionCookie + "=" + token
 }

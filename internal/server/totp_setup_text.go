@@ -28,6 +28,9 @@ const (
 	msgSetupPageExpired   = "The page had expired, so nothing has been saved. Enter the code again."
 	msgSetupConfirmWrong  = "Your authenticator has not been saved, because the code did not match. Enter the code that the app shows now."
 	msgSetupConfirmReused = "Your authenticator has not been saved, because that code has already been used. Wait for the app to show a new code, then enter it."
+	// msgTOTPLockedToday answers any authenticator code once the address has
+	// reached the day's cap on wrong codes (maxDailyWrongTOTP).
+	msgTOTPLockedToday    = "We will not check any more authenticator codes for this account today. If you have an admin passkey, you can use it instead."
 	msgSetupConfirmLocked = "Your authenticator has not been saved, because too many codes have been entered. Wait %s, then try again."
 	msgSetupKeyExpired    = "Your authenticator has not been saved, because the setup key has expired. Enter the setup code again to start over."
 	msgSetupCodeGone      = "Your authenticator has not been saved, because the setup code has been used or replaced. Another sysadmin can create a new setup code for you."

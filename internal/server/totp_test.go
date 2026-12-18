@@ -473,6 +473,114 @@ func TestTOTPAttemptCapHoldsUnderConcurrency(t *testing.T) {
 	}
 }
 
+// Finding 6 of the source review of 15 December 2026: wrong authenticator
+// codes have a daily cap per address, kept in the database, that outlasts
+// the 15-minute windows. After 20 wrong codes spread across windows on one
+// day, a correct code is refused as locked, and the administrators are told
+// once, at the 20th.
+func TestTOTPDailyCapOnWrongCodes(t *testing.T) {
+	// Standard build only: the admin door (/totp), which the demonstration build does not route.
+	standardOnly(t)
+	srv, sender := testServer(t)
+	srv.cfg.TOTPEnabled = true
+	srv.cfg.AdminEmails = append(srv.cfg.AdminEmails, "other@example.com")
+	secret := provisionTOTP(t, srv, "admin@example.com")
+	// A fixed midday UTC, so the test's hour and a half never crosses the
+	// day boundary, where the daily cap starts again.
+	start := time.Date(2026, time.December, 16, 12, 0, 0, 0, time.UTC)
+	clock := start
+	srv.now = func() time.Time { return clock }
+	req := httptest.NewRequest(http.MethodPost, "/totp", nil)
+	req.RemoteAddr = "192.0.2.1:1234"
+	key := func() (totpKey, bool) { return totpKey{plain: secret}, true }
+	const subject = "Authenticator codes for admin@example.com have reached the daily limit on wrong codes"
+	alerts := func() int {
+		waitForMail(t, srv)
+		n := 0
+		for _, to := range srv.cfg.AdminEmails {
+			n += noticesTo(sender, to, subject)
+		}
+		return n
+	}
+	sender.reset()
+	for i := range maxDailyWrongTOTP {
+		// Four wrong codes in each 15-minute window stay under the window's
+		// own cap, as a patient guesser would.
+		clock = start.Add(time.Duration(i/4) * 16 * time.Minute)
+		if got := srv.checkTOTPCode(req, "admin@example.com", "000000", key, nil, clock); got != codeWrong {
+			t.Fatalf("wrong code %d: %v", i+1, got)
+		}
+		if i == maxDailyWrongTOTP-2 && alerts() != 0 {
+			t.Fatal("an alert before the cap")
+		}
+	}
+	if n := alerts(); n != len(srv.cfg.AdminEmails) {
+		t.Errorf("%d alerts at the cap, want one to each of the %d administrators", n, len(srv.cfg.AdminEmails))
+	}
+	clock = clock.Add(16 * time.Minute)
+	if got := srv.checkTOTPCode(req, "admin@example.com", totpNow(t, secret, clock), key, nil, clock); got != codeLockedToday {
+		t.Errorf("a correct code after the day's cap: %v, want codeLockedToday", got)
+	}
+	clock = clock.Add(16 * time.Minute)
+	srv.checkTOTPCode(req, "admin@example.com", "000000", key, nil, clock)
+	if n := alerts(); n != len(srv.cfg.AdminEmails) {
+		t.Errorf("%d alerts after more codes, want no more", n)
+	}
+}
+
+// At the day's cap the admin door says that no code will be checked today,
+// and points to an admin passkey, rather than asking for a short wait.
+func TestTOTPDailyCapIsWordedForTheDay(t *testing.T) {
+	// Standard build only: the admin door (/totp), which the demonstration build does not route.
+	standardOnly(t)
+	srv, sender := testServer(t)
+	srv.cfg.TOTPEnabled = true
+	secret := provisionTOTP(t, srv, "admin@example.com")
+	c := newClient(t, srv.Handler())
+	loginAs(t, c, sender, "admin@example.com", nil)
+	tok := extractCSRF(t, c.get("/totp", nil).Body.String())
+	day := srv.codeDay(srv.now())
+	for range maxDailyWrongTOTP {
+		if _, err := srv.store.AddWrongTOTPCode(context.Background(), "admin@example.com", day); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := c.postForm("/totp", url.Values{"code": {totpNow(t, secret, time.Now())}, "csrf": {tok}})
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("/totp at the day's cap = %d, want 429", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), msgTOTPLockedToday) {
+		t.Errorf("the refusal lacks the day's wording:\n%s", rec.Body.String())
+	}
+	if got := groupsAfter(t, srv, c, anyGuard(t, srv)); got != "user" {
+		t.Fatalf("groups = %q: the admin tier was given at the day's cap", got)
+	}
+}
+
+// addWrongFails is a store that cannot count a wrong authenticator code.
+type addWrongFails struct{ store.Store }
+
+func (addWrongFails) AddWrongTOTPCode(context.Context, string, string) (int, error) {
+	return 0, errors.New("disk full")
+}
+
+// A wrong code that cannot be counted against the day's cap is answered as
+// unavailable, not as wrong, so a store that fails only to write it never
+// leaves the cap open (condition 29-3 of the review of 16 December 2026).
+func TestTOTPWrongCodeThatCannotBeCountedIsUnavailable(t *testing.T) {
+	standardOnly(t)
+	srv, _ := testServer(t)
+	srv.cfg.TOTPEnabled = true
+	secret := provisionTOTP(t, srv, "admin@example.com")
+	srv.store = addWrongFails{srv.store}
+	req := httptest.NewRequest(http.MethodPost, "/totp", nil)
+	req.RemoteAddr = "192.0.2.1:1234"
+	key := func() (totpKey, bool) { return totpKey{plain: secret}, true }
+	if got := srv.checkTOTPCode(req, "admin@example.com", "000000", key, nil, time.Now()); got != codeUnavailable {
+		t.Errorf("a wrong code that cannot be counted: %v, want codeUnavailable", got)
+	}
+}
+
 // reserveFails is a store whose attempt reservation always errors, standing in
 // for a database that cannot be written to.
 type reserveFails struct{ store.Store }

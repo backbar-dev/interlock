@@ -160,8 +160,5 @@ func (s *Server) admit(w http.ResponseWriter, app, user, roles, reader string, n
 	} else {
 		blankIdentity(w, headerAssertionMLDSA87)
 	}
-	// The guard copies a renewed session cookie to the browser as one
-	// header, so the answer carries one (session.OneSessionCookie).
-	s.sessions.OneSessionCookie(w)
 	w.WriteHeader(http.StatusOK)
 }

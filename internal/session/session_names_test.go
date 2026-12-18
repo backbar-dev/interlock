@@ -7,27 +7,19 @@ import (
 	"time"
 )
 
-// oldNamesEnd is when the transition to the __Secure- names ends. It must be
-// at least the date the last server pinned this release, plus SESSION_MAX_AGE
-// (90 days at most on the servers), plus 30 days, so that no cookie set under
-// the old session name by an earlier release can still be a session after
-// it. 30 June 2027 covers a pin by 1 March 2027; check it again when each
-// server pins the release, and move it later if a pin comes after that.
+// oldNamesEnd is when the sign-out mark stops being set under its old name,
+// vps_signed_out, which the sites read until they read the __Secure- name.
 var oldNamesEnd = time.Date(2027, 6, 30, 0, 0, 0, 0, time.UTC)
 
-// A reminder: after oldNamesEnd this test fails until the transition is
-// removed. Remove the fallback in sessionCookie, expireOldSessionName and
-// OneSessionCookie, the old mark in MarkSignedOut and LatestSignedOut, and
-// this test; rows G73 and G74 say what goes. cmd/benchload/main.go sends the
-// session under the old name (session.SessionCookie, lines 184 and 259) and
-// must send session.SharedCookie(true, session.SessionCookie) against a
-// gateway under TLS. The plain names in the Caddy catalogues stay:
-// development, without TLS, uses them. Check first that the last server's
-// pin was at least SESSION_MAX_AGE plus 30 days earlier, and that every site
-// reads __Secure-vps_signed_out; if not, move the date.
+// A reminder: after oldNamesEnd this test fails until the sign-out mark's
+// old name is removed. The session cookie's old name is no longer read under
+// TLS (finding 2 of the source review of 15 December 2026). Remove the old
+// mark in MarkSignedOut and LatestSignedOut, and this test; row G74 says what
+// goes. Check first that every site reads __Secure-vps_signed_out; if not,
+// move the date.
 func TestOldCookieNamesAreRemovedAfter30June2027(t *testing.T) {
 	if time.Now().After(oldNamesEnd) {
-		t.Fatal("the old session cookie and sign-out mark names were to be removed after 30 June 2027; see the comment on this test")
+		t.Fatal("the sign-out mark's old name was to be removed after 30 June 2027; see the comment on this test")
 	}
 }
 
@@ -42,10 +34,11 @@ func cookies(pairs ...string) *http.Request {
 
 const newSession = "__Secure-" + SessionCookie
 
-// Under TLS a cookie under the old session name is read only when the
-// request carries none under the new name, so a person signed in before the
-// release stays signed in. The new name always wins, in either order, and
-// two cookies by the name read are no session.
+// Under TLS only the __Secure- name is read. A cookie under the plain name,
+// which any host on the cookie domain can set, even over plain HTTP, is never
+// a session there, alone or beside the real one (finding 2 of the source
+// review of 15 December 2026), and two cookies by the name read are no
+// session.
 func TestSessionCookieNamesUnderTLS(t *testing.T) {
 	m := NewManager(testSecret, time.Hour, 30*time.Minute, ".example.com", true)
 	if m.SessionName() != newSession {
@@ -58,14 +51,14 @@ func TestSessionCookieNamesUnderTLS(t *testing.T) {
 		one   bool   // HasOneSessionCookie
 	}{
 		{"the new name alone", cookies(newSession, "new"), "new", true},
-		{"the old name alone, from the release before", cookies(SessionCookie, "old"), "old", true},
+		{"the plain name alone", cookies(SessionCookie, "old"), "", false},
 		{"both names, the old one first", cookies(SessionCookie, "planted", newSession, "new"), "new", true},
 		{"both names, the new one first", cookies(newSession, "new", SessionCookie, "planted"), "new", true},
 		{"both names holding one token", cookies(newSession, "same", SessionCookie, "same"), "same", true},
 		{"two under the new name, one under the old", cookies(newSession, "a", newSession, "b", SessionCookie, "c"), "", false},
-		{"two under the old name only", cookies(SessionCookie, "a", SessionCookie, "b"), "", false},
+		{"two under the plain name only", cookies(SessionCookie, "a", SessionCookie, "b"), "", false},
 		{"two under the old name beside one under the new", cookies(SessionCookie, "a", newSession, "new", SessionCookie, "b"), "new", true},
-		{"an empty cookie under the new name beside the old", cookies(newSession, "", SessionCookie, "old"), "", true},
+		{"an empty cookie under the new name beside the plain one", cookies(newSession, "", SessionCookie, "old"), "", true},
 		{"neither name", cookies("__Host-"+SessionCookie, "x", "other", "y"), "", false},
 	}
 	for _, c := range cases {

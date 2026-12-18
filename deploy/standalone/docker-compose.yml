@@ -31,7 +31,9 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    networks: [web]
+    # web reaches the gateway and the internet; whoami_proxy reaches the demo
+    # app and nothing else.
+    networks: [web, whoami_proxy]
     depends_on: [auth]
     # Caddy keeps only the capability it needs to bind :80 and :443.
     cap_drop:
@@ -84,11 +86,15 @@ services:
     # NOTE: no published ports — only Caddy may reach the gateway. Never expose
     # a protected app (or this service's /verify) directly to the internet.
 
-  # Demo protected app. Remove this once you've confirmed the flow.
+  # Demo protected app. Remove this once you've confirmed the flow. It sits
+  # on a network of its own that only Caddy shares, never on the gateway's:
+  # an app beside the gateway could ask it directly with an X-Forwarded-For
+  # of its choosing, and could be reached past Caddy by another app there.
+  # Give every app you add a network of its own in the same way.
   whoami:
     image: traefik/whoami@sha256:c4717a8d1f0134a7444e24f881160e033991f23027c6c5a9a3f8fd22e70d1d44
     restart: unless-stopped
-    networks: [web]
+    networks: [whoami_proxy]
     cap_drop:
       - ALL
     security_opt:
@@ -102,3 +108,5 @@ volumes:
 
 networks:
   web:
+  whoami_proxy:
+    internal: true

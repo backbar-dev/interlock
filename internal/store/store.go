@@ -64,6 +64,13 @@ type Store interface {
 	// email, or for SiteWrongCodes, on day (see ConsumeCode).
 	WrongCodesToday(ctx context.Context, email, day string) (int, error)
 
+	// AddWrongTOTPCode counts one wrong authenticator code for email on day
+	// and returns the day's count after it. WrongTOTPCodesToday reads the
+	// count. The counts are kept beside the emailed codes' daily counts,
+	// under a key of their own (TOTPWrongKey), and pruned with them.
+	AddWrongTOTPCode(ctx context.Context, email, day string) (int, error)
+	WrongTOTPCodesToday(ctx context.Context, email, day string) (int, error)
+
 	// HasLoginBefore reports whether email signed in successfully before
 	// before, to the second, as auth_events records it.
 	HasLoginBefore(ctx context.Context, email string, before time.Time) (bool, error)
