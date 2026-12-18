@@ -10,8 +10,9 @@ import (
 )
 
 // UserRole is the role every app has. Holding any ordinary role in an app
-// admits a request for its user role (see Admits). A card holds either the
-// user role or one of its app's card roles.
+// admits a request for its user role (see Admits). A card holds a role its
+// app lets a card hold (App.CardMayHold): one of its card roles, a role a
+// @card-may-hold line names, or the user role outside a Backbar copy.
 const UserRole = store.RoleUser
 
 // Subject is who is asking, as /verify sees the request.
@@ -59,9 +60,9 @@ func Honoured(a store.RoleAssignment) bool {
 //     assignment does;
 //   - a request with no session holds nothing else;
 //   - a break-glass session holds only the role its card names in the app its
-//     card names, and only when that role is the user role or one of the
-//     app's card roles; it holds nothing through networks, groups, people,
-//     guests or domains;
+//     card names, and only when the app lets a card hold that role
+//     (App.CardMayHold), so never the user role in a Backbar copy; it holds
+//     nothing through networks, groups, people, guests or domains;
 //   - an assignment of a card role gives nothing, since only a card can hold
 //     one;
 //   - a domain rule never matches a guest or a break-glass session;
@@ -78,7 +79,7 @@ func Held(ap *App, s Subject, as []store.RoleAssignment, env Env) []string {
 	if i := strings.LastIndexByte(email, '@'); i >= 0 {
 		domain = email[i+1:]
 	}
-	if s.Session && s.BreakGlass && s.CardApp == app && (s.CardRole == UserRole || ap.CardRole(s.CardRole)) {
+	if s.Session && s.BreakGlass && s.CardApp == app && ap.CardMayHold(s.CardRole) {
 		held[s.CardRole] = true
 	}
 	for _, a := range as {
@@ -124,19 +125,22 @@ func Held(ap *App, s Subject, as []store.RoleAssignment, env Env) []string {
 // Admits reports whether the roles held in app a satisfy a path guarded by
 // role. This is the admission ladder:
 //   - holding role itself always admits;
-//   - a path guarded by the user role or by a card role also admits anyone
-//     who holds an ordinary role, that is any role of the app that is not a
-//     card role (the user role included);
+//   - a path guarded by the user role, or by a card role outside a Backbar
+//     copy, also admits anyone who holds an ordinary role, that is any role
+//     of the app that is not a card role (the user role included); in a
+//     Backbar copy a path guarded by a card role admits only the card;
 //   - a card role never stands in for any other role, so a card that holds a
 //     card role reaches only the paths guarded by that role;
-//   - any other role admits only its own holders.
+//   - any other role admits only its own holders. A role a @card-may-hold
+//     line names is such a role: a path it guards admits only a person or a
+//     card that holds it, and holding it admits the user role's paths.
 //
 // A nil app admits nobody.
 func Admits(a *App, held []string, role string) bool {
 	if a == nil {
 		return false
 	}
-	widen := role == UserRole || a.CardRole(role)
+	widen := a.widens(role)
 	for _, h := range held {
 		if h == role || (widen && !a.CardRole(h)) {
 			return true
@@ -195,7 +199,7 @@ func SignInDomains(ap *App, role string, as []store.RoleAssignment, env Env) (do
 	}
 	onlyDomains = true
 	seen := map[string]bool{}
-	widen := role == UserRole || ap.CardRole(role)
+	widen := ap.widens(role)
 	for _, a := range as {
 		if a.App != ap.Name || (a.Role != role && !widen) || !Honoured(a) || ap.CardRole(a.Role) {
 			continue
@@ -220,6 +224,14 @@ func SignInDomains(ap *App, role string, as []store.RoleAssignment, env Env) (do
 	}
 	sort.Strings(domains)
 	return domains, onlyDomains && len(domains) > 0
+}
+
+// widens reports whether a path guarded by role admits anyone who holds an
+// ordinary role of a: one guarded by the user role, or by a card role in an
+// app that is not a Backbar copy. A Backbar copy's card role, which only an
+// older Machine writes, is never widened (round 24, T1).
+func (a *App) widens(role string) bool {
+	return role == UserRole || (a.CardRole(role) && !a.Backbar())
 }
 
 func current(a store.RoleAssignment, now time.Time) bool {
