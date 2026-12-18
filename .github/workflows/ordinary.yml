@@ -14,6 +14,8 @@ jobs:
     outputs:
       amd64: ${{ steps.reference.outputs.amd64 }}
       arm64: ${{ steps.reference.outputs.arm64 }}
+      demo_amd64: ${{ steps.reference.outputs.demo_amd64 }}
+      demo_arm64: ${{ steps.reference.outputs.demo_arm64 }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -55,13 +57,23 @@ jobs:
           go test -tags demo -count=1 -run '^TestServingWaitsForTheCaddyCheck$' .
           scripts/check-no-demo.sh
 
-      - name: Build independent standard references
+      - name: Build independent standard and demonstration references
         id: reference
         run: |
           set -euo pipefail
           for arch in amd64 arm64; do
             GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -buildvcs=false -trimpath -tags '' -ldflags='-s -w' -o "$RUNNER_TEMP/$arch" .
             echo "$arch=$(sha256sum "$RUNNER_TEMP/$arch" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+            GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -buildvcs=false -trimpath -tags "$(sh scripts/build-tags.sh demo)" -ldflags='-s -w' -o "$RUNNER_TEMP/demo-$arch" .
+            echo "demo_$arch=$(sha256sum "$RUNNER_TEMP/demo-$arch" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          done
+          # The two builds must differ, or the demonstration build is not
+          # what its tag says.
+          for arch in amd64 arm64; do
+            if cmp -s "$RUNNER_TEMP/$arch" "$RUNNER_TEMP/demo-$arch"; then
+              echo "::error::The $arch standard and demonstration builds are identical"
+              exit 1
+            fi
           done
 
   containers:
@@ -89,6 +101,27 @@ jobs:
           docker cp "$id:/app" "$RUNNER_TEMP/interlock"
           test -x "$RUNNER_TEMP/interlock"
           echo "$GITHUB_SHA $VARIANT $(sha256sum "$RUNNER_TEMP/interlock" | cut -d' ' -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+  demo-e2e:
+    name: Demonstration end to end
+    # The demonstration image, the production Caddy and one app: a visitor
+    # signs in as each shared account and switches between them
+    # (scripts/e2e-demo.sh). The demonstration publisher needs this job, so
+    # no demonstration image is published without it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - name: Demonstration end to end
+        run: scripts/e2e-demo.sh
 
   retired-terms:
     # A change may not add a retired name (scripts/retired-terms.json),
@@ -341,5 +374,211 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: interlock-standard-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/interlock-image.json
+          if-no-files-found: error
+
+  # The demonstration build (G95) is published to the same package under its
+  # own tags, demo-sha-<commit> and demo, and never under latest or
+  # sha-<commit>, which stay the standard build's. It runs only after the
+  # standard image has been published and verified from the same commit, and
+  # it is checked, attested and verified in the same way. A consumer pins it
+  # by digest; Machine holds it back on any server that is not marked as a
+  # demonstration server with the public data class.
+  publish-demo:
+    name: Publish verified demonstration image
+    needs: [build, demo-e2e, publish]
+    if: github.event_name == 'push' && github.repository == 'backbar-dev/interlock' && github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: interlock-demo
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Require the public Interlock source
+        env:
+          VISIBILITY: ${{ github.event.repository.visibility }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = backbar-dev/interlock
+          test "$VISIBILITY" = public
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Require current main and an inactive legacy publisher
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          bash .github/scripts/require-legacy-publisher-disabled.sh
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build demonstration image (load for smoke test)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          load: true
+          build-args: GATEWAY_BUILD=demo
+          tags: interlock-demo:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # The demonstration build starts only with its own settings (G95), so
+      # the smoke test uses the end-to-end stack's demo.test configuration.
+      - name: Smoke test — demonstration image boots and serves /healthz
+        run: |
+          set -e
+          test "$(docker inspect -f '{{index .Config.Labels "org.backbar.gateway.build"}}' interlock-demo:ci)" = demo
+          key="$(docker run --rm --network none interlock-demo:ci -gen-signing-key | head -n 1)"
+          docker run -d --name interlock-demo-smoke -p 127.0.0.1:8898:8080 \
+            -e DEMO_MODE=on -e DEMO_DOMAIN=demo.test -e DOMAIN=demo.test -e COOKIE_DOMAIN=demo.test \
+            -e AUTH_PUBLIC_URL=https://auth.demo.test -e EMAIL_BACKEND=capture \
+            -e SESSION_SECRET="$(openssl rand -hex 32)" -e DATA_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
+            -e AUTH_SIGNING_KEY="$key" \
+            -v "$PWD/e2e/demo/account-roles.tsv:/etc/vps-auth/account-roles.tsv:ro" -e DEMO_PERSONA_ROLES_FILE=/etc/vps-auth/account-roles.tsv \
+            -v "$PWD/e2e/demo/app-roles.tsv:/etc/vps-auth/app-roles.tsv:ro" -e APP_ROLES_FILE=/etc/vps-auth/app-roles.tsv \
+            interlock-demo:ci
+          code=000
+          for i in $(seq 1 40); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8898/healthz || true)
+            [ "$code" = "200" ] && break
+            sleep 1
+          done
+          echo "GET /healthz -> $code (after ${i}s)"
+          docker rm -f interlock-demo-smoke >/dev/null 2>&1 || true
+          if [ "$code" != "200" ]; then
+            echo "::error::boot smoke failed — demonstration image does not serve /healthz"
+            exit 1
+          fi
+
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          build-args: GATEWAY_BUILD=demo
+          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=ghcr.io/backbar-dev/interlock,push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true
+          labels: |
+            org.opencontainers.image.source=https://github.com/backbar-dev/interlock
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Check the demonstration index before attesting
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          PRIMARY: backbar-dev/interlock
+        run: |
+          set -euo pipefail
+          test "$PRIMARY" = backbar-dev/interlock
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          index="$RUNNER_TEMP/interlock-index.json"
+          docker buildx imagetools inspect --raw "ghcr.io/$PRIMARY@$DIGEST" > "$index"
+          test "sha256:$(sha256sum "$index" | cut -d' ' -f1)" = "$DIGEST"
+          jq -e '
+            .schemaVersion == 2 and .mediaType == "application/vnd.oci.image.index.v1+json" and
+            (all(.manifests[];
+              .mediaType == "application/vnd.oci.image.manifest.v1+json" and
+              (.digest | test("^sha256:[0-9a-f]{64}$")) and
+              ((.platform.os == "linux" and (.platform.architecture == "amd64" or .platform.architecture == "arm64")) or
+               (.platform.os == "unknown" and .platform.architecture == "unknown" and
+                .annotations["vnd.docker.reference.type"] == "attestation-manifest")))) and
+            ([.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort == ["amd64","arm64"]) and
+            ([.manifests[].digest] | unique | length) == (.manifests | length)
+          ' "$index" >/dev/null
+          # The standard tags must not name this index.
+          for tag in "sha-$GITHUB_SHA" latest; do
+            if docker buildx imagetools inspect --raw "ghcr.io/$PRIMARY:$tag" | cmp -s - "$index"; then
+              echo "::error::The standard tag $tag names the demonstration index"
+              exit 1
+            fi
+          done
+
+      - name: Compare both packaged executables with the independent builds
+        env:
+          AMD64: ${{ needs.build.outputs.demo_amd64 }}
+          ARM64: ${{ needs.build.outputs.demo_arm64 }}
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            digest=$(jq -er --arg arch "$arch" '.manifests[] | select(.platform.architecture == $arch) | .digest' "$RUNNER_TEMP/interlock-index.json")
+            image="ghcr.io/backbar-dev/interlock@$digest"
+            docker pull --platform "linux/$arch" "$image"
+            test "$(docker inspect -f '{{.Os}}/{{.Architecture}}' "$image")" = "linux/$arch"
+            test "$(docker inspect -f '{{index .Config.Labels "org.backbar.gateway.build"}}' "$image")" = demo
+            test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$GITHUB_SHA"
+            test "$(docker inspect -f '{{.Config.User}}' "$image")" = nonroot:nonroot
+            id=$(docker create --platform "linux/$arch" "$image")
+            docker cp "$id:/app" "$RUNNER_TEMP/$arch"
+            docker rm "$id" >/dev/null
+            test -x "$RUNNER_TEMP/$arch"
+            expected=$AMD64
+            if [[ "$arch" == arm64 ]]; then expected=$ARM64; fi
+            [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+            test "$(sha256sum "$RUNNER_TEMP/$arch" | cut -d' ' -f1)" = "$expected"
+            echo "$arch $digest /app $expected" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Attest the exact demonstration index
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/backbar-dev/interlock
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Verify signed provenance and promote this digest under the demonstration tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          image=ghcr.io/backbar-dev/interlock
+          gh attestation verify "oci://$image@$DIGEST" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ordinary.yml" \
+            --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          bash .github/scripts/require-legacy-publisher-disabled.sh
+          docker buildx imagetools create -t "$image:demo-sha-$GITHUB_SHA" -t "$image:demo" "$image@$DIGEST"
+          for tag in "demo-sha-$GITHUB_SHA" demo; do
+            docker buildx imagetools inspect --raw "$image:$tag" | cmp - "$RUNNER_TEMP/interlock-index.json"
+          done
+          # latest is still the standard build.
+          test "$(docker buildx imagetools inspect "$image:latest" --format '{{json .Image}}' |
+            jq -r '[.[] | .config.Labels["org.backbar.gateway.build"]] | unique | join(",")')" = standard
+          echo "$GITHUB_SHA $image@$DIGEST (demonstration)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Write the deployment candidate
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          AMD64: ${{ needs.build.outputs.demo_amd64 }}
+          ARM64: ${{ needs.build.outputs.demo_arm64 }}
+        run: |
+          set -euo pipefail
+          jq -e --arg digest "$DIGEST" --arg sha "$GITHUB_SHA" \
+            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg amd64 "$AMD64" --arg arm64 "$ARM64" '
+            {schema:"backbar.interlock.image/1", repository:"backbar-dev/interlock",
+             revision:$sha, run_id:$run, run_attempt:$attempt, variant:"demo",
+             image:"ghcr.io/backbar-dev/interlock", digest:$digest,
+             platforms:[.manifests[] | select(.platform.os=="linux") |
+               {os:.platform.os, architecture:.platform.architecture, digest:.digest,
+                app_sha256:(if .platform.architecture=="amd64" then $amd64 else $arm64 end)}]}
+          ' "$RUNNER_TEMP/interlock-index.json" > "$RUNNER_TEMP/interlock-image.json"
+
+      - name: Retain the exact candidate for downstream verification
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: interlock-demo-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/interlock-image.json
           if-no-files-found: error
