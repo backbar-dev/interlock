@@ -26,9 +26,7 @@ var interlockExpected = map[string]interlockPin{
 	"Case8": {Result: "fail", Messages: []string{
 		"Mint: the hook is not supported",
 	}},
-	"Case9": {Result: "fail", Messages: []string{
-		"a same-origin POST to /_backbar/sign-out answered 404",
-	}},
+	"Case9":  {Result: "pass", Messages: []string{}},
 	"Case10": {Result: "pass", Messages: []string{}},
 	"Case11": {Result: "pass", Messages: []string{}},
 	"Case12": {Result: "pass", Messages: []string{}},
@@ -38,10 +36,7 @@ var interlockExpected = map[string]interlockPin{
 	"Case14": {Result: "fail", Messages: []string{
 		"the 302 from /_backbar/start carries [backbar-state=<value>.<value>; Path=/; Max-Age=300; HttpOnly; SameSite=Lax], want the state cookie",
 	}},
-	"Case15": {Result: "fail", Messages: []string{
-		"board.example.test: GET /_backbar/sign-out answered 404, want a refusal other than 404",
-		"other.example.test: GET /_backbar/sign-out answered 404, want a refusal other than 404",
-	}},
+	"Case15": {Result: "pass", Messages: []string{}},
 	"Case16": {Result: "skip", Messages: []string{
 		"skipped: the service declares network-readers",
 	}},
@@ -61,11 +56,7 @@ var interlockExpected = map[string]interlockPin{
 	"Case21": {Result: "fail", Messages: []string{
 		"Mint: the hook is not supported",
 	}},
-	"Case22": {Result: "fail", Messages: []string{
-		"the control, a same-origin POST, answered 404",
-		"the session after a same-origin POST: admitted with 200",
-		"the session after a same-origin POST: the refusal carries Remote-* headers",
-	}},
+	"Case22": {Result: "pass", Messages: []string{}},
 	"Case23": {Result: "pass", Messages: []string{}},
 	"Case24": {Result: "fail", Messages: []string{
 		"a signed-in person on a route that admits card: admitted with 200",
