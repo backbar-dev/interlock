@@ -100,7 +100,6 @@ func interlockConfig(t *testing.T) conformance.Config {
 				c.AdminEmails = []string{"admin@" + f.Domain}
 				c.SessionTTL = f.Idle
 				c.SessionRenew = f.Idle / 2
-				c.SessionRememberTTL = f.Absolute
 				c.SessionMaxAge = f.Absolute
 			})
 			w := &interlockWorld{t: t, srv: srv, clk: time.Now().Truncate(time.Second)}
