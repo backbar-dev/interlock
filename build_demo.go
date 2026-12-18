@@ -26,8 +26,16 @@ const demoMaxSignIns = 500
 // demoSignInsPerClient is how many of those one visitor may hold, counted
 // by an IPv4 address or an IPv6 /56 (demoCapKey); the oldest gives way to a
 // new one. Ten lets a room of people behind one hospital address sign in
-// together, and filling the 500 needs 50 distinct addresses.
+// together.
 const demoSignInsPerClient = 10
+
+// demoSignInsPerNetwork is how many one wider network may hold, counted by
+// an IPv4 /24 or an IPv6 /48 (demoNetworkKey), since one party can hold a
+// whole /48 for free; the oldest gives way to a new one. Fifty is a tenth of
+// the 500, so filling them needs ten such networks, and when they are full
+// the network that holds the most gives up a place to a newcomer from a
+// network that holds fewer.
+const demoSignInsPerNetwork = 50
 
 // newSender is the demonstration's own mailbox: no mail leaves the
 // gateway, and each sign-in's message is kept for its own code page.
@@ -35,7 +43,7 @@ func newSender(cfg *config.Config, _ *store.SQLite) (email.Sender, error) {
 	if err := checkSender(cfg); err != nil {
 		return nil, err
 	}
-	return demo.NewMailbox(demoMaxSignIns, demoSignInsPerClient, cfg.OTPTTL), nil
+	return demo.NewMailbox(demoMaxSignIns, demoSignInsPerClient, demoSignInsPerNetwork, cfg.OTPTTL), nil
 }
 
 // checkSender is -check-config's check of the mail transport.

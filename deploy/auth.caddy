@@ -1,4 +1,4 @@
-# guard-contract: 3
+# guard-contract: 4
 #
 # The line above is this catalogue's guard contract. Version N is the exact
 # text of the guard, gate and helper snippets in the gateway's
@@ -390,9 +390,11 @@ auth.{$DOMAIN} {
 # also exposed for a hand-rolled reverse_proxy. It removes only the session
 # cookie, under its name under TLS, __Secure-vps_auth_session, and its plain
 # name, which development uses and the release before the prefix set, leaving
-# the app's own cookies intact.
+# the app's own cookies intact. It removes the cookie when white space stands
+# before or after its name too ("vps_auth_session =x"), since Go's parser,
+# and so the gateway, reads that form as the session.
 (strip_auth_cookie) {
-	header_up Cookie "(^|;\s*)(__Secure-)?vps_auth_session=[^;]*" ""
+	header_up Cookie "(^|;)\s*(__Secure-)?vps_auth_session\s*=[^;]*" ""
 }
 
 # For a PUBLIC route: import inside its reverse_proxy, in place of
@@ -403,7 +405,7 @@ auth.{$DOMAIN} {
 # header and X-Reader. Never use it inside a guard: there the Remote-* headers are the
 # gateway's own and must reach the app. Proven by e2e/chain_test.go.
 (strip_public) {
-	header_up Cookie "(^|;\s*)(__Secure-)?vps_auth_session=[^;]*" ""
+	header_up Cookie "(^|;)\s*(__Secure-)?vps_auth_session\s*=[^;]*" ""
 	header_up -Remote-User
 	header_up -Remote-Email
 	header_up -Remote-Groups

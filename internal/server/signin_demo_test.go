@@ -76,7 +76,7 @@ func newDemoWorldWith(t *testing.T, maxSignIns int, adjust func(*config.Config))
 		}
 	})
 	withSigner(t, srv)
-	mb := demo.NewMailbox(maxSignIns, 10, srv.cfg.OTPTTL)
+	mb := demo.NewMailbox(maxSignIns, 10, 50, srv.cfg.OTPTTL)
 	srv.sender = mb
 	st, ok := srv.store.(*store.SQLite)
 	if !ok {
@@ -727,7 +727,7 @@ func TestDemoPanelShowsTheLiveCode(t *testing.T) {
 	// An open delivery with no message shows the empty inbox.
 	st := w.stateOf(t, c)
 	w.mail.Close(st.Email)
-	addr, nonce, err := w.mail.Open(demo.Accounts[0], "test")
+	addr, nonce, err := w.mail.Open(demo.Accounts[0], demo.Client{Visitor: "test", Network: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -869,7 +869,7 @@ func TestDemoClosedDeliverySignsNobodyIn(t *testing.T) {
 // the route's guard.
 func TestDemoAccountForNeedsAnOpenDelivery(t *testing.T) {
 	w := newDemoWorld(t)
-	addr, nonce, _ := w.mail.Open(demo.Accounts[1], "test")
+	addr, nonce, _ := w.mail.Open(demo.Accounts[1], demo.Client{Visitor: "test", Network: "test"})
 	for _, st := range []session.State{
 		{Email: addr, Handoff: "wrong"}, {Email: addr}, {Email: memberAddr, Handoff: nonce}, {Email: "someone@example.org"},
 	} {
@@ -896,7 +896,7 @@ func TestDemoNoSessionForADelivery(t *testing.T) {
 			t.Errorf("%s: %v", a, err)
 		}
 	}
-	addr, _, _ := w.mail.Open(demo.Accounts[0], "test")
+	addr, _, _ := w.mail.Open(demo.Accounts[0], demo.Client{Visitor: "test", Network: "test"})
 	for _, a := range []string{addr, strings.ToUpper(addr), "x@demo.example.invalid"} {
 		if err := w.srv.demoSignInAllowed(ctx, a); err == nil {
 			t.Errorf("%q may sign in", a)
@@ -1011,9 +1011,11 @@ func (w *demoWorld) sendFrom(c *client, addr, as string) int {
 
 // M1 (the review of #26): the cap on open deliveries counts a visitor by an
 // IPv4 address or an IPv6 /56. One /56's 166 /64s hold at most ten; ten
-// browsers behind one IPv4 address all keep their sign-ins; filling the 500
-// needs 50 distinct addresses; and a visitor who presses Send twice holds a
-// single delivery.
+// browsers behind one IPv4 address all keep their sign-ins; one IPv4 /24
+// holds at most 50 (F1 of the break test of 15 December 2026); filling the
+// 500 needs ten such networks, and a newcomer from another network still
+// signs in, taking the place of the busiest network's oldest; and a visitor
+// who presses Send twice holds a single delivery.
 func TestDemoClientsCannotFillTheDemonstration(t *testing.T) {
 	w := newDemoWorldWith(t, 500, func(c *config.Config) {
 		c.RateLimitPerIP = config.RateLimit{Count: 60, Window: 15 * time.Minute}
@@ -1047,20 +1049,49 @@ func TestDemoClientsCannotFillTheDemonstration(t *testing.T) {
 			t.Errorf("visitor %d of ten behind one address lost the sign-in", i+1)
 		}
 	}
-	// Filling the 500 takes 50 distinct addresses: the /56 and the room
-	// hold 20, and 48 more addresses of ten browsers each hold the rest.
+	// One /24's 48 addresses of ten browsers each hold 50.
 	for ip := 1; ip <= 48; ip++ {
 		for range 10 {
 			send("198.51.100."+strconv.Itoa(ip)+":1234", "admin")
 		}
 	}
-	if n := w.mail.Len(); n != 500 {
-		t.Fatalf("50 addresses hold %d deliveries, not 500", n)
+	if n := w.mail.Len(); n != 70 {
+		t.Fatalf("the /56, the room and one /24 hold %d deliveries, not 70", n)
 	}
+	// Eight more /24s of 50 each, and 48 from a ninth, fill the 500: the
+	// ninth's last 18 take the places of the busiest networks' oldest, until
+	// every /24 holds 48. The room keeps its sign-ins, and a 49th from the
+	// ninth, whose network is now as busy as any, is turned away.
+	for n := 1; n <= 9; n++ {
+		for i := range 50 {
+			if n == 9 && i == 48 {
+				break
+			}
+			send(fmt.Sprintf("203.0.%d.%d:1234", n, 1+i/10), "admin")
+		}
+	}
+	if n := w.mail.Len(); n != 500 {
+		t.Fatalf("ten /24s, the /56 and the room hold %d deliveries, not 500", n)
+	}
+	for i, c := range room {
+		st := w.stateOf(t, c)
+		if _, open := w.mail.Account(st.Email, st.Handoff); !open {
+			t.Errorf("visitor %d of the room lost the sign-in to the busiest networks", i+1)
+		}
+	}
+	full := newClient(t, w.srv.Handler())
+	full.get("/login", nil)
+	if code := w.sendFrom(full, "203.0.9.6:1234", "admin"); code != http.StatusServiceUnavailable {
+		t.Errorf("a 49th from a network as busy as any, with the 500 full: %d", code)
+	}
+	// A newcomer from another network is not turned away.
 	c := newClient(t, w.srv.Handler())
 	c.get("/login", nil)
-	if code := w.sendFrom(c, "198.51.100.200:1234", "admin"); code != http.StatusServiceUnavailable {
-		t.Errorf("a 51st address with the 500 full: %d", code)
+	if code := w.sendFrom(c, "100.64.0.1:1234", "admin"); code != http.StatusSeeOther {
+		t.Errorf("a newcomer with the 500 full: %d", code)
+	}
+	if n := w.mail.Len(); n != 500 {
+		t.Errorf("the mailbox holds %d, not 500", n)
 	}
 
 	// Pressing Send twice in one browser holds a single delivery, and the
@@ -1104,9 +1135,48 @@ func TestDemoIPv6SiteCannotFillTheDemonstration(t *testing.T) {
 	}
 }
 
-// demoCapKey counts IPv4 by address and IPv6 by /56; the rate limits keep
-// their /64.
+// F1 of the break test of 15 December 2026: 50 /56s of one IPv6 /48, ten
+// browsers each, hold 50 deliveries, not the 500, and an ordinary visitor
+// still signs in.
+func TestDemoIPv6NetworkCannotFillTheDemonstration(t *testing.T) {
+	w := newDemoWorldWith(t, 500, func(c *config.Config) {
+		c.RateLimitPerIP = config.RateLimit{Count: 60, Window: 15 * time.Minute}
+	})
+	for n := range 50 {
+		for k := range 10 {
+			c := newClient(t, w.srv.Handler())
+			c.get("/login", nil)
+			if code := w.sendFrom(c, fmt.Sprintf("[2001:db8:ab:%02x00::%x]:1", n, k+1), "member"); code != http.StatusSeeOther {
+				t.Fatalf("/56 %d, browser %d: %d", n, k, code)
+			}
+		}
+	}
+	if n := w.mail.Len(); n != 50 {
+		t.Errorf("one /48 holds %d deliveries, not 50", n)
+	}
+	c := newClient(t, w.srv.Handler())
+	c.get("/login", nil)
+	if code := w.sendFrom(c, "192.0.2.77:1", "member"); code != http.StatusSeeOther {
+		t.Errorf("an ordinary visitor: %d", code)
+	}
+}
+
+// demoCapKey counts IPv4 by address and IPv6 by /56, and demoNetworkKey
+// counts IPv4 by /24 and IPv6 by /48; the rate limits keep their /64.
 func TestDemoCapKey(t *testing.T) {
+	for ip, want := range map[string]string{
+		"192.0.2.7":             "192.0.2.0/24",
+		"::ffff:192.0.2.7":      "192.0.2.0/24",
+		"2001:db8:0:a5::1":      "2001:db8::/48",
+		"2001:db8:ab:3100::1":   "2001:db8:ab::/48",
+		"2001:db8:1:ff:1:2:3:4": "2001:db8:1::/48",
+		"fe80::1%eth0":          "fe80::/48",
+		"not an address":        "not an address",
+	} {
+		if got := demoNetworkKey(ip); got != want {
+			t.Errorf("demoNetworkKey(%q) = %q, want %q", ip, got, want)
+		}
+	}
 	for ip, want := range map[string]string{
 		"192.0.2.7":             "192.0.2.7",
 		"::ffff:192.0.2.7":      "192.0.2.7",

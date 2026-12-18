@@ -10,8 +10,6 @@
   tests:
     - TestDemoClientsCannotFillTheDemonstration
   find: |
-    	m.makeRoomLocked(client)
-    	if len(m.open) >= m.max {
+    	m.makeRoomLocked(func(c Client) bool { return c.Visitor == client.Visitor }, m.perVisitor)
   replace: |
-    	_ = client
-    	if len(m.open) >= m.max {
+    	_ = m.perVisitor

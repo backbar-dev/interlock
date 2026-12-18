@@ -790,6 +790,8 @@ func TestChain(t *testing.T) {
 			"a second session cookie beside the real one": cookieKey + "=" + token + "; " + cookieKey + "=forged",
 			"the real token under a name in other case":   strings.ToUpper(cookieKey) + "=" + token,
 			"the real token under a lookalike name":       cookieKey + "_=" + token,
+			// F2 of the break test of 15 December 2026.
+			"the real token with a space before the equals sign": cookieKey + " =" + token,
 		}
 		for what, cookie := range refused {
 			r := odd.get("https://app."+domain+"/", map[string]string{"Cookie": cookie})
@@ -807,6 +809,20 @@ func TestChain(t *testing.T) {
 			sent := strings.Join(h["Cookie"], "; ")
 			if strings.Contains(sent, cookieKey+"=") {
 				t.Errorf("%s received the session cookie: %s", target, sent)
+			}
+			if !strings.Contains(sent, "app_a=1") || !strings.Contains(sent, "app_b=2") {
+				t.Errorf("%s lost the app's own cookies: %s", target, sent)
+			}
+		}
+		// White space around the name, which Go's parser reads as the
+		// session, is removed too (guard contract 4).
+		for _, target := range []string{"https://public." + domain + "/", "https://mixed." + domain + "/webhooks/x"} {
+			h := appSees(t, odd.get(target, map[string]string{
+				"Cookie": cookieKey + " =" + token + "; app_a=1;\t__Secure-" + cookieKey + "  = " + token + "; app_b=2",
+			}))
+			sent := strings.Join(h["Cookie"], "; ")
+			if strings.Contains(sent, token) || strings.Contains(sent, cookieKey) {
+				t.Errorf("%s received the session cookie written with white space: %s", target, sent)
 			}
 			if !strings.Contains(sent, "app_a=1") || !strings.Contains(sent, "app_b=2") {
 				t.Errorf("%s lost the app's own cookies: %s", target, sent)

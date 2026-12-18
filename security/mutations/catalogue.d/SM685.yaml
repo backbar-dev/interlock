@@ -1,0 +1,14 @@
+# Session cookies (internal/session/session.go)
+
+- id: SM685
+  control: "A session cookie whose name has white space before its equals sign is never read as a session."
+  row: C3
+  asvs: V3.3.1
+  file: internal/session/session.go
+  package: ./internal/session
+  tests:
+    - TestSessionCookieWithSpacedNameIsRefused
+  find: |
+    	if spacedName(r, m.SessionName()) || spacedName(r, SessionCookie) {
+  replace: |
+    	if false {

@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM683
+  control: "A newcomer never closes a sign-in under way in a network that would then hold fewer than the newcomer's."
+  row: G98
+  asvs: V8.2.1
+  file: internal/demo/mailbox.go
+  package: ./internal/demo
+  tags: demo
+  tests:
+    - TestMailboxFullEvictsTheBusiestNetwork
+  find: |
+    	if busiest == "" || held[busiest] < held[network]+2 {
+  replace: |
+    	if busiest == "" || held[busiest] < held[network]+1 {
