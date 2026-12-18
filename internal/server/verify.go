@@ -159,7 +159,7 @@ func (s *Server) verify(w http.ResponseWriter, r *http.Request, now time.Time) (
 		// has lapsed or been withdrawn (see tierStale), and at once when the
 		// policy no longer admits its person (see policyWithdrawn), which the
 		// renewal then refuses.
-		if s.sessions.NeedsRenew(id, now) || s.groupsStale(id) || s.tierStale(id) || s.policyWithdrawn(id) {
+		if s.sessions.NeedsRenew(id, now) || s.cookieDue(r, id, now) || s.groupsStale(id) || s.tierStale(id) || s.policyWithdrawn(id) {
 			if !s.renewSession(w, r, id, now) {
 				return
 			}

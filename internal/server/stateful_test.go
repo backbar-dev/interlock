@@ -492,7 +492,6 @@ func sfConfig(dir string) (*config.Config, error) {
 		CookieInsecure:           true,
 		SessionTTL:               sfTTL,
 		SessionRenew:             sfRenew,
-		SessionRememberTTL:       sfRemember,
 		SessionMaxAge:            sfMaxAge,
 		OTPTTL:                   10 * time.Minute,
 		OTPLength:                6,

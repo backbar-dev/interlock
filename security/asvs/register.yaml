@@ -1139,7 +1139,7 @@
   evidence:
     - test TestSessionLifecycle
     - test TestDefaultSessionShortCookie
-  note: "A session expires SESSION_TTL (one hour by default) after its last renewal, or SESSION_REMEMBER_TTL when kept signed in. The values are configured, and V7.1.1 records that their justification is missing."
+  note: "A session expires SESSION_TTL (one hour by default) after its last renewal, and its cookie is renewed at half of SESSION_TTL. A session kept signed in has no idle limit and ends at SESSION_MAX_AGE, except on a health-class server, which keeps the idle limit for every session. The values are configured, and V7.1.1 records that their justification is missing."
 - id: V7.3.2
   level: 2
   status: automated

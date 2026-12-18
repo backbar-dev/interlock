@@ -206,10 +206,10 @@ func TestLoadSMTPRequiresHost(t *testing.T) {
 	}
 }
 
-// The built-in session lifetimes: one hour of inactivity, renewed after 30
-// minutes, 24 hours when kept signed in, and a cap of the longer of
-// SESSION_REMEMBER_TTL and seven days. The cap's default is unchanged
-// because two live servers rely on it.
+// The built-in session lifetimes: one hour without use, renewed at half of
+// it (A10.3), and a cap of seven days. SESSION_RENEW_AFTER and
+// SESSION_REMEMBER_TTL are retired: a set value is warned about and has no
+// effect: a kept session lasts until SESSION_MAX_AGE (A10.4).
 func TestSessionDefaults(t *testing.T) {
 	setValid(t)
 	for _, k := range []string{"SESSION_TTL", "SESSION_RENEW_AFTER", "SESSION_REMEMBER_TTL", "SESSION_MAX_AGE"} {
@@ -219,29 +219,69 @@ func TestSessionDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.SessionTTL != time.Hour || c.SessionRenew != 30*time.Minute || c.SessionRememberTTL != 24*time.Hour || c.SessionMaxAge != 7*24*time.Hour {
-		t.Errorf("session defaults: TTL=%v Renew=%v Remember=%v MaxAge=%v", c.SessionTTL, c.SessionRenew, c.SessionRememberTTL, c.SessionMaxAge)
+	if c.SessionTTL != time.Hour || c.SessionRenew != 30*time.Minute || c.SessionMaxAge != 7*24*time.Hour {
+		t.Errorf("session defaults: TTL=%v Renew=%v MaxAge=%v", c.SessionTTL, c.SessionRenew, c.SessionMaxAge)
 	}
-	// A server that sets only the longer lifetimes keeps starting: the
-	// default renewal stays below any SESSION_TTL above 30 minutes, and the
-	// default cap follows SESSION_REMEMBER_TTL.
 	t.Setenv("SESSION_TTL", "12h")
+	t.Setenv("SESSION_RENEW_AFTER", "5m")
 	t.Setenv("SESSION_REMEMBER_TTL", "720h")
 	c, err = Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.SessionRenew != 30*time.Minute || c.SessionMaxAge != 720*time.Hour {
-		t.Errorf("with longer lifetimes set: Renew=%v MaxAge=%v", c.SessionRenew, c.SessionMaxAge)
+	if c.SessionRenew != 6*time.Hour || c.SessionMaxAge != 7*24*time.Hour {
+		t.Errorf("with the retired settings set: Renew=%v MaxAge=%v", c.SessionRenew, c.SessionMaxAge)
+	}
+	warned := map[string]bool{}
+	for _, r := range RetiredSettings {
+		warned[r.Name] = true
+	}
+	if !warned["SESSION_RENEW_AFTER"] || !warned["SESSION_REMEMBER_TTL"] {
+		t.Error("SESSION_RENEW_AFTER and SESSION_REMEMBER_TTL must be retired with a warning")
 	}
 }
 
-func TestRenewMustBeBelowTTL(t *testing.T) {
+// The gateway refuses to start unless SESSION_TTL is longer than zero and
+// SESSION_MAX_AGE is at least SESSION_TTL, so the absolute limit can never
+// be removed by a zero written by mistake (A10.4).
+func TestSessionLimitsMustHold(t *testing.T) {
+	for _, k := range [][2]string{{"0s", "168h"}, {"-1m", "168h"}, {"1h", "0s"}, {"1h", "-1h"}, {"2h", "1h"}} {
+		setValid(t)
+		t.Setenv("SESSION_TTL", k[0])
+		t.Setenv("SESSION_MAX_AGE", k[1])
+		if _, err := Load(); err == nil {
+			t.Errorf("SESSION_TTL=%s SESSION_MAX_AGE=%s loaded", k[0], k[1])
+		}
+	}
 	setValid(t)
 	t.Setenv("SESSION_TTL", "1h")
-	t.Setenv("SESSION_RENEW_AFTER", "2h") // >= TTL: a session would expire before it could renew
-	if _, err := Load(); err == nil {
-		t.Error("expected error when SESSION_RENEW_AFTER >= SESSION_TTL")
+	t.Setenv("SESSION_MAX_AGE", "1h")
+	if _, err := Load(); err != nil {
+		t.Errorf("SESSION_MAX_AGE equal to SESSION_TTL: %v", err)
+	}
+}
+
+// DATA_CLASS takes Machine's data classes, and a health-class server needs
+// passkeys, its second factor (A10.4).
+func TestDataClass(t *testing.T) {
+	setValid(t)
+	t.Setenv("PASSKEYS_ENABLED", "")
+	for v, want := range map[string]string{"": DataClassNone, "none": DataClassNone, "Personal": DataClassPersonal} {
+		t.Setenv("DATA_CLASS", v)
+		if c, err := Load(); err != nil || c.DataClass != want {
+			t.Errorf("DATA_CLASS=%q: %v, %v", v, c, err)
+		}
+	}
+	for _, v := range []string{"health", "secret"} {
+		t.Setenv("DATA_CLASS", v)
+		if _, err := Load(); err == nil {
+			t.Errorf("DATA_CLASS=%q without passkeys loaded", v)
+		}
+	}
+	t.Setenv("PASSKEYS_ENABLED", "true")
+	t.Setenv("DATA_CLASS", "health")
+	if c, err := Load(); err != nil || c.DataClass != DataClassHealth {
+		t.Errorf("DATA_CLASS=health with passkeys: %v", err)
 	}
 }
 

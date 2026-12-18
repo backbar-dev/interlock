@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/backbar-dev/interlock/internal/config"
 	"github.com/backbar-dev/interlock/internal/session"
 	"github.com/backbar-dev/interlock/internal/store"
 )
@@ -55,6 +56,12 @@ type liveSessions struct {
 	// address's cookie with it.
 	addrs   map[string]*store.SessionAddress
 	addrsOf map[int64][]string
+	// cookieAt is when the gateway last set each session cookie, by its
+	// token's hash, so that each address's cookie is renewed on its own
+	// time (cookieDue). It is kept in memory only: after a restart a cookie
+	// counts from when its token was made, so it is renewed early, never
+	// late.
+	cookieAt map[string]time.Time
 }
 
 // seenEvery is how often a session's last-seen time is written to the
@@ -94,7 +101,7 @@ func loadSessions(ctx context.Context, st store.Store, now time.Time) (*liveSess
 		return nil, err
 	}
 	l := &liveSessions{byHash: map[string]*store.Session{}, byID: map[int64]*store.Session{}, groupsChangedAt: cut[groupsKey], cutoffs: cut, cutoffAt: map[string]time.Time{}, ended: ended,
-		addrs: map[string]*store.SessionAddress{}, addrsOf: map[int64][]string{}}
+		addrs: map[string]*store.SessionAddress{}, addrsOf: map[int64][]string{}, cookieAt: map[string]time.Time{}}
 	for i := range rows {
 		x := rows[i]
 		l.byHash[string(x.Hash)], l.byID[x.ID] = &x, &x
@@ -129,9 +136,16 @@ func (s *Server) expiry(signedIn, now time.Time, ttl time.Duration) time.Time {
 	return exp
 }
 
-// sessionLive reports whether a row is a session at now.
+// sessionLive reports whether a row is a session at now. On a health-class
+// server every person's session is held to the idle limit, a session kept
+// before the server became health-class included, so such a session ends
+// SESSION_TTL after its last renewal whatever its own lifetime (A10.4).
 func (s *Server) sessionLive(x *store.Session, now time.Time) bool {
 	if !now.Before(x.Expires) {
+		return false
+	}
+	if s.cfg.DataClass == config.DataClassHealth && x.Kind != session.KindBreakGlass && x.Kind != session.KindSmoke &&
+		s.cfg.SessionTTL > 0 && !now.Before(x.Renewed.Add(s.cfg.SessionTTL)) {
 		return false
 	}
 	max := s.cfg.SessionMaxAge
@@ -396,12 +410,14 @@ func (l *liveSessions) drop(ids []int64) {
 	for _, id := range ids {
 		if x := l.byID[id]; x != nil {
 			delete(l.byHash, string(x.Hash))
+			delete(l.cookieAt, string(x.Hash))
 			delete(l.byID, id)
 		}
 		// Every address's token for the session goes with it; the database
 		// deletes their rows with the session's (ON DELETE CASCADE).
 		for _, h := range l.addrsOf[id] {
 			delete(l.addrs, h)
+			delete(l.cookieAt, h)
 		}
 		delete(l.addrsOf, id)
 	}

@@ -90,7 +90,7 @@ func TestSessionCookieNamesUnderTLS(t *testing.T) {
 	})
 
 	t.Run("the guards copy a renewal of the address cookie", func(t *testing.T) {
-		time.Sleep(4 * time.Second) // past the stack's 3s renewal interval
+		time.Sleep(21 * time.Second) // past half of the stack's 40s SESSION_TTL
 		r := b.get(app, nil)
 		appSees(t, r)
 		if lines := sessionLines(r); len(lines) != 1 || !strings.HasPrefix(lines[0], hostCookieKey+"=") || strings.Contains(lines[0], "Max-Age=0") {

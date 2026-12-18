@@ -1,0 +1,14 @@
+# Session lifetimes (internal/config/validate.go)
+
+- id: SM703
+  control: "The gateway refuses to start when SESSION_MAX_AGE is shorter than SESSION_TTL, so the absolute limit cannot be removed by a zero."
+  row: G105
+  asvs: V7.3.2
+  file: internal/config/validate.go
+  package: ./internal/config
+  tests:
+    - TestSessionLimitsMustHold
+  find: |
+    	if c.SessionMaxAge < c.SessionTTL {
+  replace: |
+    	if c.SessionMaxAge < 0 {

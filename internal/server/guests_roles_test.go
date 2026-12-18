@@ -212,7 +212,6 @@ func guestOnlyServer(t *testing.T, released time.Time) (*Server, *captureSender)
 		c.AppRolesFile = path
 		c.DefaultRedirect = "https://p.example.com/"
 		c.SessionTTL = 30 * 24 * time.Hour
-		c.SessionRememberTTL = 30 * 24 * time.Hour
 		c.SessionMaxAge = 90 * 24 * time.Hour
 	})
 	mustAssign(t, srv, store.RoleAssignment{App: "p", Role: "user", Kind: store.AssignGuests})
@@ -580,7 +579,6 @@ func domainGroupServer(t *testing.T, released time.Time) (*Server, *captureSende
 	srv, sender := testServerWith(t, func(c *config.Config) {
 		c.DefaultRedirect = "https://example.com/"
 		c.SessionTTL = 24 * time.Hour
-		c.SessionRememberTTL = 30 * 24 * time.Hour
 		c.SessionMaxAge = 30 * 24 * time.Hour
 	})
 	openToGuestsForTest(t, srv, "enquiries")

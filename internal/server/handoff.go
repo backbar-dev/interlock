@@ -131,6 +131,7 @@ func (l *liveSessions) dropAddresses(hashes [][]byte) {
 			continue
 		}
 		delete(l.addrs, h)
+		delete(l.cookieAt, h)
 		kept := l.addrsOf[a.SessionID][:0]
 		for _, other := range l.addrsOf[a.SessionID] {
 			if other != h {

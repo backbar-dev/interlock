@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strings"
 	texttemplate "text/template"
+
+	"github.com/backbar-dev/interlock/internal/config"
 )
 
 //go:embed templates/*.html
@@ -23,7 +25,10 @@ type pageData struct {
 	Redirect string
 	Message  string
 	Remember bool
-	LogoURL  string
+	// OfferKeep shows "Keep me signed in" on the sign-in page. A
+	// health-class server offers no box (A10.4).
+	OfferKeep bool
+	LogoURL   string
 	// LogoType is the logo's content type, for the page's icon link.
 	LogoType string
 	// TabIcon is the address of the Backbar pack's square icon, which the
@@ -279,6 +284,7 @@ func (s *Server) render(w http.ResponseWriter, status int, page string, data pag
 	// placeholder), so even a direct visit tells the user which domain to use.
 	if page == "login" {
 		data.LoginNotice = s.cfg.LoginNotice
+		data.OfferKeep = s.cfg.DataClass != config.DataClassHealth
 		s.applyLoginBranding(context.Background(), &data)
 		// Every rendering of the sign-in page carries a fresh passkey challenge,
 		// so the phone can offer a saved passkey as soon as the page opens.

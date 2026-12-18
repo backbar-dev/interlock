@@ -101,24 +101,28 @@ such a browser sign out or start a sign-in, but cannot complete one.
 
 ## How long a session lasts
 
-A session lasts one hour by default, or twenty-four hours if the person ticks
-"Keep me signed in".
+A session ends after one hour without use by default (`SESSION_TTL`). Each
+app address renews its own cookie on the first request after half of that
+time has passed, so a session in use carries on.
 
-A session in use renews itself every 30 minutes by default. A change to the rules takes effect at each person's
-next request. A person who may no longer sign in is signed out, a person
-removed from the admin listing loses the admin pages, and a change to a
-person's roles or lists applies straight away. A person whose domain leaves
-every domain group that holds a role continues as a member if they still hold
-a role.
+A person who ticks "Keep me signed in" stays signed in until the fixed time
+below, however long the browser goes unused, unless they sign out. A guest
+never stays signed in this way. A health-class server offers no such box, and
+every session there ends after the idle limit without use.
 
-However often it renews, no session lasts longer than a fixed time from the
-moment the person signed in: seven days by default, or the "Keep me signed in"
-lifetime if that is longer.
-The person then signs in again with an emailed code or a passkey.
+A change to the rules takes effect at each person's next request. A person
+who may no longer sign in is signed out, a person removed from the admin
+listing loses the admin pages, and a change to a person's roles or lists
+applies straight away. A person whose domain leaves every domain group that
+holds a role continues as a member if they still hold a role.
 
-A guest is never given the longer lifetime, and a break-glass session never
-renews. [Who can reach what](who-can-reach-what.md) and
-[Break-glass cards](break-glass-cards.md) explain why.
+However often it is used, no session lasts longer than a fixed time from the
+moment the person signed in: seven days by default (`SESSION_MAX_AGE`). The
+person then signs in again with an emailed code or a passkey. The gateway
+refuses to start unless that limit is at least the idle limit.
+
+A break-glass session never renews. [Break-glass cards](break-glass-cards.md)
+explains why.
 
 ## Signing out
 

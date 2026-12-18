@@ -251,3 +251,22 @@ func FuzzParseManifest(f *testing.F) {
 		}
 	})
 }
+
+// On a health-class server the card pages are dropped, since no card is
+// admitted, but the card roles are kept: a card role left over in a person's,
+// a list's or a domain group's assignment is still not held as an ordinary
+// role.
+func TestHealthClassKeepsTheCardRoles(t *testing.T) {
+	a, _ := cardApp(t)
+	Manifest{Apps: map[string]*App{a.Name: a}}.RequirePasskeyEverywhere(nil)
+	if !a.Passkey || len(a.CardPages) != 0 {
+		t.Errorf("passkey %v, card pages %v; want a passkey and no card pages", a.Passkey, a.CardPages)
+	}
+	if !a.CardRole("emergency") || !a.CardRole("drills") {
+		t.Errorf("card roles = %v, want both kept", a.CardRoles)
+	}
+	as := []store.RoleAssignment{{App: a.Name, Role: "emergency", Kind: store.AssignPerson, Ref: "amy@example.com"}}
+	if held := Held(a, Subject{Session: true, Email: "amy@example.com"}, as, Env{}); len(held) != 0 {
+		t.Errorf("a person assigned a card role holds %v on a health-class server", held)
+	}
+}

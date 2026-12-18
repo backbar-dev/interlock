@@ -95,7 +95,7 @@ func TestPkReview2AdminStepLapsingMidwayStoresNothing(t *testing.T) {
 	srv, sender := pkServer(t, func(c *config.Config) {
 		c.TOTPEnabled = true
 		// A session long enough to outlive the second factor.
-		c.SessionTTL, c.SessionRememberTTL, c.SessionMaxAge = 24*time.Hour, 24*time.Hour, 48*time.Hour
+		c.SessionTTL, c.SessionMaxAge = 24*time.Hour, 48*time.Hour
 	})
 	testGuardApp(t, srv, "vault")
 	srv.appRoles.Apps["vault"].Passkey = true

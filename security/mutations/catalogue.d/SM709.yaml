@@ -1,0 +1,15 @@
+# A kept session's cookie (internal/server/cookie_renewal.go)
+
+- id: SM709
+  control: "A kept session's address cookie lasts until the session's absolute expiry and is never sent again."
+  row: G106
+  asvs: V7.3.1
+  file: internal/server/cookie_renewal.go
+  package: ./internal/server
+  tests:
+    - TestKeptSessionHasNoIdleLimit
+    - TestRememberMeExtendsCookie
+  find: |
+    	case s.hostToken(token, x), s.kept(x.Kind, x.TTL):
+  replace: |
+    	case s.hostToken(token, x):

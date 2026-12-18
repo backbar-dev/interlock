@@ -699,7 +699,7 @@ func flip(s string) string {
 func TestSignInAgainKeepsTheRememberedLifetime(t *testing.T) {
 	// Standard build only: the demonstration build serves its own /login page.
 	standardOnly(t)
-	srv, sender := testServerWith(t, func(c *config.Config) { c.SessionRememberTTL = 30 * 24 * time.Hour })
+	srv, sender := testServerWith(t, func(c *config.Config) { c.SessionMaxAge = 30 * 24 * time.Hour })
 	kept, short := newClient(t, srv.Handler()), newClient(t, srv.Handler())
 	loginAs(t, kept, sender, "amy@example.com", url.Values{"remember": {"1"}})
 	loginAs(t, short, sender, "bob@example.com", nil)

@@ -353,7 +353,7 @@ func TestStartDemoGivesTheAccountsTheirRoles(t *testing.T) {
 	cfg := &config.Config{
 		PublicURL: "https://auth.demo.test", Domain: "demo.test", CookieDomain: "demo.test",
 		SessionSecret: []byte("0123456789abcdef0123456789abcdef"), SessionTTL: time.Hour, SessionRenew: time.Minute,
-		SessionRememberTTL: time.Hour, SessionMaxAge: time.Hour, EmailBackend: "capture",
+		SessionMaxAge: time.Hour, EmailBackend: "capture",
 		DataEncryptionKey:    make([]byte, 32),
 		AppRolesFile:         write("app-roles.tsv", "club\tuser\tUser\tclub.{$DOMAIN}\nclub\tadmin\tAdministrator\tclub.{$DOMAIN}\n"),
 		DemoPersonaRolesFile: write("persona-roles.tsv", "admin\tclub\tadmin\nadmin\tclub\tuser\nmember\tclub\tuser\n"),
