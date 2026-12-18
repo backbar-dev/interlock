@@ -188,7 +188,10 @@ func TestGuardWithNoAppFailsClosed(t *testing.T) {
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "user@example.com", nil)
 
-	for _, h := range []map[string]string{nil, {"X-Auth-Policy": "any"}, {"X-Auth-Policy": "domains=example.com"}} {
+	// On an app's address, so that the browser is handed a session there.
+	anyGuard(t, srv)
+	for _, h := range []map[string]string{{}, {"X-Auth-Policy": "any"}, {"X-Auth-Policy": "domains=example.com"}} {
+		h["X-Forwarded-Host"] = "any.example.com"
 		wantDenied(t, fmt.Sprintf("a guard with no app, %v", h), c.get("/verify", h))
 	}
 	if rec := c.get("/verify", anyGuard(t, srv)); rec.Code != http.StatusOK {
@@ -200,7 +203,7 @@ func TestGuardWithNoAppFailsClosed(t *testing.T) {
 	forged := anyGuard(t, srv)
 	forged["X-Auth-Policy"] = "groups=admin"
 	wantDenied(t, "an app beside a policy", c.get("/verify", forged))
-	if rec := newClient(t, srv.Handler()).get("/verify", forged); rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login?") {
+	if rec := newClient(t, srv.Handler()).get("/verify", forged); rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Errorf("an app beside a policy, no session = %d %q, want sign in", rec.Code, rec.Header().Get("Location"))
 	}
 }
@@ -278,7 +281,7 @@ func TestGroupRecheckClearsRevokedPrincipal(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := c.get("/verify", groupGuard(t, srv, "team"))
-	if rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login") {
+	if rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Fatalf("revoked principal = %d %q, want a redirect to sign in", rec.Code, rec.Header().Get("Location"))
 	}
 	if !strings.Contains(rec.Header().Get("Set-Cookie"), "Max-Age=0") {

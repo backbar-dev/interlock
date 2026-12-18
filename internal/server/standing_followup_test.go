@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/backbar-dev/interlock/internal/restoreguard"
-	"github.com/backbar-dev/interlock/internal/session"
 	"github.com/backbar-dev/interlock/internal/store"
 )
 
@@ -215,8 +214,7 @@ func TestStandingNewBrowserNoticeIsHeldBackWhenUnreadable(t *testing.T) {
 }
 
 // A standing that cannot be read refuses a session to start: a person
-// rotating a token, an old-format cookie being converted, and the check
-// itself.
+// rotating a token, and the check itself.
 func TestStandingUnreadableRefusesTheGrantCheck(t *testing.T) {
 	standardOnly(t)
 	srv, sender := testServer(t)
@@ -241,46 +239,6 @@ func TestStandingUnreadableRefusesTheGrantCheck(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/sessions/end-others", nil)
 	if _, live, err := srv.endOthersAndRotate(httptest.NewRecorder(), req, id, srv.now(), func(*store.Session) bool { return true }); err == nil && live {
 		t.Error("a token was rotated while the standing could not be read")
-	}
-	// An old-format cookie is not converted.
-	now := beforeLegacyCutoff(srv)
-	guard := anyGuard(t, srv)
-	old := session.Identity{Email: "dee@example.com", Groups: "user", Iat: now.Add(-time.Minute).Unix(), Auth: now.Add(-time.Hour).Unix()}
-	oc := clientWith(t, srv, legacyCookie(t, srv, old, now.Add(time.Hour)))
-	if rec := oc.get("/verify", guard); rec.Code == http.StatusOK {
-		t.Error("an old-format cookie was converted while the standing could not be read")
-	}
-	if n := liveCount(srv, "dee@example.com"); n != 0 {
-		t.Errorf("%d sessions of dee were started", n)
-	}
-	h.fail.Store(false)
-	oc = clientWith(t, srv, legacyCookie(t, srv, old, now.Add(time.Hour)))
-	if rec := oc.get("/verify", guard); rec.Code != http.StatusOK {
-		t.Errorf("the control, an old-format cookie once the standing can be read = %d", rec.Code)
-	}
-}
-
-// An old-format cookie of a tagged form is refused after access is restored,
-// because the suspension ended every sign-in of the address; the cookie was
-// issued before.
-func TestStandingTaggedOldCookieStaysRefusedAfterTheRestore(t *testing.T) {
-	standardOnly(t)
-	srv, sender := testServer(t)
-	now := beforeLegacyCutoff(srv)
-	guard := anyGuard(t, srv)
-	admin := newClient(t, srv.Handler())
-	loginAs(t, admin, sender, "admin@example.com", nil)
-	old := func(addr string) *client {
-		id := session.Identity{Email: addr, Groups: "user", Iat: now.Add(-time.Hour).Unix(), Auth: now.Add(-time.Hour).Unix()}
-		return clientWith(t, srv, legacyCookie(t, srv, id, now.Add(time.Hour)))
-	}
-	stSuspend(t, admin, "amy@example.com")
-	stRestore(t, admin, "amy@example.com")
-	if rec := old("amy+ward@example.com").get("/verify", guard); rec.Code == http.StatusOK {
-		t.Error("an old cookie of a tagged form, issued before the suspension, was admitted after the restore")
-	}
-	if rec := old("dee@example.com").get("/verify", guard); rec.Code != http.StatusOK {
-		t.Errorf("the control, another address = %d", rec.Code)
 	}
 }
 

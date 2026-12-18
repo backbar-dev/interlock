@@ -17,7 +17,7 @@ import (
 // Raise it only in a release after every server's catalogue declares the new
 // version, since -check-config under GUARD_CONTRACT=enforce then fails for a
 // server whose catalogue is older.
-const guardContractMin = 1
+const guardContractMin = 6
 
 // guardContractShortfall returns the operator's line when the manifest
 // declares an older guard contract than this gateway relies on, or "" when

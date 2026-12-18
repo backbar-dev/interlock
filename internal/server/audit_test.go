@@ -36,7 +36,7 @@ func TestRevokedPrincipalNotRenewed(t *testing.T) {
 	if rec.Code == http.StatusOK {
 		t.Fatal("revoked principal still granted at renewal (access-revocation bypass)")
 	}
-	if ck := c.cookies[session.SessionCookie]; ck != nil {
+	if ck := c.cookieAt(anyGuard(t, srv)["X-Forwarded-Host"], session.SessionCookie); ck != nil {
 		t.Errorf("stale session cookie not cleared after revocation: %v", ck)
 	}
 	// The session itself has ended, not only the cookie.
@@ -240,7 +240,7 @@ func TestPolicyRemovalTakesEffectAtNextRequest(t *testing.T) {
 		if rec.Code == http.StatusOK {
 			t.Fatal("de-listed person still admitted before the scheduled renewal")
 		}
-		if ck := c.cookies[session.SessionCookie]; ck != nil {
+		if ck := c.cookieAt(anyGuard(t, srv)["X-Forwarded-Host"], session.SessionCookie); ck != nil {
 			t.Errorf("de-listed person's session cookie not cleared: %v", ck)
 		}
 	})

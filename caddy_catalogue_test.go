@@ -108,18 +108,18 @@ func TestCaddyCataloguesCarryTheAssertion(t *testing.T) {
 }
 
 // Every guard in the shipped catalogues copies a renewed session cookie to
-// the browser under either name, and every strip removes the session cookie
-// under either name: __Secure-vps_auth_session under TLS, vps_auth_session
-// without it and from the release before the prefix. A catalogue that knew
-// only the plain name would drop every renewal under TLS, so sessions would
-// end at their first expiry, and would pass the __Secure- cookie, an
-// estate-wide credential, to every app. The e2e test proves the chain; this
-// catches a matcher or strip added later that names one.
+// the browser under both of its names, __Host-backbar-session under TLS and
+// backbar-session without it, and names no other cookie in a matcher. A
+// catalogue that knew only the plain name would drop every renewal under
+// TLS, so sessions would end at their first expiry. Every strip still
+// removes the earlier shared cookie, under either of its names. The e2e test
+// proves the chain; this catches a matcher or strip added later that names
+// one.
 func TestCaddyCataloguesKnowBothSessionNames(t *testing.T) {
 	const (
-		plainMatch  = "header Set-Cookie vps_auth_session=*"
-		secureMatch = "header Set-Cookie __Secure-vps_auth_session=*"
-		strip       = `header_up Cookie "(^|;)\s*(__Secure-)?vps_auth_session\s*=[^;]*" ""`
+		plainMatch  = "header Set-Cookie backbar-session=*"
+		secureMatch = "header Set-Cookie __Host-backbar-session=*"
+		strip       = `header_up Cookie "(^|;)\s*((__Secure-)?vps_auth_session|(__Host-)?backbar-(session|state))\s*=[^;]*" ""`
 	)
 	for _, path := range []string{"deploy/auth.caddy", "deploy/standalone/Caddyfile"} {
 		raw, err := os.ReadFile(path)

@@ -9,6 +9,6 @@
   tests:
     - TestSessionCookieWithSpacedNameIsRefused
   find: |
-    	if spacedName(r, m.SessionName()) || spacedName(r, SessionCookie) {
+    			case strings.TrimSpace(k) == name:
   replace: |
-    	if false {
+    			case false:

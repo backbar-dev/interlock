@@ -28,8 +28,13 @@ const testAppRoles = "canteen\tuser\tUser\tcanteen.{$DOMAIN}\n" +
 // from 10.0.0.1.
 func rolesServer(t testing.TB, networks string) (*Server, *captureSender) {
 	t.Helper()
+	return serverWithRoles(t, networks, testAppRoles)
+}
+
+func serverWithRoles(t testing.TB, networks, manifest string) (*Server, *captureSender) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "app-roles.tsv")
-	if err := os.WriteFile(path, []byte(testAppRoles), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ranges, err := config.ParseNetworkRanges(networks)
@@ -115,13 +120,27 @@ func TestRoleGuardRefusesMisconfiguredGuards(t *testing.T) {
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "user@example.com", nil)
 
-	wantDenied(t, "unknown app", c.get("/verify", roleGuard("nope", "")))
 	wantDenied(t, "undeclared role", c.get("/verify", roleGuard("canteen", "editor")))
-	wantDenied(t, "app without a user role", c.get("/verify", roleGuard("orphan", "admin")))
 	wantDenied(t, "a role with no app", c.get("/verify", map[string]string{"X-Auth-Role": "user", "X-Forwarded-Host": "canteen.example.com"}))
 	// A guard that names no app, as the older guards did, is refused.
 	wantDenied(t, "no app", c.get("/verify", map[string]string{"X-Auth-Policy": "any", "X-Forwarded-Host": "canteen.example.com"}))
-	wantDenied(t, "no headers", c.get("/verify", nil))
+	// An address that is no app's in the manifest can never hold a session
+	// (the hand-off gives a session only to an app's address), so a guard
+	// there sends even a person signed in at the sign-in host to sign in,
+	// and admits nobody.
+	wantNoSessionThere(t, "unknown app", c.get("/verify", roleGuard("nope", "")))
+	wantNoSessionThere(t, "app without a user role", c.get("/verify", roleGuard("orphan", "admin")))
+	wantNoSessionThere(t, "no headers", c.get("/verify", nil))
+}
+
+// wantNoSessionThere checks that a guard on an address that cannot hold a
+// session sends the browser to the login page itself, as no hand-off can
+// begin there.
+func wantNoSessionThere(t *testing.T, what string, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	if loc := rec.Header().Get("Location"); rec.Code != http.StatusFound || !strings.Contains(loc, "/login?") {
+		t.Errorf("%s: status %d to %q, want a redirect to the login page", what, rec.Code, loc)
+	}
 }
 
 // A guard asking for a role the manifest does not declare is refused as a
@@ -136,6 +155,11 @@ func TestUndeclaredRoleGuardIsRefusedAsAGuard(t *testing.T) {
 	mustAssign(t, srv, store.RoleAssignment{App: "canteen", Role: "editor", Kind: store.AssignPerson, Ref: "user@example.com", How: store.AssignedByAdmin})
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "user@example.com", nil)
+	// The address's own session comes first, so the request below is the
+	// only one that names the undeclared role.
+	if rec := c.get("/verify", roleGuard("canteen", "user")); rec.Code != http.StatusOK {
+		t.Fatalf("the user role = %d, want 200", rec.Code)
+	}
 	logs := proclogtest.Capture(t)
 
 	wantDenied(t, "undeclared role", c.get("/verify", roleGuard("canteen", "editor")))
@@ -152,7 +176,7 @@ func TestRoleGuardRefusedWhenModelOff(t *testing.T) {
 	srv, sender := testServer(t)
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "user@example.com", nil)
-	wantDenied(t, "no manifest", c.get("/verify", roleGuard("canteen", "")))
+	wantNoSessionThere(t, "no manifest", c.get("/verify", roleGuard("canteen", "")))
 }
 
 func TestAnyRoleAdmitsTheUserRole(t *testing.T) {
@@ -198,12 +222,12 @@ func TestRoleGuardNetworkWithoutSession(t *testing.T) {
 	h := roleGuard("nd", "")
 	h["X-Forwarded-For"] = "10.1.1.1, 203.0.113.9"
 	rec = c.get("/verify", h)
-	if rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login?") {
+	if rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Errorf("outside the network = %d to %q, want a redirect to sign in", rec.Code, rec.Header().Get("Location"))
 	}
 	// A role the network does not hold still needs a sign-in.
 	mustAssign(t, srv, store.RoleAssignment{App: "canteen", Role: "user", Kind: store.AssignGuests})
-	if rec := c.get("/verify", roleGuard("canteen", "")); rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login?") {
+	if rec := c.get("/verify", roleGuard("canteen", "")); rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Errorf("no network role = %d to %q, want sign in", rec.Code, rec.Header().Get("Location"))
 	}
 	// An undeclared app or role is answered as a declared one that nobody
@@ -211,8 +235,8 @@ func TestRoleGuardNetworkWithoutSession(t *testing.T) {
 	// cannot be tried out. Once signed in, it is refused.
 	for _, g := range []map[string]string{roleGuard("nope", ""), roleGuard("canteen", "editor"), roleGuard("enquiries", "admin")} {
 		rec := c.get("/verify", g)
-		loc := rec.Header().Get("Location")
-		if rec.Code != http.StatusFound || !strings.HasSuffix(loc, "&rqr=1") || !strings.Contains(loc, "/login?") {
+		loc := c.signInTarget(rec)
+		if rec.Code != http.StatusFound || !strings.HasSuffix(loc, "&rqr=1") || !isSignIn(loc) {
 			t.Errorf("%v without a session = %d to %q, want sign in with rqr=1 alone", g, rec.Code, loc)
 		}
 	}
@@ -414,7 +438,7 @@ func TestRoleGuardBoundToTheAppsHosts(t *testing.T) {
 			}
 			continue
 		}
-		if loc := rec.Header().Get("Location"); rec.Code != http.StatusFound || !strings.Contains(loc, "/login?") || !strings.HasSuffix(loc, "&rqr=1") {
+		if loc := anon.signInTarget(rec); rec.Code != http.StatusFound || !isSignIn(loc) || !strings.HasSuffix(loc, "&rqr=1") {
 			t.Errorf("network on host %q = %d to %q, want sign in with rqr=1 alone", host, rec.Code, loc)
 		}
 	}
@@ -424,5 +448,5 @@ func TestRoleGuardBoundToTheAppsHosts(t *testing.T) {
 		t.Fatalf("holder on the app's host = %d, want 200", rec.Code)
 	}
 	wantDenied(t, "holder on another app's host", c.get("/verify", withHost(roleGuard("enquiries", ""), "canteen.example.com")))
-	wantDenied(t, "holder with no host", c.get("/verify", withHost(roleGuard("enquiries", ""), "")))
+	wantNoSessionThere(t, "holder with no host", c.get("/verify", withHost(roleGuard("enquiries", ""), "")))
 }

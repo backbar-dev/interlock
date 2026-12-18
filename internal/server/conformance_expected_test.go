@@ -6,28 +6,23 @@ package server
 var interlockExpected = map[string]interlockPin{
 	"Case1": {Result: "pass", Messages: []string{}},
 	"Case2": {Result: "pass", Messages: []string{}},
-	"Case3": {Result: "fail", Messages: []string{
-		"a request with no cookie: want a 302 to /_backbar/start on board.example.test, got 302 \"https://signin.example.test/login?rd=https%3A%2F%2Fboard.example.test%2Fdeep%2Fpage%3Fx%3D1&rqr=1\"",
-		"rd = \"https://board.example.test/deep/page?x=1\", want the path the person asked for",
-		"the redirect has query \"rd=https%3A%2F%2Fboard.example.test%2Fdeep%2Fpage%3Fx%3D1&rqr=1\", want only rd",
-	}},
+	"Case3": {Result: "pass", Messages: []string{}},
 	"Case4": {Result: "pass", Messages: []string{}},
 	"Case5": {Result: "fail", Messages: []string{
-		"Priority = \"\", want High",
-		"the renewal has a Domain: vps_auth_session=<value>; Path=/; Domain=example.test; Max-Age=600; HttpOnly; SameSite=Lax",
-		"the renewal is for \"vps_auth_session\", want __Host-backbar-session",
-		"the renewal lacks priority: vps_auth_session=<value>; Path=/; Domain=example.test; Max-Age=600; HttpOnly; SameSite=Lax",
-		"the renewal lacks secure: vps_auth_session=<value>; Path=/; Domain=example.test; Max-Age=600; HttpOnly; SameSite=Lax",
+		"the renewal is for \"backbar-session\", want __Host-backbar-session",
+		"the renewal lacks secure: backbar-session=<value>; Path=/; Max-Age=600; HttpOnly; SameSite=Lax; Priority=High",
 	}},
-	"Case6": {Result: "fail", Messages: []string{
-		"board's cookie presented at other: admitted with 200",
-		"board's cookie presented at other: the refusal carries Remote-* headers",
-	}},
+	"Case6": {Result: "pass", Messages: []string{}},
 	"Case7": {Result: "fail", Messages: []string{
-		"GET /_backbar/start at board.example.test answered 404, not 302",
+		"the sign-in host refused the app's own origin: the hook is not supported",
+		"the sign-in host's check of \"http://board.example.test\" cannot be exercised, because Mint is unsupported: the hook is not supported",
+		"the sign-in host's check of \"https://board.example.test.evil.example.test\" cannot be exercised, because Mint is unsupported: the hook is not supported",
+		"the sign-in host's check of \"https://board.example.test/path\" cannot be exercised, because Mint is unsupported: the hook is not supported",
+		"the sign-in host's check of \"https://evil.example.test\" cannot be exercised, because Mint is unsupported: the hook is not supported",
+		"the sign-in host's check of \"https://evil.example.test/https://board.example.test\" cannot be exercised, because Mint is unsupported: the hook is not supported",
 	}},
 	"Case8": {Result: "fail", Messages: []string{
-		"GET /_backbar/start at board.example.test answered 404, not 302",
+		"Mint: the hook is not supported",
 	}},
 	"Case9": {Result: "fail", Messages: []string{
 		"a same-origin POST to /_backbar/sign-out answered 404",
@@ -39,31 +34,30 @@ var interlockExpected = map[string]interlockPin{
 		"skipped: the server's data.class is not health",
 	}},
 	"Case14": {Result: "fail", Messages: []string{
-		"GET /_backbar/start at board.example.test answered 404, not 302",
+		"the 302 from /_backbar/start carries [backbar-state=<value>.<value>; Path=/; Max-Age=300; HttpOnly; SameSite=Lax], want the state cookie",
 	}},
 	"Case15": {Result: "fail", Messages: []string{
-		"board.example.test: /_backbar/session with no code answered 404, want a refusal other than 404",
-		"board.example.test: /_backbar/start answered 404, want 302",
 		"board.example.test: GET /_backbar/sign-out answered 404, want a refusal other than 404",
-		"other.example.test: /_backbar/session with no code answered 404, want a refusal other than 404",
-		"other.example.test: /_backbar/start answered 404, want 302",
 		"other.example.test: GET /_backbar/sign-out answered 404, want a refusal other than 404",
 	}},
-	"Case16": {Result: "pass", Messages: []string{}},
-	"Case17": {Result: "skip", Messages: []string{
-		"skipped: the service does not declare network-readers",
+	"Case16": {Result: "skip", Messages: []string{
+		"skipped: the service declares network-readers",
 	}},
-	"Case18": {Result: "skip", Messages: []string{
-		"skipped: the service declares neither network-readers nor cards",
+	"Case17": {Result: "fail", Messages: []string{
+		"the service declares network readers, but its World has no GrantNetwork and AssignNetwork hooks",
 	}},
-	"Case19": {Result: "skip", Messages: []string{
-		"skipped: the service does not declare network-readers",
+	"Case18": {Result: "fail", Messages: []string{
+		"the service declares network readers, but its World has no GrantNetwork and AssignNetwork hooks",
+	}},
+	"Case19": {Result: "fail", Messages: []string{
+		"the service declares network readers, but its World has no GrantNetwork and AssignNetwork hooks",
 	}},
 	"Case20": {Result: "fail", Messages: []string{
-		"the service set a cookie with a Domain: vps_auth_session=<value>; Path=/; Domain=example.test; Max-Age=600; HttpOnly; SameSite=Lax",
+		"the session value under the name backbar-session: admitted with 200",
+		"the session value under the name backbar-session: the refusal carries Remote-* headers",
 	}},
 	"Case21": {Result: "fail", Messages: []string{
-		"GET /_backbar/start at board.example.test answered 404, not 302",
+		"Mint: the hook is not supported",
 	}},
 	"Case22": {Result: "fail", Messages: []string{
 		"the control, a same-origin POST, answered 404",
@@ -81,12 +75,13 @@ var interlockExpected = map[string]interlockPin{
 		"a signed-in person on a route that admits network: admitted with 200",
 		"a signed-in person on a route that admits network: the refusal carries Remote-* headers",
 		"a signed-in person on a route that admits network: want 403 or a denied page, never sign-in, got 200 \"\"",
+		"the service declares cards, but its World has no CardSession hook",
 	}},
 	"Case25": {Result: "fail", Messages: []string{
 		"Remote-User = \"alice@example.test\", want an opaque key with no colon that differs from the address",
 		"an account created again for the same address has the old key \"alice@example.test\"",
 	}},
-	"Case26": {Result: "skip", Messages: []string{
-		"skipped: the service declares neither network-readers nor cards",
+	"Case26": {Result: "fail", Messages: []string{
+		"the service declares network readers, but its World has no GrantNetwork and AssignNetwork hooks",
 	}},
 }

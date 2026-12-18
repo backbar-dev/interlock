@@ -193,7 +193,3 @@ are not settings, and each is documented where it is enforced:
   still sign in after a proof of work, rather than being refused (G60).
 - A card-use webhook saved with an `http://` address is still called, with
   a warning in the log (G71).
-- Until the old session format is retired, the gateway still converts a
-  validly signed old-format cookie into a session (G38). During that time
-  `SESSION_SECRET` can sign a session as well as the short-lived cookies, so
-  it must be treated as a session-signing key (see SECURITY.md).

@@ -640,8 +640,8 @@ func TestCardSessionSignsOutAsBefore(t *testing.T) {
 }
 
 // Nothing the browser sends makes a session fresher: not a form field, not
-// the new token that signing out on every other device gives, not renewal,
-// and not an old-format cookie claiming a recent sign-in that it cannot sign.
+// the new token that signing out on every other device gives, and not
+// renewal.
 func TestFreshnessCannotBeClaimed(t *testing.T) {
 	// Standard build only: uses the admin pages, which the demonstration build does not route.
 	standardOnly(t)
@@ -678,24 +678,6 @@ func TestFreshnessCannotBeClaimed(t *testing.T) {
 	verifyAny(t, srv, laptop)
 	if rec := laptop.get("/sessions?confirm=others", nil); rec.Header().Get("Location") != reauthTo(confirmOthersURL, whySessions) {
 		t.Errorf("a renewed session = %d to %q", rec.Code, rec.Header().Get("Location"))
-	}
-
-	// An old-format cookie keeps the sign-in time it was signed with, and one
-	// altered to claim a recent sign-in is no session at all. Old cookies
-	// were issued only before legacyCutoff, so the clock goes back there.
-	advance(clock, legacyCutoff.Add(-time.Hour).Sub(srv.now()))
-	now := srv.now()
-	old := session.Identity{Email: "amy@example.com", Groups: "user", Iat: now.Add(-time.Minute).Unix(), Auth: now.Add(-time.Hour).Unix(), TTL: 3600}
-	c := clientWith(t, srv, legacyCookie(t, srv, old, time.Unix(old.Iat+old.TTL, 0)))
-	if rec := c.get("/sessions?confirm=others", nil); rec.Header().Get("Location") != reauthTo(confirmOthersURL, whySessions) {
-		t.Errorf("an old cookie an hour from its sign-in = %d to %q", rec.Code, rec.Header().Get("Location"))
-	}
-	recent := old
-	recent.Auth = now.Unix()
-	ck := legacyCookie(t, srv, recent, time.Unix(recent.Iat+recent.TTL, 0))
-	ck.Value = ck.Value[:len(ck.Value)-2] + flip(ck.Value[len(ck.Value)-2:])
-	if rec := clientWith(t, srv, ck).get("/sessions?confirm=others", nil); rec.Header().Get("Location") != signInTo("https://auth.example.com/sessions") {
-		t.Errorf("an altered old cookie = %d to %q", rec.Code, rec.Header().Get("Location"))
 	}
 }
 

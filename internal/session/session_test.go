@@ -217,10 +217,10 @@ func TestDuplicateSessionCookieIsRefused(t *testing.T) {
 }
 
 // F2 of the break test of 15 December 2026: a session cookie whose name has
-// white space before its "=" ("vps_auth_session =x") is read by Go's parser
+// white space before its "=" ("backbar-session =x") is read by Go's parser
 // as the session, but a guard's strip before guard contract 4 leaves it for
-// the app. The gateway refuses it, under either name and beside a genuine
-// cookie too, so that it never admits a request that carries one.
+// the app. The gateway refuses it, beside a genuine cookie too, so that it
+// never admits a request that carries one.
 func TestSessionCookieWithSpacedNameIsRefused(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 	for _, secure := range []bool{false, true} {
@@ -245,7 +245,6 @@ func TestSessionCookieWithSpacedNameIsRefused(t *testing.T) {
 			name + "\t=" + tok,
 			"a=b; " + name + "  =" + tok,
 			name + "=" + tok + "; " + name + " =x",
-			name + "=" + tok + "; " + SessionCookie + " =x",
 		} {
 			if read(h) {
 				t.Errorf("secure %v: %q was read as a session", secure, strings.Replace(h, tok, "<token>", 1))

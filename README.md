@@ -217,17 +217,26 @@ does its own per-feature authorization from them.
 > audit refuses a shared one. The single `caddy` network in `deploy/` is a
 > shortened sample, not that layout.
 >
-> **The session cookie never reaches the app.** It's scoped to `.<domain>`, so
-> the browser sends it to every app subdomain, and the gate would otherwise
-> pass it through to the backend. Since the cookie is an estate-wide bearer
-> credential (ended only by signing out on every device), an app that received it
-> could replay it against every other app. Each guard therefore strips the
-> session cookie from the upstream request automatically, under its name under
-> TLS, `__Secure-vps_auth_session`, and its plain name `vps_auth_session` (via the
-> `strip_auth_cookie` snippet folded into it), leaving the app's own cookies
-> intact. Apps take identity from the `Remote-*` headers, never the cookie. If you
-> hand-roll a guarded `reverse_proxy`, `import strip_auth_cookie` inside it; for a
-> public route, import `strip_public` instead (below).
+> **The session cookie never reaches the app.** Each app address holds its
+> own host-only session cookie, `__Host-backbar-session` under TLS and
+> `backbar-session` without it, which the hand-off under `/_backbar/` gives
+> it. Each guard strips that cookie, the hand-off's state cookie
+> (`__Host-backbar-state`) and the earlier shared cookie
+> (`__Secure-vps_auth_session` and `vps_auth_session`) from the upstream
+> request, through the `strip_auth_cookie` snippet folded into it, and leaves
+> the app's own cookies intact. Apps take identity from the `Remote-*`
+> headers, never the cookie. If you hand-roll a guarded `reverse_proxy`,
+> `import strip_auth_cookie` inside it; for a public route, import
+> `strip_public` instead (below).
+>
+> **`/_backbar` must reach the gateway on every handle of a guarded host.**
+> Every guard imports `backbar_paths` after `strip_client_identity`, and
+> `public_route` imports it last, so a host where every `handle` holds a
+> guard or `public_route` needs nothing more. A `handle` that holds neither
+> must import `backbar_paths` as the first line of a `route` inside that
+> `handle`. An import at the top of the site block does not work, because
+> Caddy runs `handle` before `route`, and a second matcher of the same name
+> refuses to load.
 
 #### Per-app access
 
@@ -352,14 +361,15 @@ out at its original expiry. The gate adds the gateway's own cookie (matched by
 name, under either name) to the response the browser receives, alongside any
 cookie the app sets.
 
-**Release order for the `__Secure-` session cookie.** Under TLS the session
-cookie is `__Secure-vps_auth_session`. Each server's copy of `auth.caddy`
-must match and strip that name, as `deploy/auth.caddy` does, before the
-server takes a gateway release that sets it: otherwise the guards drop every
-renewal, so sessions end at their first expiry, and pass the cookie to the
-apps. The new lines also work with an older gateway, so ship them first. A
-server's CI that runs `scripts/e2e.sh` against its copy fails until it has
-them.
+**Release order for the hand-off (guard contract 6).** Each server's copy
+of `auth.caddy` must send `/_backbar/` to the gateway on every guarded
+address, match the renewal of `__Host-backbar-session`, and strip the new
+cookie names, as `deploy/auth.caddy` does, when the server takes a gateway
+release that gives each address its own session: otherwise no address can be
+given its session, and everyone is sent back to sign in. The gateway refuses
+to start under `GUARD_CONTRACT=enforce` with a manifest that declares an
+earlier contract. A server's CI that runs `scripts/e2e.sh` against its copy
+fails until it has them.
 
 **Early hint and decline.** When a role is held only by domain groups, the
 login page shows their domains ("This page is for `example.org` email
@@ -605,7 +615,7 @@ The command prints one line of JSON with the session cookie's name, its
 value, its expiry and the gateway's public address:
 
 ```json
-{"cookie":"__Secure-vps_auth_session","value":"…","expires":"2026-12-07T09:02:00Z","public_url":"https://auth.example.org"}
+{"cookie":"__Host-backbar-session","value":"…","expires":"2026-12-07T09:02:00Z","public_url":"https://auth.example.org"}
 ```
 
 The session lasts two minutes, is never renewed, and is refused at every
@@ -794,6 +804,16 @@ scheme, client-address and client-certificate headers that frameworks read,
 such as `X-Script-Name`, `Client-IP` and `X-Forwarded-Client-Cert`. The list
 cannot be complete, so an app should read only the gateway's `Remote-*`
 headers and Caddy's own `X-Forwarded-For`, `-Proto` and `-Host`.
+
+**Version 6.** This release ships guard contract 6 and needs 6, because the
+gateway no longer reads the earlier shared session cookie. Version 6 changes
+three things. Every guard, after `strip_client_identity`, and `public_route`,
+last, send `/_backbar`, and every path under it, to the gateway
+(`backbar_paths`). Every renewal matcher names
+`__Host-backbar-session`, and `backbar-session` without TLS. Both strips also
+remove `__Host-backbar-session` and `__Host-backbar-state`, and their names
+without TLS, so that neither an address's session nor a hand-off's state
+reaches an app.
 
 #### Rotating the data key
 
@@ -1186,27 +1206,15 @@ needs one gateway process per database, which the gateway enforces. Expired
 rows are deleted at most once an hour, and the last-seen time is written at
 most every five minutes.
 
-**Upgrading from signed-cookie sessions signs nobody out.** A valid cookie from
-an earlier release is checked as before (including any "sign out on every
-device", removed passkey or withdrawn card), then becomes a session row at its
-next request, keeping its sign-in time and lifetime, and `/verify` hands the
-browser the new cookie. Only an old cookie whose sign-in, issue time and
-admin step are before 30 November 2026 12:00 UTC, and whose lifetime and
-expiry are no longer than a genuine cookie's, is converted: every server had
-stopped issuing them by then, so any other could only have been signed with a
-leaked `SESSION_SECRET`. No old cookie can be converted after 30 December
-2026 12:00 UTC, when the last genuine one has expired, and a release after
-6 January 2027 removes the conversion.
-Rolling back to an earlier release signs out everyone whose cookie has been
-converted.
+**A signed cookie from before the sessions table admits nobody.** The
+conversion of such cookies into sessions has been removed, so a browser that
+still holds one signs in again.
 
-**Under TLS the gateway reads the session only under
-`__Secure-vps_auth_session`.** A cookie under the plain name,
-`vps_auth_session`, which any host on the cookie domain can set, even over
-plain HTTP, is never a session under TLS. The release before the prefix set
-the plain name, so a browser that still holds only that cookie is asked to
-sign in again. Update each server's `auth.caddy` first (see the release order
-above).
+**Moving to a host-only session cookie at each address signs everyone out
+once.** The earlier shared cookie, `__Secure-vps_auth_session` with Domain on
+the parent domain, is no longer read, so each person signs in again after the
+upgrade. Rolling back to an earlier release signs out everyone who signed in
+after the upgrade.
 
 ### Staying signed in
 

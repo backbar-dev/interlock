@@ -1,4 +1,4 @@
-# guard-contract: 5
+# guard-contract: 6
 #
 # The guard contract of this catalogue; see the first line of
 # deploy/auth.caddy. It must stay the first line, and app-roles.tsv beside it
@@ -53,8 +53,8 @@
 		header_up X-Auth-Role "{args[1]}"
 		@renewed {
 			status 2xx
-			header Set-Cookie vps_auth_session=*
-			header Set-Cookie __Secure-vps_auth_session=*
+			header Set-Cookie backbar-session=*
+			header Set-Cookie __Host-backbar-session=*
 		}
 		handle_response @renewed {
 			request_header Remote-User {http.reverse_proxy.header.Remote-User}
@@ -75,6 +75,19 @@
 	}
 }
 
+# Send /_backbar, and every path under it, to the gateway: the hand-off that
+# gives an address its own session cookie, in any ASCII case and after
+# decoding (A10.3). Every guard imports it after strip_client_identity, and
+# public_route imports it last, so a host where every handle holds a guard
+# or public_route needs nothing more. A handle that holds neither must
+# import it as the first line of a route inside that handle. An import at
+# the top of the site block does not work: Caddy runs handle before route,
+# and a second matcher of the same name refuses to load.
+(backbar_paths) {
+	@backbar_paths path_regexp backbar_paths (?i)^/_backbar(/.*)?$
+	reverse_proxy @backbar_paths {vars.scaffold_gateway}
+}
+
 # A person who holds a role in an app. Args: app, role, upstream, e.g.
 #   import role "enquiries" "admin" fellows:8080
 # The app and role must be declared in the gateway's app roles manifest, or
@@ -84,6 +97,7 @@
 (role) {
 	route {
 		import strip_client_identity
+		import backbar_paths
 		request_header -Remote-Roles
 		request_header -Remote-Assertion
 		request_header -Remote-Assertion-ML-DSA-87
@@ -99,21 +113,17 @@
 	}
 }
 
-# Strip the shared session cookie before the request reaches an app backend. The
-# session cookie is scoped to .<domain>, so the browser sends it to every
-# subdomain, and forward_auth proxies the original request (cookies included)
-# upstream. Without this strip, every protected app backend would receive a live,
-# estate-wide bearer credential it doesn't need, and a single compromised or
-# malicious app could replay it against every other app as that user (there is no
-# per-session revocation to stop it). Apps must take identity ONLY from the
-# Remote-* headers -- which forward_auth sets and Caddy strips from client input
-# -- never from the cookie. The guards above import this automatically; it is
-# also exposed for a hand-rolled reverse_proxy. It removes only the session
-# cookie, under its name under TLS, __Secure-vps_auth_session, and its plain
-# name, which development uses and the release before the prefix set, leaving
-# the app's own cookies intact.
+# Strip the gateway's cookies before the request reaches an app backend: the
+# address's own session cookie, __Host-backbar-session, and a hand-off's
+# state, __Host-backbar-state (without TLS, backbar-session and
+# backbar-state), and the earlier shared session cookie under both of its
+# names, __Secure-vps_auth_session and vps_auth_session, which a browser may
+# still hold. Apps must take identity ONLY from the Remote-* headers, which
+# the guard sets and Caddy strips from client input, never from a cookie.
+# The guards above import this automatically; it is also exposed for a
+# hand-rolled reverse_proxy. It leaves the app's own cookies intact.
 (strip_auth_cookie) {
-	header_up Cookie "(^|;)\s*(__Secure-)?vps_auth_session\s*=[^;]*" ""
+	header_up Cookie "(^|;)\s*((__Secure-)?vps_auth_session|(__Host-)?backbar-(session|state))\s*=[^;]*" ""
 }
 
 # For a PUBLIC route: import inside its reverse_proxy, in place of
@@ -124,7 +134,7 @@
 # header and X-Reader. Never use it inside a guard: there the Remote-* headers are the
 # gateway's own and must reach the app. Proven by e2e/chain_test.go.
 (strip_public) {
-	header_up Cookie "(^|;)\s*(__Secure-)?vps_auth_session\s*=[^;]*" ""
+	header_up Cookie "(^|;)\s*((__Secure-)?vps_auth_session|(__Host-)?backbar-(session|state))\s*=[^;]*" ""
 	header_up -Remote-User
 	header_up -Remote-Email
 	header_up -Remote-Groups
@@ -231,6 +241,7 @@
 	request_header @backbar_upgrade_ok Connection Upgrade
 	request_header @backbar_no_upgrade -Connection
 	request_header -X-Forwarded-*
+	import backbar_paths
 }
 
 # Delete any client-supplied identity headers from the request BEFORE forward_auth

@@ -23,6 +23,8 @@ const (
 	refusedOrigin         = "origin"           // a public form posted from another origin
 	refusedAdminOrigin    = "admin origin"     // an admin post from another origin
 	refusedAdminFormToken = "admin form token" // an admin post whose form token failed
+	refusedRedirect       = "return address"   // a hand-off to an address this server does not serve
+	refusedHandoff        = "hand-off"         // a hand-off code refused at an app address
 )
 
 // Each kind may log refusalLogBurst lines in each refusalLogWindow, and one

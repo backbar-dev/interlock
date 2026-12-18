@@ -294,7 +294,7 @@ func (s *Server) isOpenHost(ctx context.Context, rd string) bool {
 // destinationHost is the lower-case host of a destination on the domain, or
 // "" for one that ValidateRedirect refuses.
 func (s *Server) destinationHost(rd string) string {
-	target, ok := authz.ValidateRedirect(rd, s.cfg.Domain)
+	target, ok := authz.ValidateRedirect(s.unwrapHandoff(rd), s.cfg.Domain)
 	if !ok {
 		return ""
 	}

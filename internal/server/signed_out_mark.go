@@ -31,14 +31,21 @@ func (s *Server) recordEnded(ctx context.Context, rows []store.Session, now time
 		return
 	}
 	xs := make([]store.EndedSession, 0, len(rows))
+	l := s.live
+	l.mu.RLock()
 	for _, x := range rows {
 		xs = append(xs, store.EndedSession{Hash: x.Hash, At: now, Until: x.Expires})
+		// Each app address's own cookie for the session is marked too, so
+		// that a browser sent to sign in from an address learns of it.
+		for _, h := range l.addrsOf[x.ID] {
+			xs = append(xs, store.EndedSession{Hash: []byte(h), At: now, Until: x.Expires})
+		}
 	}
+	l.mu.RUnlock()
 	if err := s.store.RecordEndedSessions(ctx, xs); err != nil {
 		slog.Error("record ended sessions", "err", logErr(err))
 		return
 	}
-	l := s.live
 	l.mu.Lock()
 	for _, x := range xs {
 		// The latest ending wins: a session recorded as ended whose deletion
@@ -53,10 +60,9 @@ func (s *Server) recordEnded(ctx context.Context, rows []store.Session, now time
 
 // endedAt reports when the session the request's cookie names was ended, if
 // it was ended rather than left to expire and would not yet have expired.
-// An old-format cookie is never looked up.
 func (s *Server) endedAt(r *http.Request, now time.Time) (time.Time, bool) {
 	value, ok := s.sessions.SessionToken(r)
-	if !ok || session.IsLegacy(value) {
+	if !ok {
 		return time.Time{}, false
 	}
 	h := session.TokenHash(value)

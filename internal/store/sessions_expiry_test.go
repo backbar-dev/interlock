@@ -12,7 +12,7 @@ func sessionAt(hash string, expires time.Time) Session {
 }
 
 // A session is live until the second it expires: at that second it is no
-// longer listed, and a record of a converted cookie is the same. The listing
+// longer listed. The listing
 // is what the gateway loads sessions from, so a boundary that includes the
 // expiry second would give a session one second more than it was granted.
 func TestSessionsAreNotListedAtTheirExpiry(t *testing.T) {
@@ -20,10 +20,6 @@ func TestSessionsAreNotListedAtTheirExpiry(t *testing.T) {
 	ctx := context.Background()
 	exp := time.Unix(1_800_000_000, 0)
 	if _, err := s.CreateSession(ctx, sessionAt("s", exp)); err != nil {
-		t.Fatal(err)
-	}
-	// A conversion record is stored with the session it made, which lasts as long.
-	if _, _, err := s.CreateMigratedSession(ctx, sessionAt("m", exp), exp); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
@@ -34,12 +30,8 @@ func TestSessionsAreNotListedAtTheirExpiry(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		mig, err := s.ListMigratedSessions(ctx, c.at)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(rows) != 2*c.want || len(mig) != c.want {
-			t.Errorf("at expiry%+ds: %d sessions and %d conversion records listed, want %d and %d", c.at.Unix()-exp.Unix(), len(rows), len(mig), 2*c.want, c.want)
+		if len(rows) != c.want {
+			t.Errorf("at expiry%+ds: %d sessions listed, want %d", c.at.Unix()-exp.Unix(), len(rows), c.want)
 		}
 	}
 }

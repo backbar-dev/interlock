@@ -3,60 +3,11 @@
 package server
 
 import (
-	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/backbar-dev/interlock/internal/session"
 )
-
-// P6: legacy and odd cookie shapes never hold the admin tier.
-func TestReviewLegacyAdminCookies(t *testing.T) {
-	// Standard build only: uses the admin pages, which the demonstration build does not route.
-	standardOnly(t)
-	srv, _ := testServer(t)
-	srv.cfg.TOTPEnabled = true
-	now := beforeLegacyCutoff(srv)
-	cases := []struct {
-		name string
-		g    session.Identity
-		want bool
-	}{
-		{"main TOTP=true Auth 1h", session.Identity{Email: "admin@example.com", Groups: "admin", TOTP: true, Auth: now.Add(-time.Hour).Unix()}, true},
-		{"main TOTP=true Auth 13h", session.Identity{Email: "admin@example.com", Groups: "admin", TOTP: true, Auth: now.Add(-13 * time.Hour).Unix()}, false},
-		{"TOTP=true Auth=1", session.Identity{Email: "admin@example.com", Groups: "admin", TOTP: true, Auth: 1}, false},
-		{"TOTP=false Step now", session.Identity{Email: "admin@example.com", Groups: "admin", Step: now.Unix(), Auth: now.Unix()}, false},
-		{"TOTP=true Step 13h Auth now", session.Identity{Email: "admin@example.com", Groups: "admin", TOTP: true, Step: now.Add(-13 * time.Hour).Unix(), Auth: now.Unix()}, false},
-		{"TOTP=false Auth now", session.Identity{Email: "admin@example.com", Groups: "admin", Auth: now.Unix()}, false},
-	}
-	for _, tc := range cases {
-		// The same shapes as a session started now, and as an old-format
-		// cookie converted at the upgrade.
-		for _, kind := range []string{"row", "old cookie"} {
-			c := mintSession(t, srv, tc.g, time.Hour)
-			if kind == "old cookie" {
-				id := tc.g
-				id.Iat = now.Unix()
-				c = clientWith(t, srv, legacyCookie(t, srv, id, now.Add(time.Hour)))
-			}
-			a := c.get("/admin/", nil)
-			v := c.get("/verify", anyGuard(t, srv))
-			groups := ""
-			if ck := c.cookies[session.SessionCookie]; ck != nil {
-				if id, ok := readWith(srv, ck); ok {
-					groups = id.Groups
-				}
-			}
-			got := strings.HasPrefix(groups, "admin") && a.Code == http.StatusOK
-			t.Logf("%-30s %-10s admin=%d verify=%d groups=%q", tc.name, kind, a.Code, v.Code, groups)
-			if got != tc.want {
-				t.Errorf("%s (%s): admin tier held=%v, want %v", tc.name, kind, got, tc.want)
-			}
-		}
-	}
-}
 
 // P7: the admin door's rd cannot leave the domain.
 func TestReviewDoorRedirects(t *testing.T) {

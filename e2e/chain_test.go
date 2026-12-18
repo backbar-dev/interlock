@@ -41,13 +41,12 @@ import (
 
 	"github.com/backbar-dev/interlock/internal/passkey/passkeytest"
 	"github.com/backbar-dev/interlock/internal/secretbox"
-	"github.com/backbar-dev/interlock/internal/session"
 )
 
 const (
 	domain    = "e2e.test"
 	authHost  = "https://auth." + domain
-	cookieKey = "vps_auth_session"
+	cookieKey = "backbar-session"
 )
 
 var (
@@ -62,13 +61,16 @@ func envOr(k, def string) string {
 	return def
 }
 
-// browser is a cookie-carrying client that never follows redirects, so each
-// hop can be inspected, and that sends every connection to the test Caddy
+// browser is a cookie-carrying client that follows no redirect but a
+// hand-off's, so each other hop can be inspected, and that sends every connection to the test Caddy
 // whatever the host name.
 type browser struct {
 	t   *testing.T
 	c   *http.Client
 	jar *cookiejar.Jar
+	// stepHandoff stops do following a hand-off's hops, for a test that
+	// inspects each one.
+	stepHandoff bool
 }
 
 func newBrowser(t *testing.T) *browser {
@@ -135,7 +137,52 @@ func (b *browser) do(method, target string, form url.Values, hdr map[string]stri
 	}
 	defer res.Body.Close()
 	data, _ := io.ReadAll(res.Body)
-	return reply{status: res.StatusCode, header: res.Header, body: string(data)}
+	r := reply{status: res.StatusCode, header: res.Header, body: string(data)}
+	if b.stepHandoff {
+		return r
+	}
+	return b.followHandoff(req.URL, r)
+}
+
+// signInVia is the start of the sign-in page's address for a browser sent
+// to sign in from the app address origin: its rd is the sign-in host's
+// hand-off for that origin, followed by the state's hash.
+func signInVia(origin string) string {
+	return authHost + "/login?rd=" + url.QueryEscape(authHost+"/_backbar/hand-off?rd="+url.QueryEscape(origin)+"&state=")
+}
+
+// followHandoff follows the hops of a hand-off (A10.3), as a browser does,
+// and returns the reply of the last hop: the redirect that leaves
+// /_backbar, or the first answer that is not a redirect. When the hand-off
+// began at the address the request asked for (a guard sent the browser to
+// sign in there), the browser is also followed back to the page, as a
+// browser would be.
+func (b *browser) followHandoff(from *url.URL, r reply) reply {
+	b.t.Helper()
+	handed := false
+	for range 5 {
+		u, err := url.Parse(r.location())
+		if r.status != http.StatusFound || err != nil {
+			return r
+		}
+		if !strings.HasPrefix(u.Path, "/_backbar/") {
+			if !handed || u.Host != from.Host || strings.HasPrefix(from.Path, "/_backbar/") {
+				return r
+			}
+			handed = false
+		}
+		if u.Path == "/_backbar/session" {
+			handed = true
+		}
+		res, err := b.c.Get(u.String())
+		if err != nil {
+			b.t.Fatalf("GET %s: %v", u, err)
+		}
+		data, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		r = reply{status: res.StatusCode, header: res.Header, body: string(data)}
+	}
+	return r
 }
 
 func (b *browser) get(target string, hdr map[string]string) reply {
@@ -165,32 +212,6 @@ func (b *browser) cookie(host, name string) string {
 func (b *browser) setCookie(host, name, value string) {
 	u, _ := url.Parse("https://" + host + "/")
 	b.jar.SetCookies(u, []*http.Cookie{{Name: name, Value: value, Path: "/"}})
-}
-
-// oldCookieIssued is when the old-format cookies these tests mint claim to
-// have been issued: an hour before the gateway's legacyCutoff (30 November
-// 2026 12:00 UTC), since the gateway refuses an old cookie issued later as a
-// forgery. Each is minted as a build before the sessions table did, for
-// oldCookieTTL (the longest lifetime a genuine one could hold), so it
-// expires at oldCookieIssued plus oldCookieTTL, 30 December 2026 11:00 UTC.
-// No old cookie can be converted after that, so the tests that need one skip
-// from then until the conversion is removed after 6 January 2027.
-var oldCookieIssued = time.Date(2026, time.November, 30, 11, 0, 0, 0, time.UTC)
-
-const oldCookieTTL = 720 * time.Hour
-
-// mintOldCookie is an old-format session cookie for email, signed in an
-// hour before oldCookieIssued, as the gateway's legacy conversion accepts.
-func mintOldCookie(t *testing.T, m *session.Manager, email string) string {
-	t.Helper()
-	if time.Now().Add(15 * time.Minute).After(oldCookieIssued.Add(oldCookieTTL)) {
-		t.Skip("no old-format cookie can be converted after 30 December 2026 11:00 UTC; remove this test with the conversion, after 6 January 2027")
-	}
-	v, err := m.EncodeLegacySession(session.Identity{Email: email, Groups: "user", Iat: oldCookieIssued.Unix(), Auth: oldCookieIssued.Add(-time.Hour).Unix(), TTL: int64(oldCookieTTL.Seconds())}, oldCookieIssued.Add(oldCookieTTL))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return v
 }
 
 var reHidden = regexp.MustCompile(`<input type="hidden" name="([^"]+)" value="([^"]*)">`)
@@ -403,10 +424,22 @@ func TestChain(t *testing.T) {
 	alice := newBrowser(t) // a member of staff at example.org
 
 	t.Run("an unauthenticated request is sent to sign in, with its destination", func(t *testing.T) {
-		r := newBrowser(t).get("https://app."+domain+"/secret?q=1", nil)
-		want := authHost + "/login?rd=" + url.QueryEscape("https://app."+domain+"/secret?q=1")
+		b := newBrowser(t)
+		b.stepHandoff = true
+		r := b.get("https://app."+domain+"/secret?q=1", nil)
+		first := "https://app." + domain + "/_backbar/start?rd=" + url.QueryEscape("/secret?q=1")
+		// This fixture adds its own cookie to every response (e2e/Caddyfile).
+		cookies := r.header.Values("Set-Cookie")
+		if r.status != http.StatusFound || r.location() != first || len(cookies) != 1 || cookies[0] != "app_own=set-by-app; Path=/" {
+			t.Fatalf("guard: %d to %q with %d cookies, want %q and only the app cookie", r.status, r.location(), len(cookies), first)
+		}
+		b.stepHandoff = false
+		r = b.get(r.location(), nil)
+		// The sign-in returns to the address's hand-off, whose state cookie
+		// holds the path (A10.3).
+		want := signInVia("https://app." + domain)
 		// The role guard's hint follows; see roleLoginHint.
-		if r.status != http.StatusFound || !strings.HasPrefix(r.location(), want+"&") {
+		if r.status != http.StatusFound || !strings.HasPrefix(r.location(), want) || !strings.Contains(r.location(), "&rqr=1") {
 			t.Fatalf("got %d to %q, want 302 to %q and the guard's hint", r.status, r.location(), want)
 		}
 	})
@@ -415,7 +448,7 @@ func TestChain(t *testing.T) {
 		r := newBrowser(t).get("https://app."+domain+"/x", map[string]string{
 			"X-Forwarded-Host": "evil.example", "X-Forwarded-Proto": "http", "X-Forwarded-Uri": "/stolen",
 		})
-		if !strings.Contains(r.location(), url.QueryEscape("https://app."+domain+"/x")) {
+		if !strings.HasPrefix(r.location(), signInVia("https://app."+domain)) || strings.Contains(r.location(), "evil") {
 			t.Fatalf("destination taken from forged headers: %q", r.location())
 		}
 	})
@@ -561,10 +594,14 @@ func TestChain(t *testing.T) {
 		if len(sc) != 1 {
 			t.Fatalf("session Set-Cookie lines: %v", sc)
 		}
-		for _, attr := range []string{"Domain=" + domain, "HttpOnly", "SameSite=Lax", "Path=/"} {
+		for _, attr := range []string{"HttpOnly", "SameSite=Lax", "Path=/"} {
 			if !strings.Contains(sc[0], attr) {
 				t.Errorf("session cookie lacks %s: %s", attr, sc[0])
 			}
+		}
+		// The address's own cookie, host-only (A10.3).
+		if strings.Contains(sc[0], "Domain=") {
+			t.Errorf("the session cookie carries a Domain: %s", sc[0])
 		}
 		alice.setCookie("app."+domain, "app_own", "kept")
 		h := appSees(t, alice.get("https://app."+domain+"/after", withUnderscores(map[string]string{
@@ -651,48 +688,37 @@ func TestChain(t *testing.T) {
 		}
 	})
 
-	t.Run("a session cookie from before the sessions table is converted, and the browser keeps the new one", func(t *testing.T) {
-		// The cookie every earlier release issued: the whole identity in a
-		// signed envelope. Upgrading must sign nobody out.
-		m := session.NewManager([]byte(os.Getenv("E2E_SESSION_SECRET")), 10*time.Minute, 3*time.Second, "."+domain, false)
-		old := mintOldCookie(t, m, "alice@example.org")
+	t.Run("a session cookie under an earlier shared name admits nobody", func(t *testing.T) {
+		// The earlier shared cookie, set with Domain on the parent domain, is
+		// no longer read: a browser that holds one signs in again.
+		old := "eyJlbWFpbCI6ImFsaWNlQGV4YW1wbGUub3JnIn0.c2lnbmF0dXJl"
 		b := newBrowser(t)
 		u, _ := url.Parse(authHost + "/")
-		b.jar.SetCookies(u, []*http.Cookie{{Name: cookieKey, Value: old, Path: "/", Domain: domain}})
-		r := b.get("https://app."+domain+"/", nil)
-		if h := appSees(t, r); h.Get("Remote-User") != "alice@example.org" {
-			t.Fatalf("the converted session reached the app as %q", h.Get("Remote-User"))
+		b.jar.SetCookies(u, []*http.Cookie{{Name: "vps_auth_session", Value: old, Path: "/", Domain: domain}})
+		if r := b.get("https://app."+domain+"/", nil); r.status != http.StatusFound || !strings.HasPrefix(r.location(), authHost+"/login?") {
+			t.Fatalf("an earlier shared cookie: %d to %q, want sign-in", r.status, r.location())
 		}
-		if sc := r.setCookies(cookieKey); len(sc) != 1 || strings.Contains(strings.SplitN(strings.TrimPrefix(sc[0], cookieKey+"="), ";", 2)[0], ".") {
-			t.Fatalf("the converted session's cookie did not reach the browser: %v", r.header.Values("Set-Cookie"))
-		}
-		if now := b.cookie("app."+domain, cookieKey); now == old || now == "" {
-			t.Fatal("the browser still holds the old cookie")
-		}
-		appSees(t, b.get("https://app."+domain+"/", nil))
 	})
 
-	t.Run("a session from before the release that is no longer staff carries over as a guest's", func(t *testing.T) {
-		// As on a guest-only server under ALLOWED_EMAIL_DOMAINS=*: a staff session of an
-		// address at no staff domain, begun before this gateway first ran.
-		// It is not signed out: it becomes a guest's, reaching the public app
-		// with the guests' role and nothing else.
-		m := session.NewManager([]byte(os.Getenv("E2E_SESSION_SECRET")), 10*time.Minute, 3*time.Second, "."+domain, false)
-		old := mintOldCookie(t, m, "member.of.public@outside.example")
+	t.Run("/_backbar reaches the gateway beside a public catch-all", func(t *testing.T) {
 		b := newBrowser(t)
-		u, _ := url.Parse(authHost + "/")
-		b.jar.SetCookies(u, []*http.Cookie{{Name: cookieKey, Value: old, Path: "/", Domain: domain}})
-		h := appSees(t, b.get("https://open."+domain+"/", nil))
-		if h.Get("Remote-User") != "member.of.public@outside.example" || h.Get("Remote-Roles") != "user" {
-			t.Fatalf("the carried-over session reached the public app as %q with %q", h.Get("Remote-User"), h.Get("Remote-Roles"))
+		b.stepHandoff = true
+		sub := "https://subguard." + domain
+		r := b.get(sub+"/_backbar/start?rd=%2Fadmin%2Fx", nil)
+		want := authHost + "/_backbar/hand-off?rd=" + url.QueryEscape(sub) + "&state="
+		if r.status != http.StatusFound || !strings.HasPrefix(r.location(), want) {
+			t.Errorf("the start beside a public catch-all: %d to %q, want the hand-off", r.status, r.location())
 		}
-		for _, host := range []string{"app", "reports", "roles"} {
-			if r := b.get("https://"+host+"."+domain+"/", nil); !strings.HasPrefix(r.location(), authHost+"/denied?") {
-				t.Errorf("the carried-over guest at %s: %d to %q", host, r.status, r.location())
+		for _, p := range []string{"/_backbar/session?code=x", "/%5Fbackbar/start", "/_BACKBAR/x"} {
+			if r := b.get(sub+p, nil); strings.Contains(r.body, "Hostname:") {
+				t.Errorf("%s reached the public app: %d", p, r.status)
 			}
 		}
-		if r := b.get(authHost+"/sessions", nil); r.status != http.StatusOK {
-			t.Errorf("the guest's Your sessions: %d", r.status)
+		if r := b.get(sub+"/elsewhere", nil); !strings.Contains(r.body, "Hostname:") {
+			t.Errorf("the public catch-all did not reach the app: %d", r.status)
+		}
+		if r := b.get(sub+"/admin/x", nil); r.status != http.StatusFound || !strings.HasPrefix(r.location(), sub+"/_backbar/start?") {
+			t.Errorf("the guarded sub-path: %d to %q, want the start", r.status, r.location())
 		}
 	})
 
@@ -707,8 +733,14 @@ func TestChain(t *testing.T) {
 				appSees(t, r)
 				continue
 			}
-			if r.status != http.StatusFound || !strings.HasPrefix(r.location(), authHost+"/denied?") {
-				t.Errorf("%s: %d to %q, want the no-access page", host, r.status, r.location())
+			// broken's address is no app's in the manifest, so it can never
+			// hold a session: it is sent to sign in, and admits nobody.
+			want := authHost + "/denied?"
+			if host == "broken" {
+				want = authHost + "/login?"
+			}
+			if r.status != http.StatusFound || !strings.HasPrefix(r.location(), want) {
+				t.Errorf("%s: %d to %q, want %s", host, r.status, r.location(), want)
 			}
 		}
 		// The session survives a refusal.
@@ -801,14 +833,14 @@ func TestChain(t *testing.T) {
 			}
 		}
 		// On a public app and a public path, every copy of the session
-		// cookie is removed, under either of its names (__Secure- under
-		// TLS), wherever it sits among the app's own cookies.
+		// cookie is removed, under either of its names (__Host- under TLS),
+		// wherever it sits among the app's own cookies.
 		for _, target := range []string{"https://public." + domain + "/", "https://mixed." + domain + "/webhooks/x"} {
 			h := appSees(t, odd.get(target, map[string]string{
-				"Cookie": "__Secure-" + cookieKey + "=" + token + "; app_a=1; " + cookieKey + "=" + token + "; app_b=2; " + cookieKey + "=second; __Secure-" + cookieKey + "=third",
+				"Cookie": "__Host-" + cookieKey + "=" + token + "; app_a=1; " + cookieKey + "=" + token + "; app_b=2; " + cookieKey + "=second; __Host-" + cookieKey + "=third; __Host-backbar-state=s; vps_auth_session=old",
 			}))
 			sent := strings.Join(h["Cookie"], "; ")
-			if strings.Contains(sent, cookieKey+"=") {
+			if strings.Contains(sent, cookieKey+"=") || strings.Contains(sent, "backbar-state=") || strings.Contains(sent, "vps_auth_session=") {
 				t.Errorf("%s received the session cookie: %s", target, sent)
 			}
 			if !strings.Contains(sent, "app_a=1") || !strings.Contains(sent, "app_b=2") {
@@ -816,10 +848,10 @@ func TestChain(t *testing.T) {
 			}
 		}
 		// White space around the name, which Go's parser reads as the
-		// session, is removed too (guard contract 4).
+		// session, is removed too (guard contract 5).
 		for _, target := range []string{"https://public." + domain + "/", "https://mixed." + domain + "/webhooks/x"} {
 			h := appSees(t, odd.get(target, map[string]string{
-				"Cookie": cookieKey + " =" + token + "; app_a=1;\t__Secure-" + cookieKey + "  = " + token + "; app_b=2",
+				"Cookie": cookieKey + " =" + token + "; app_a=1;\t__Host-" + cookieKey + "  = " + token + "; app_b=2",
 			}))
 			sent := strings.Join(h["Cookie"], "; ")
 			if strings.Contains(sent, token) || strings.Contains(sent, cookieKey) {
@@ -829,9 +861,9 @@ func TestChain(t *testing.T) {
 				t.Errorf("%s lost the app's own cookies: %s", target, sent)
 			}
 		}
-		// A guard strips the __Secure- name too, beside the session it
+		// A guard strips the __Host- name too, beside the session it
 		// admits.
-		h := appSees(t, alice.get("https://app."+domain+"/", map[string]string{"Cookie": "app_a=1; __Secure-" + cookieKey + "=" + token}))
+		h := appSees(t, alice.get("https://app."+domain+"/", map[string]string{"Cookie": "app_a=1; __Host-" + cookieKey + "=" + token}))
 		if sent := strings.Join(h["Cookie"], "; "); strings.Contains(sent, cookieKey+"=") || !strings.Contains(sent, "app_a=1") {
 			t.Errorf("the guarded app received %q, want its own cookie and no session cookie", sent)
 		}
@@ -1188,7 +1220,8 @@ func TestChain(t *testing.T) {
 		// guard.
 		for _, target := range []string{"https://static." + domain + "/", "https://go." + domain + "/somewhere?x=1"} {
 			r := newBrowser(t).get(target, forged)
-			want := authHost + "/login?rd=" + url.QueryEscape(target)
+			u, _ := url.Parse(target)
+			want := signInVia("https://" + u.Host)
 			if r.status != http.StatusFound || !strings.HasPrefix(r.location(), want) || !strings.Contains(r.location(), "rqr=1") {
 				t.Errorf("%s without a session: %d to %q, want sign-in for a role guard", target, r.status, r.location())
 			}
@@ -1244,9 +1277,11 @@ func TestChain(t *testing.T) {
 		session := b.cookie("auth."+domain, cookieKey)
 		form := url.Values{"email": {"back.button@example.org"}, "rd": {app}}
 		for _, path := range []string{"/request", "/verify-code"} {
+			// On to the app's address through its hand-off.
+			want := "https://app." + domain + "/_backbar/start?rd=" + url.QueryEscape("/back?x=1")
 			r := b.do(http.MethodPost, authHost+path, form, back)
-			if r.status != http.StatusSeeOther || r.location() != app {
-				t.Errorf("Back to POST %s: %d to %q, want 303 to %s", path, r.status, r.location(), app)
+			if r.status != http.StatusSeeOther || r.location() != want {
+				t.Errorf("Back to POST %s: %d to %q, want 303 to %s", path, r.status, r.location(), want)
 			}
 		}
 		if codesTo(t, "back.button@example.org") != before {
@@ -1409,7 +1444,8 @@ func TestChain(t *testing.T) {
 		// scripts/e2e.sh names a file in E2E_TLS_SESSIONS for the main pass
 		// only. The TLS-cookie step that follows, on the same database,
 		// sends no code, so it takes these two sessions, signed in here by
-		// emailed code, and sends their tokens under the old cookie name.
+		// emailed code, and sends their sign-in host tokens under the
+		// cookie's name under TLS.
 		// This runs before the per-network limit is spent.
 		path := os.Getenv("E2E_TLS_SESSIONS")
 		if path == "" {
@@ -1422,7 +1458,7 @@ func TestChain(t *testing.T) {
 			if h := appSees(t, b.get("https://app."+domain+"/", nil)); h.Get("Remote-User") != who {
 				t.Fatalf("%s reached the app as %q", who, h.Get("Remote-User"))
 			}
-			tok := b.cookie("app."+domain, cookieKey)
+			tok := b.cookie("auth."+domain, cookieKey)
 			if tok == "" || strings.Contains(tok, ".") {
 				t.Fatalf("%s holds %q", who, tok)
 			}

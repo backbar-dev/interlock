@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const goodManifest = "@contract\t1\ndemo\tuser\tUser\tapp.{$DOMAIN}\n"
+const goodManifest = "@contract\t6\ndemo\tuser\tUser\tapp.{$DOMAIN}\n"
 
 // checkDataKey is checkEnv's DATA_ENCRYPTION_KEY; checkOldKey is a key it
 // replaced.

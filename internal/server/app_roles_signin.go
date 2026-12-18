@@ -32,15 +32,64 @@ import (
 // declared role with no hint, so names cannot be tried out. Like the domain
 // guard's hint, this is a courtesy and not a boundary: /verify decides.
 func (s *Server) roleLoginHint(r *http.Request) string {
-	app := strings.TrimSpace(r.Header.Get(headerApp))
-	role := strings.TrimSpace(r.Header.Get(headerRole))
-	if role == "" {
-		role = roles.UserRole
+	app, role, problem := s.roleRequestProblem(r)
+	if problem != "" {
+		return roleGuardHint
 	}
-	if _, _, problem := s.roleRequestProblem(r); problem != "" {
-		return "&rqr=1"
+	return s.hintForRole(r.Context(), app, role)
+}
+
+const roleGuardHint = "&rqr=1"
+
+// startHint selects a display hint from the server's manifest when the
+// app starts the hand-off. The first redirect carries only rd. No browser
+// cookie, guard headers or record of a previous visit is needed here.
+// Only the proxy knows the guard for every route. Use the neutral hint
+// whenever the manifest leaves a choice.
+func (s *Server) startHint(ctx context.Context, host, rd string) string {
+	var app *roles.App
+	for _, a := range s.appRoles.Apps {
+		if a.ServesHost(host) {
+			if app != nil {
+				return roleGuardHint
+			}
+			app = a
+		}
 	}
-	st := s.roleData(r.Context())
+	if app == nil {
+		return roleGuardHint
+	}
+	path, _, _ := strings.Cut(rd, "?")
+	// Decide compares literally. Let ambiguous spellings reach sign-in
+	// without a domain restriction, even if a catch-all would match.
+	if strings.ContainsAny(path, "%\\#") || strings.Contains(path, "//") || hasDotSegment(path) || strings.ToLower(path) != path {
+		return roleGuardHint
+	}
+	for _, p := range app.Paths {
+		for _, pattern := range p.Patterns {
+			// Legacy manifests may use proxy glob syntax. Decide
+			// knows literal paths and a trailing star only.
+			if strings.ContainsAny(pattern, "?[]\\{}%#") || strings.ToLower(pattern) != pattern {
+				return roleGuardHint
+			}
+		}
+	}
+	if p, ok := app.Decide(path); ok {
+		if p.Open() || !s.appRoles.Has(app.Name, p.Role) {
+			return roleGuardHint
+		}
+		return s.hintForRole(ctx, app.Name, p.Role)
+	}
+	// A copy may declare only its card pages. With User as the sole
+	// role, every guarded page has the same hint.
+	if len(app.Roles) == 1 && s.appRoles.Has(app.Name, roles.UserRole) {
+		return s.hintForRole(ctx, app.Name, roles.UserRole)
+	}
+	return roleGuardHint
+}
+
+func (s *Server) hintForRole(ctx context.Context, app, role string) string {
+	st := s.roleData(ctx)
 	domains, only := roles.SignInDomains(s.appRoles.Apps[app], role, st.assignments, s.roleEnv(st))
 	domainsOnly := only
 	if only {
@@ -63,7 +112,7 @@ func (s *Server) roleLoginHint(r *http.Request) string {
 	if hint != "" && only {
 		return "&rqd=" + url.QueryEscape(hint)
 	}
-	out := "&rqr=1"
+	out := roleGuardHint
 	if hint != "" && domainsOnly {
 		out += "&rhd=" + url.QueryEscape(hint)
 	}

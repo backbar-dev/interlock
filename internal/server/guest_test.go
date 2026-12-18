@@ -224,8 +224,8 @@ func TestVerifyCodeGuestFromStateCookieRD(t *testing.T) {
 	c := newClient(t, srv.Handler())
 	c.postForm("/request", url.Values{"email": {strangerAddr}, "rd": {openHostRD}})
 	rec := c.postForm("/verify-code", url.Values{"code": {sender.code()}})
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != openHostRD {
-		t.Fatalf("verify-code = %d %q, want 302 to the open host", rec.Code, rec.Header().Get("Location"))
+	if want := srv.viaHandoff(openHostRD); rec.Code != http.StatusFound || rec.Header().Get("Location") != want || !strings.Contains(want, startPath) {
+		t.Fatalf("verify-code = %d %q, want 302 to the open host's hand-off %q", rec.Code, rec.Header().Get("Location"), want)
 	}
 	if sessionOf(t, srv, c).Kind != session.KindGuest {
 		t.Error("state-cookie rd did not yield a guest session")
@@ -464,7 +464,7 @@ func TestGuestSessionEndsWhenNoHostIsOpen(t *testing.T) {
 
 	noGuestsAnywhere(t, srv)
 	rec := c.get("/verify", guard)
-	if rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login") {
+	if rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Fatalf("guest with no open host should be sent to login at once; got %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 	if ck := c.cookies[session.SessionCookie]; ck != nil && ck.Value != "" {
@@ -556,7 +556,7 @@ func TestVerifyRefusesUnknownSessionKind(t *testing.T) {
 	srv, _ := guestServer(t)
 	c := mintSession(t, srv, session.Identity{Email: "user@example.com", Groups: "user", Kind: "future_kind"}, time.Hour)
 	res := c.get("/verify", anyGuard(t, srv))
-	if res.Code != http.StatusFound || !strings.Contains(res.Header().Get("Location"), "/login") {
+	if res.Code != http.StatusFound || !isSignIn(res.Header().Get("Location")) {
 		t.Fatalf("unknown kind at /verify = %d %q, want 302 to login", res.Code, res.Header().Get("Location"))
 	}
 	if ck := c.cookies[session.SessionCookie]; ck != nil && ck.Value != "" {

@@ -22,10 +22,10 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/ratelimit` | 1 | 398 | 254 |
 | `internal/roles` | 2 | 975 | 682 |
 | `internal/secretbox` | 1 | 184 | 113 |
-| `internal/session` | 5 | 872 | 513 |
+| `internal/session` | 6 | 956 | 574 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (39 of its 109 files, below) | 39 | 11783 | 8027 |
-| **Total** | **74** | **20269** | **13765** |
+| `internal/server` (38 of its 112 files, below) | 38 | 11576 | 7919 |
+| **Total** | **74** | **20146** | **13718** |
 
 The files of `internal/server` counted:
 
@@ -33,11 +33,11 @@ The files of `internal/server` counted:
 |---|---:|---:|
 | `account_delete.go` | 230 | 166 |
 | `admin.go` | 368 | 277 |
-| `admin_step.go` | 286 | 187 |
+| `admin_step.go` | 285 | 187 |
 | `admin_totp.go` | 408 | 336 |
 | `admission.go` | 187 | 134 |
 | `app_roles.go` | 441 | 298 |
-| `app_roles_signin.go` | 398 | 255 |
+| `app_roles_signin.go` | 447 | 290 |
 | `breakglass.go` | 280 | 174 |
 | `card_scan.go` | 581 | 447 |
 | `code_entry.go` | 99 | 67 |
@@ -55,21 +55,20 @@ The files of `internal/server` counted:
 | `passkeys_register.go` | 335 | 263 |
 | `passkeys_signin.go` | 346 | 265 |
 | `pow.go` | 245 | 164 |
-| `refusal_log.go` | 193 | 129 |
+| `refusal_log.go` | 195 | 131 |
 | `render_slots.go` | 144 | 92 |
 | `route_access.go` | 147 | 114 |
 | `sealed_reseal.go` | 68 | 47 |
 | `seen_browser.go` | 117 | 70 |
-| `server.go` | 420 | 290 |
-| `session_legacy.go` | 248 | 136 |
-| `sessions.go` | 470 | 332 |
-| `sessions_end.go` | 346 | 255 |
+| `server.go` | 427 | 293 |
+| `sessions.go` | 460 | 322 |
+| `sessions_end.go` | 339 | 250 |
 | `signed_identity.go` | 164 | 113 |
-| `signed_out_mark.go` | 90 | 56 |
+| `signed_out_mark.go` | 96 | 61 |
 | `signin_code.go` | 768 | 449 |
 | `totp_replay.go` | 75 | 46 |
 | `totp_setup.go` | 615 | 460 |
-| `verify.go` | 428 | 224 |
+| `verify.go` | 423 | 222 |
 
 ## Module dependencies
 
@@ -121,10 +120,10 @@ without a method answers every method.
 
 | Listener | Routes |
 |---|---:|
-| public | 44 |
+| public | 45 |
 | admin (behind requireAdmin) | 79 |
 | members listener | 2 |
-| **Total** | **130** |
+| **Total** | **131** |
 
 | Listener | Pattern | Handler |
 |---|---|---|
@@ -147,6 +146,7 @@ without a method answers every method.
 | public | `GET /logout` | `s.handleLogoutConfirm` |
 | public | `POST /logout` | `s.handleLogout` |
 | public | `GET /healthz` | `s.handleHealthz` |
+| public | `GET /features` | `s.handleFeatures` |
 | public | `/smoke-session` | `s.handleSmokeSession` |
 | public | `GET /denied` | `s.handleDenied` |
 | public | `GET /welcome` | `s.handleWelcome` |

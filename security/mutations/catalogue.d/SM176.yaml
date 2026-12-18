@@ -9,6 +9,6 @@
   tests:
     - TestSmokeSessionInvisibleToPages
   find: |
-    	if err != nil || x == nil || x.Kind == session.KindSmoke {
+    	if x == nil || x.Kind == session.KindSmoke {
   replace: |
-    	if err != nil || x == nil {
+    	if x == nil {

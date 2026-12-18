@@ -25,11 +25,11 @@ var contractCatalogues = map[string]struct {
 	"deploy/auth.caddy": {
 		snippets: []string{"role", "role_gate", "role_gate_person", "role_redir",
 			"auth_gate_role", "auth_gate_static", "auth_gate_person",
-			"strip_client_identity", "strip_auth_cookie", "strip_public", "public_route", "uncacheable_gated"},
+			"strip_client_identity", "strip_auth_cookie", "strip_public", "public_route", "uncacheable_gated", "backbar_paths"},
 		manifests: []string{"e2e/app-roles.tsv", "deploy/app-roles.sample.tsv"},
 	},
 	"deploy/standalone/Caddyfile": {
-		snippets:  []string{"role", "auth_gate_role", "strip_client_identity", "strip_auth_cookie", "strip_public", "public_route"},
+		snippets:  []string{"role", "auth_gate_role", "strip_client_identity", "strip_auth_cookie", "strip_public", "public_route", "backbar_paths"},
 		manifests: []string{"deploy/standalone/app-roles.tsv"},
 	},
 }
@@ -94,7 +94,7 @@ func TestGuardContractCheckRefusesEachChange(t *testing.T) {
 	}
 	text := string(raw)
 	snips := contractCatalogues["deploy/auth.caddy"].snippets
-	if p := guardcontract.Problems(text, 5, snips); len(p) != 0 {
+	if p := guardcontract.Problems(text, 6, snips); len(p) != 0 {
 		t.Fatalf("deploy/auth.caddy fails unchanged: %q", p)
 	}
 	const (
@@ -148,7 +148,7 @@ func TestGuardContractCheckRefusesEachChange(t *testing.T) {
 		{"the underscore strip narrowed", "(role_gate) {", "\t\trequest_header -*_*\n", "\t\trequest_header -Remote_*\n"},
 		{"the ML-DSA-87 copy dropped", gateRole, "\t\t\trequest_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}\n\t\t}\n\t}", "\t\t}\n\t}"},
 		{"the ML-DSA-87 copy mis-spelt", gatePerson, "header.Remote-Assertion-Ml-Dsa-87}", "header.Remote-Assertion-ML-DSA-87}"},
-		{"a cookie strip changed", "(strip_auth_cookie) {", `(__Secure-)?`, ""},
+		{"a cookie strip changed", "(strip_auth_cookie) {", `|(__Host-)?backbar-(session|state)`, ""},
 		// Version 5: Connection, Upgrade and other products' names.
 		{"the Connection deletion dropped", "(strip_client_identity) {", "\trequest_header @backbar_no_upgrade -Connection\n", ""},
 		{"the upgrade refusal dropped", "(strip_client_identity) {", "\trespond @backbar_upgrade_other 403\n", ""},
@@ -157,9 +157,11 @@ func TestGuardContractCheckRefusesEachChange(t *testing.T) {
 		{"a guard's X-Forwarded-* deletion dropped", "(strip_client_identity) {", "\n\trequest_header -X-Forwarded-*", ""},
 		{"a public route's upgrade refusal dropped", "(public_route) {", "\trespond @backbar_upgrade_other 403\n", ""},
 		{"a public route's X-Forwarded-* deletion dropped", "(public_route) {", "\n\trequest_header -X-Forwarded-*", ""},
+		{"no /_backbar routing in a guard", "(role) {", "\t\timport backbar_paths\n", ""},
+		{"no /_backbar routing on a public route", "(public_route) {", "\n\timport backbar_paths", ""},
 		// Version 4: white space around the session cookie's name.
-		{"the cookie strip back to version 3", "(strip_auth_cookie) {", `"(^|;)\s*(__Secure-)?vps_auth_session\s*=[^;]*"`, `"(^|;\s*)(__Secure-)?vps_auth_session=[^;]*"`},
-		{"the public cookie strip back to version 3", "(strip_public) {", `"(^|;)\s*(__Secure-)?vps_auth_session\s*=[^;]*"`, `"(^|;\s*)(__Secure-)?vps_auth_session=[^;]*"`},
+		{"the cookie strip back to version 3", "(strip_auth_cookie) {", `)\s*=[^;]*"`, `)=[^;]*"`},
+		{"the public cookie strip back to version 3", "(strip_public) {", `)\s*=[^;]*"`, `)=[^;]*"`},
 		// The auth site.
 		{"no log_skip", site, "\tlog_skip @breakglass\n", ""},
 		{"no 404 for /verify", site, "\trespond @internal 404\n", ""},
@@ -168,15 +170,15 @@ func TestGuardContractCheckRefusesEachChange(t *testing.T) {
 		{"a duplicate X-Forwarded-For", site, "\t\theader_up X-Forwarded-For {http.request.remote.host}\n", "\t\theader_up X-Forwarded-For {http.request.remote.host}\n\t\theader_up X-Forwarded-For {http.request.header.X-Forwarded-For}\n"},
 		{"another X-Forwarded-For", site, "\t\theader_up X-Forwarded-For {http.request.remote.host}\n", "\t\theader_up X-Forwarded-For {http.request.remote.host}\n\t\theader_up +X-Forwarded-For 10.0.0.1\n"},
 	} {
-		if p := guardcontract.Problems(inBlock(t, text, e.header, e.old, e.new), 5, snips); len(p) == 0 {
-			t.Errorf("%s: the catalogue still passes guard contract 5", e.name)
+		if p := guardcontract.Problems(inBlock(t, text, e.header, e.old, e.new), 6, snips); len(p) == 0 {
+			t.Errorf("%s: the catalogue still passes guard contract 6", e.name)
 		}
 	}
 
 	// A snippet defined twice, the second with a forged header, is refused.
 	twice := text + "\n(role_redir) {\n\troute {\n\t\tredir https://example.org\n\t}\n}\n"
-	if p := guardcontract.Problems(twice, 5, snips); len(p) == 0 {
-		t.Error("a second (role_redir) still passes guard contract 5")
+	if p := guardcontract.Problems(twice, 6, snips); len(p) == 0 {
+		t.Error("a second (role_redir) still passes guard contract 6")
 	}
 
 	// Changes Caddy reads the same pass: other indentation and spacing, a
@@ -184,7 +186,7 @@ func TestGuardContractCheckRefusesEachChange(t *testing.T) {
 	// another name.
 	same := inBlock(t, text, gateRole, "\t\tmethod GET\n", "  method   GET # always GET\n\n")
 	same += "\n(open_icons) {\n\theader Cache-Control \"public, max-age=86400\"\n}\n"
-	if p := guardcontract.Problems(same, 5, snips); len(p) != 0 {
+	if p := guardcontract.Problems(same, 6, snips); len(p) != 0 {
 		t.Errorf("changes Caddy reads the same fail: %q", p)
 	}
 

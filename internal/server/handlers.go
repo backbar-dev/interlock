@@ -215,7 +215,7 @@ func (s *Server) loginRedirect(rd string) string {
 		return rd
 	}
 	if target, ok := s.servedTarget(rd); ok {
-		return target
+		return s.viaHandoff(target)
 	}
 	return s.cfg.PublicURL + "/welcome"
 }
