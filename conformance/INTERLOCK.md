@@ -10,7 +10,7 @@ pins each case's result and messages in `interlockExpected`
 otherwise, or gives other messages. Run it with `-update-conformance` to
 rewrite the pins, then update this table. The failures are the work list.
 
-26 cases: 8 pass, 16 fail and 2 skip. On this branch of the draft stack the adapter hands each session off to
+On this draft, 9 of 26 cases pass, 15 fail and 2 skip. On this branch of the draft stack the adapter hands each session off to
 each address, and the pins in `conformance_expected_test.go` are the record;
 the reasons in the table are brought up to date in #40.
 
@@ -18,7 +18,7 @@ the reasons in the table are brought up to date in #40.
 |---|---|---|
 | 1 Admit with four headers | pass | |
 | 2 No role, no loop | pass | |
-| 3 Stranger sent to `/_backbar/start` | expected failure | sends a stranger to the sign-in host's `/login`, not to `/_backbar/start` on the address |
+| 3 Stranger sent to `/_backbar/start` | pass | Only `rd` travels to the app start path. Only that path sets state. |
 | 4 Two cookies of one name | pass | holds for `vps_auth_session`, the earlier cookie name |
 | 5 Renewal attributes | expected failure | renews `vps_auth_session` with a Domain, no Secure and no `Priority=High` |
 | 6 Cookie refused on another address | expected failure | its one cookie has a Domain on the parent domain, so every address accepts it |

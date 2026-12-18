@@ -424,7 +424,17 @@ func TestChain(t *testing.T) {
 	alice := newBrowser(t) // a member of staff at example.org
 
 	t.Run("an unauthenticated request is sent to sign in, with its destination", func(t *testing.T) {
-		r := newBrowser(t).get("https://app."+domain+"/secret?q=1", nil)
+		b := newBrowser(t)
+		b.stepHandoff = true
+		r := b.get("https://app."+domain+"/secret?q=1", nil)
+		first := "https://app." + domain + "/_backbar/start?rd=" + url.QueryEscape("/secret?q=1")
+		// This fixture adds its own cookie to every response (e2e/Caddyfile).
+		cookies := r.header.Values("Set-Cookie")
+		if r.status != http.StatusFound || r.location() != first || len(cookies) != 1 || cookies[0] != "app_own=set-by-app; Path=/" {
+			t.Fatalf("guard: %d to %q with %d cookies, want %q and only the app cookie", r.status, r.location(), len(cookies), first)
+		}
+		b.stepHandoff = false
+		r = b.get(r.location(), nil)
 		// The sign-in returns to the address's hand-off, whose state cookie
 		// holds the path (A10.3).
 		want := signInVia("https://app." + domain)

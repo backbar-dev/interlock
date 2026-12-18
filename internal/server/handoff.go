@@ -398,8 +398,9 @@ func returnPath(rd string) string {
 }
 
 // hintParams copies a role guard's sign-in hints (roleLoginHint) from one
-// hop of the hand-off to the next. They change only the sign-in page's
-// wording, and the page reads each through clampHint.
+// hop of the hand-off to the next. The page reads each through clampHint.
+// A domain hint can also decline an address early at /request. The guard
+// still decides whether to admit a signed-in visitor.
 func hintParams(q url.Values) string {
 	out := ""
 	for _, k := range []string{"rqd", "rqr", "rhd"} {
@@ -417,14 +418,19 @@ func hintParams(q url.Values) string {
 // sign-in host holds now.
 func (s *Server) handleStart(w http.ResponseWriter, r *http.Request, host, origin string) {
 	now := s.now()
-	rd := returnPath(r.URL.Query().Get("rd"))
+	raw := r.URL.Query().Get("rd")
+	rd := returnPath(raw)
 	state, err := s.sessions.StartHandoff(w, r, host, rd, now)
 	if err != nil {
 		slog.Error("hand-off state", "err", logErr(err))
 		http.Error(w, "service unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	http.Redirect(w, r, s.handoffURL(origin, state)+hintParams(r.URL.Query()), http.StatusFound)
+	hint := roleGuardHint
+	if rd == raw {
+		hint = s.startHint(r.Context(), host, rd)
+	}
+	http.Redirect(w, r, s.handoffURL(origin, state)+hint, http.StatusFound)
 }
 
 // handoffURL is the sign-in host's side of a hand-off for the app address
@@ -589,9 +595,8 @@ func (s *Server) handleIssue(w http.ResponseWriter, r *http.Request, host, origi
 }
 
 // startURL is where /verify sends a request with no session on an app
-// address: the address's own /_backbar/start, with the path asked for and
-// a role guard's sign-in hints. It is "" when the guard's host is not one of
-// this server's app addresses, which is then sent straight to sign in.
+// address. Only the return path travels to /_backbar/start. On other
+// hosts it returns "", and the guard redirects straight to sign-in.
 func (s *Server) startURL(r *http.Request) string {
 	if _, ok := atAddress(r); !ok {
 		return ""
@@ -611,9 +616,5 @@ func (s *Server) startURL(r *http.Request) string {
 	if uri == "" {
 		uri = "/"
 	}
-	u := s.addressScheme(r) + "://" + hostPort + startPath + "?rd=" + url.QueryEscape(returnPath(uri))
-	if wantsRoles(r) {
-		u += s.roleLoginHint(r)
-	}
-	return u
+	return s.addressScheme(r) + "://" + hostPort + startPath + "?rd=" + url.QueryEscape(returnPath(uri))
 }

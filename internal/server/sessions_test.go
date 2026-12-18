@@ -174,7 +174,15 @@ func TestSignOutEndsTheSessionNotOnlyTheCookie(t *testing.T) {
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "amy@example.com", nil)
 	copied := clientWith(t, srv, c.cookies[session.SessionCookie])
-	c.postForm("/logout", url.Values{})
+	// Give the copy a working app cookie first. After sign-out check the
+	// guard itself, before a hand-off can hide a missed revocation.
+	if rec := verifyAny(t, srv, copied); rec.Code != http.StatusOK {
+		t.Fatalf("before sign-out = %d", rec.Code)
+	}
+	copied.noHandoff = true
+	if rec := c.postForm("/logout", url.Values{}); rec.Code != http.StatusFound {
+		t.Fatalf("sign out = %d", rec.Code)
+	}
 	if rec := verifyAny(t, srv, copied); rec.Code != http.StatusFound {
 		t.Fatalf("a copy of a signed-out cookie still works: %d", rec.Code)
 	}

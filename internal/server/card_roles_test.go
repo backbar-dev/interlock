@@ -285,7 +285,8 @@ func TestCardRoleUndeclaredOpensNothing(t *testing.T) {
 
 	wantDenied(t, "a live session of a card whose role is no longer a card role", live.get("/verify", warehouseGuard("emergency")))
 	// Nor does the card stop the sign-in page declining other addresses.
-	if loc := newClient(t, srv.Handler()).get("/verify", warehouseGuard("")).Header().Get("Location"); !strings.Contains(loc, "rqd=example.com") {
+	visitor := newClient(t, srv.Handler())
+	if loc := visitor.signInTarget(visitor.get("/verify", warehouseGuard(""))); !strings.Contains(loc, "rqd=example.com") {
 		t.Errorf("a card that opens nothing changes the sign-in hint: %q", loc)
 	}
 	wantDenied(t, "and on a User path", live.get("/verify", warehouseGuard("")))
@@ -522,7 +523,11 @@ func TestCardRoleSignInHint(t *testing.T) {
 	srv, _, admin := cardRolesAdmin(t, "")
 	visitor := newClient(t, srv.Handler())
 	declines := func(role string) bool {
-		loc := visitor.get("/verify", warehouseGuard(role)).Header().Get("Location")
+		g := warehouseGuard(role)
+		if role == "emergency" {
+			g["X-Forwarded-Uri"] = "/emergency/start"
+		}
+		loc := visitor.signInTarget(visitor.get("/verify", g))
 		return strings.Contains(loc, "rqd=example.com")
 	}
 	if !declines("") || !declines("emergency") {
