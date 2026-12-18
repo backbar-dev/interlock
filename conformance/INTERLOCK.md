@@ -10,7 +10,9 @@ pins each case's result and messages in `interlockExpected`
 otherwise, or gives other messages. Run it with `-update-conformance` to
 rewrite the pins, then update this table. The failures are the work list.
 
-26 cases: 8 pass, 13 fail and 5 skip.
+26 cases: 8 pass, 16 fail and 2 skip. On this branch of the draft stack the adapter hands each session off to
+each address, and the pins in `conformance_expected_test.go` are the record;
+the reasons in the table are brought up to date in #40.
 
 | Case | Result | Reason |
 |---|---|---|
