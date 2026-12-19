@@ -301,7 +301,12 @@ func TestReplayStaffAuthenticator(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := e.now()
-	p := store.TOTPPending{SessionID: 1, Email: email, Secret: "staff", Source: store.TOTPSourceStaff,
+	sid, err := st.CreateSession(ctx, store.Session{Hash: []byte("fixture"), Email: email,
+		SignedIn: now, Renewed: now, TTL: time.Hour, Expires: now.Add(time.Hour), LastSeen: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := store.TOTPPending{SessionID: sid, Email: email, Secret: "staff", Source: store.TOTPSourceStaff,
 		CodeHash: "hash", ExpiresAt: now.Add(time.Minute)}
 	if err := st.SaveTOTPSetupCode(ctx, store.TOTPSetupCode{Email: key, CodeHash: p.CodeHash, CreatedAt: now, ExpiresAt: p.ExpiresAt}); err != nil {
 		t.Fatal(err)

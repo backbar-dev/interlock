@@ -8,6 +8,8 @@ import (
 	"database/sql"
 	"strings"
 	"time"
+
+	"github.com/backbar-dev/interlock/internal/authz"
 )
 
 // suspensionSchema adds the table of suspensions. Like passkeySetupSchema it
@@ -48,11 +50,25 @@ type StandingStore interface {
 
 // SuspendAccess suspends an address's access (see StandingStore).
 func (s *SQLite) SuspendAccess(ctx context.Context, email, by string, at time.Time) error {
-	_, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	email = strings.ToLower(email)
+	// The suspension covers all +tags at this address, including after
+	// access is restored. Do not revive a pairing issued before the stop.
+	if err := pruneStaffSetups(ctx, tx, func(addr string) bool { return authz.BaseAddress(addr) != email }); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `
 INSERT INTO suspensions (email, suspended_by, suspended_at) VALUES (?, ?, ?)
 ON CONFLICT(email) DO UPDATE SET suspended_by = excluded.suspended_by, suspended_at = excluded.suspended_at`,
-		strings.ToLower(email), by, at.Unix())
-	return err
+		email, by, at.Unix())
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // RestoreAccess lifts a suspension (see StandingStore).

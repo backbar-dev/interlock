@@ -337,7 +337,7 @@ func (s *Server) handleAdminTOTPOwnConfirm(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if c := s.checkTOTPCode(r, id.Email, strings.TrimSpace(r.PostFormValue("code")), func() (totpKey, bool) { return totpKey{plain: secret}, true }, &p.UsedStep, now); c != codeOK {
-		msg, status := confirmMessage(c)
+		msg, status := confirmMessage(c, false)
 		s.renderTOTPPage(w, r, status, msg, nil)
 		return
 	}
@@ -389,7 +389,7 @@ func (s *Server) handleAdminTOTPOwnConfirm(w http.ResponseWriter, r *http.Reques
 	s.redirectDone(w, r, "/admin/totp", notice, "")
 }
 
-// handleAdminTOTPRemove removes the credential for the person's current role.
+// handleAdminTOTPRemove is for administrators. Staff setup is first enrolment only.
 func (s *Server) handleAdminTOTPRemove(w http.ResponseWriter, r *http.Request) {
 	if !s.checkCSRF(w, r) {
 		return
@@ -399,25 +399,20 @@ func (s *Server) handleAdminTOTPRemove(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/totp", http.StatusFound)
 		return
 	}
-	if !s.authenticatorTarget(r, emailAddr) {
+	if !s.isAdminEmail(emailAddr) || !s.authenticatorTarget(r, emailAddr) {
 		s.renderTOTPPage(w, r, http.StatusBadRequest, "", nil)
 		return
 	}
-	account := s.stepAccount(emailAddr)
 	// The authenticator may be lost or in someone else's hands: every
 	// session it passed ends first, and the secret is removed only once
 	// they have (revokeAnd).
 	if err := s.revokeAnd(r.Context(), []string{emailAddr}, sessionsForKey(emailAddr), s.now(), func() error {
-		return s.store.DeleteTOTPSecret(r.Context(), account)
+		return s.store.DeleteTOTPSecret(r.Context(), emailAddr)
 	}); err != nil {
 		s.adminError(w, r)
 		return
 	}
 	s.auditAdmin(r, store.AdminActionTOTPRemove, emailAddr, "")
 	s.emailOtherAdmins(s.adminActor(r), fmt.Sprintf(msgTOTPRemoveSubject, emailAddr), []string{fmt.Sprintf(msgTOTPRemoveLine, emailAddr)})
-	if account != emailAddr {
-		http.Redirect(w, r, personHref(emailAddr), http.StatusFound)
-		return
-	}
 	s.redirectDone(w, r, "/admin/totp", "totp-removed", "")
 }

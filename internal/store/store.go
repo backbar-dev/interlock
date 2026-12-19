@@ -133,6 +133,8 @@ type Store interface {
 
 	// --- Authenticator setup (totp_setup.go) ---
 
+	// PruneStaffSetups removes open setup codes for people no longer eligible on restart.
+	PruneStaffSetups(ctx context.Context, eligible func(string) bool) error
 	// SaveTOTPSetupCode stores a setup code's hash for an address, replacing
 	// any earlier code for it.
 	SaveTOTPSetupCode(ctx context.Context, c TOTPSetupCode) error

@@ -260,8 +260,23 @@ func (s *SQLite) AddGroupDomain(ctx context.Context, group, domain string) error
 // RemoveGroupDomain removes a domain rule.
 func (s *SQLite) RemoveGroupDomain(ctx context.Context, group, domain string) error {
 	d := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(domain)), "@")
-	_, err := s.db.ExecContext(ctx, `DELETE FROM group_domains WHERE group_name = ? COLLATE NOCASE AND domain = ?`, canonGroup(group), d)
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	res, err := tx.ExecContext(ctx, `DELETE FROM group_domains WHERE group_name = ? COLLATE NOCASE AND domain = ?`, canonGroup(group), d)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n > 0 {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM totp_setup_codes WHERE email GLOB ?`, staffDomainPattern+d); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // ListGroupDomains returns domain group -> sorted domains.
@@ -423,9 +438,19 @@ func removeAssignment(ctx context.Context, q querier, app, role, kind, ref strin
 		ref = strings.ToLower(strings.TrimSpace(ref))
 	}
 	if kind == AssignList || kind == AssignDomainGroup {
-		_, err := q.ExecContext(ctx,
+		res, err := q.ExecContext(ctx,
 			`DELETE FROM role_assignments WHERE app = ? AND role = ? AND kind = ? AND ref = ? COLLATE NOCASE`,
 			app, role, kind, canonGroup(ref))
+		if err != nil || kind != AssignDomainGroup {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+		_, err = q.ExecContext(ctx, `DELETE FROM totp_setup_codes WHERE EXISTS (
+			SELECT 1 FROM group_domains
+			WHERE group_name = ? COLLATE NOCASE AND email GLOB (? || domain)
+		)`, canonGroup(ref), staffDomainPattern)
 		return err
 	}
 	_, err := q.ExecContext(ctx,

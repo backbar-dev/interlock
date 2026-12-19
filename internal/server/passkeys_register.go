@@ -238,7 +238,7 @@ func (s *Server) checkStoredCode(r *http.Request, email, account, code string, n
 	case codeLocked:
 		return "Too many incorrect codes. This account is temporarily locked; try again shortly.", http.StatusTooManyRequests, false
 	case codeLockedToday:
-		return msgTOTPLockedToday, http.StatusTooManyRequests, false
+		return dailyLimitMessage(account != email), http.StatusTooManyRequests, false
 	case codeReused:
 		return "That code has already been used. Wait for your authenticator to show a new one.", http.StatusUnauthorized, false
 	}

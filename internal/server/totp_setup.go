@@ -372,8 +372,15 @@ func (s *Server) checkTOTPCode(r *http.Request, emailAddr, code string, secret f
 	return codeOK
 }
 
+func dailyLimitMessage(staff bool) string {
+	if staff {
+		return msgStaffLockedToday
+	}
+	return msgTOTPLockedToday
+}
+
 // confirmMessage words a refused first code from a new authenticator.
-func confirmMessage(c codeCheck) (string, int) {
+func confirmMessage(c codeCheck, staff bool) (string, int) {
 	switch c {
 	case codeBusy:
 		return msgSetupTooMany, http.StatusTooManyRequests
@@ -382,7 +389,7 @@ func confirmMessage(c codeCheck) (string, int) {
 	case codeLocked:
 		return fmt.Sprintf(msgSetupConfirmLocked, renewWithin(totpLockoutWindow)), http.StatusTooManyRequests
 	case codeLockedToday:
-		return msgTOTPLockedToday, http.StatusTooManyRequests
+		return dailyLimitMessage(staff), http.StatusTooManyRequests
 	case codeReused:
 		return msgSetupConfirmReused, http.StatusUnauthorized
 	}
@@ -554,7 +561,7 @@ func (s *Server) handleTOTPSetupConfirm(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if c := s.checkTOTPCode(r, id.Email, strings.TrimSpace(r.PostFormValue("code")), func() (totpKey, bool) { return totpKey{plain: secret}, true }, &p.UsedStep, now); c != codeOK {
-		msg, status := confirmMessage(c)
+		msg, status := confirmMessage(c, p.Source == store.TOTPSourceStaff)
 		s.renderSetup(w, r, id, rd, status, msg)
 		return
 	}
@@ -564,6 +571,8 @@ func (s *Server) handleTOTPSetupConfirm(w http.ResponseWriter, r *http.Request) 
 			issuer = c.CreatedBy
 		}
 	}
+	// The attempt and issuer lookups may span a setup deadline.
+	now = s.now()
 	if err := s.store.ConfirmTOTPPending(ctx, p, s.cfg.AdminEmails, now); err != nil {
 		switch {
 		case errors.Is(err, store.ErrTOTPPendingGone):

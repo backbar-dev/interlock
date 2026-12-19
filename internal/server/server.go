@@ -199,7 +199,11 @@ func New(cfg *config.Config, st store.Store, sender email.Sender) (*Server, erro
 	if s.reviewSince, err = st.FirstRun(context.Background(), accessReviewRelease, time.Now()); err != nil {
 		return nil, fmt.Errorf("recording the release: %w", err)
 	}
-	s.logWhoSignsIn(context.Background())
+	ctx := context.Background()
+	if err := st.PruneStaffSetups(ctx, func(email string) bool { return s.staffAuthenticator(ctx, email) }); err != nil {
+		return nil, fmt.Errorf("checking pending staff enrolments: %w", err)
+	}
+	s.logWhoSignsIn(ctx)
 	s.warnCardRoleAssignments(context.Background(), logPrintf)
 	s.warnSuspendedAdmins(context.Background(), logPrintf)
 	s.logFirstCode(context.Background())

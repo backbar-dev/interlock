@@ -1,12 +1,13 @@
 - id: SM727
-  control: "Removing a staff authenticator keeps the separate administrator credential."
+  control: "An enrolled staff account is never offered another setup code."
   row: G105
   asvs: V6.3.3
-  file: internal/server/admin_totp.go
+  file: internal/server/admin_people.go
   package: ./internal/server
   tests:
     - TestStaffAuthenticatorAtHealthApp
   find: |
-    return s.store.DeleteTOTPSecret(r.Context(), account)
+    p.AuthOn, p.Auth, p.NoAuth = true, msgTOTPStatusSet, !ok
   replace: |
-    return s.store.DeleteTOTPSecret(r.Context(), emailAddr)
+    p.AuthOn, p.Auth, p.NoAuth = true, msgTOTPStatusSet, !ok
+    if staff { p.SetupCode = msgTOTPCreateCode }

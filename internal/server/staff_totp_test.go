@@ -118,34 +118,30 @@ func TestStaffAuthenticatorAtHealthApp(t *testing.T) {
 	if other.cookies[session.SessionCookie] == nil || sessionOf(t, srv, other).StaffStep <= 1 {
 		t.Fatal("no new session")
 	}
-	// Removing the staff credential ends both sessions and permits a
-	// replacement, without touching an earlier administrator credential.
+	// First enrolment does not confer a staff replacement or recovery path.
+	// A stale form must leave both accounts and both staff sessions alone.
 	adminSecret := provisionTOTP(t, srv, pkrAmy)
 	page := issuer.get(personHref(pkrAmy), nil).Body.String()
-	if !strings.Contains(page, `action="/admin/totp/remove"`) || !strings.Contains(page, `name="account" value="staff"`) {
-		t.Error("no staff removal on the person's page")
+	if strings.Contains(page, `action="/admin/totp/remove"`) || strings.Contains(page, `action="/admin/totp/code"`) {
+		t.Error("staff replacement offered")
 	}
-	remove := func(scope string) int {
-		return issuer.postForm("/admin/totp/remove", url.Values{
+	for _, scope := range []string{"", "admin", "staff"} {
+		rec := issuer.postForm("/admin/totp/remove", url.Values{
 			"email": {pkrAmy}, "csrf": {extractCSRF(t, page)}, "account": {scope},
-		}).Code
+		})
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("staff removal with scope %q returned %d", scope, rec.Code)
+		}
 	}
-	if remove("admin") != http.StatusBadRequest || c.get("/verify", header).Code != http.StatusOK {
-		t.Fatal("a stale form affected the current account")
+	if got, has := storedSecret(t, srv, store.StaffTOTPKey(pkrAmy)); !has || got != secret {
+		t.Error("staff credential changed")
 	}
-	if remove("staff") != http.StatusFound {
-		t.Fatal("staff removal failed")
-	}
-	if _, has := storedSecret(t, srv, store.StaffTOTPKey(pkrAmy)); has {
-		t.Error("removed authenticator still usable")
-	}
-	if secret, has := storedSecret(t, srv, pkrAmy); !has || secret != adminSecret {
+	if got, has := storedSecret(t, srv, pkrAmy); !has || got != adminSecret {
 		t.Error("administrator credential changed")
 	}
-	if c.get("/verify", header).Code == http.StatusOK || other.get("/verify", header).Code == http.StatusOK {
-		t.Error("a session survived removal")
+	if c.get("/verify", header).Code != http.StatusOK || other.get("/verify", header).Code != http.StatusOK {
+		t.Error("a rejected removal affected staff sessions")
 	}
-	createSetupCode(t, issuer, pkrAmy)
 }
 
 func TestStaffAuthenticatorPairingDeadline(t *testing.T) {
@@ -233,7 +229,7 @@ func TestStaffAuthenticatorSeparation(t *testing.T) {
 }
 
 func TestStaffAuthenticatorLosesEligibility(t *testing.T) {
-	for _, reason := range []string{"suspended", "promoted", "replacement", "deadline", "pairing timeout", "disabled"} {
+	for _, reason := range []string{"suspended", "promoted", "role restored", "domain restored", "replacement", "deadline", "pairing timeout", "disabled"} {
 		t.Run(reason, func(t *testing.T) {
 			srv, _, issuer, staff := staffAuthenticatorServer(t)
 			ctx := context.Background()
@@ -268,6 +264,17 @@ func TestStaffAuthenticatorLosesEligibility(t *testing.T) {
 				if rec := enterSetupCode(t, staff, setup); rec.Code != http.StatusUnauthorized {
 					t.Fatalf("used staff setup at admin door: %d", rec.Code)
 				}
+			case "role restored":
+				unseedStaff(t, srv)
+				seedStaff(t, srv, "example.com")
+			case "domain restored":
+				if err := srv.store.RemoveGroupDomain(ctx, staffHarnessGroup, "example.com"); err != nil {
+					t.Fatal(err)
+				}
+				if err := srv.store.AddGroupDomain(ctx, staffHarnessGroup, "example.com"); err != nil {
+					t.Fatal(err)
+				}
+				srv.forgetRoles()
 			case "replacement":
 				createSetupCode(t, issuer, pkrAmy)
 			case "deadline":
@@ -357,30 +364,42 @@ func TestStaffAuthenticatorOneConfirmation(t *testing.T) {
 	loginAs(t, second, sender, pkrAmy, nil)
 	setup := createSetupCode(t, issuer, pkrAmy)
 	forms := make([]url.Values, 2)
+	keys := make([]string, 2)
 	clients := []*client{first, second}
 	for i, c := range clients {
 		if rec := enterSetupCode(t, c, setup); rec.Code != http.StatusSeeOther {
 			t.Fatal(rec.Code)
 		}
 		page := c.get("/totp", nil).Body.String()
-		forms[i] = url.Values{"csrf": {extractCSRF(t, page)}, "code": {totpNow(t, pendingKey(t, page), time.Now())}}
+		keys[i] = pendingKey(t, page)
+		forms[i] = url.Values{"csrf": {extractCSRF(t, page)}, "code": {totpNow(t, keys[i], time.Now())}}
 	}
 	start := make(chan struct{})
-	result := make(chan int, 2)
+	result := make(chan struct{}, 2)
+	var status [2]int
 	for i, c := range clients {
-		go func(c *client, form url.Values) {
+		go func() {
 			<-start
-			result <- c.postForm("/totp/setup/confirm", form).Code
-		}(c, forms[i])
+			status[i] = c.postForm("/totp/setup/confirm", forms[i]).Code
+			result <- struct{}{}
+		}()
 	}
 	close(start)
-	a, b := <-result, <-result
-	if (a == http.StatusFound) == (b == http.StatusFound) {
-		t.Fatalf("confirmation responses = %d, %d", a, b)
+	<-result
+	<-result
+	// An ended session can also get a redirect. Match access and the
+	// stored credential to the same browser, regardless of response order.
+	saved, ok := storedSecret(t, srv, store.StaffTOTPKey(pkrAmy))
+	if !ok {
+		t.Fatal("no staff authenticator saved")
 	}
 	admitted := 0
-	for _, c := range clients {
-		if c.get("/verify", guardFor("canteen")).Code == http.StatusOK {
+	for i, c := range clients {
+		opened := c.get("/verify", guardFor("canteen")).Code == http.StatusOK
+		if opened != (keys[i] == saved) || opened && status[i] != http.StatusFound || status[i] >= 500 {
+			t.Fatalf("confirmation %d returned %d, access = %t, matched = %t", i, status[i], opened, keys[i] == saved)
+		}
+		if opened {
 			admitted++
 		}
 	}
@@ -437,5 +456,108 @@ func TestStaffAuthenticatorRequiresBothProofs(t *testing.T) {
 	}
 	if rec := staff.get("/verify", guardFor("canteen")); rec.Code == http.StatusOK {
 		t.Fatal("admitted with an invalid first code")
+	}
+}
+
+func TestStaffSetupAcrossRestart(t *testing.T) {
+	srv, _, issuer, _ := staffAuthenticatorServer(t)
+	ctx := context.Background()
+	mustAssign(t, srv, store.RoleAssignment{App: "canteen", Role: "user", Kind: store.AssignDomainGroup, Ref: staffHarnessGroup})
+	createSetupCode(t, issuer, pkrAmy)
+	waitForMail(t, srv)
+	key := store.StaffTOTPKey(pkrAmy)
+	code, has, err := srv.store.GetTOTPSetupCode(ctx, key)
+	if err != nil || !has {
+		t.Fatal("no staff code before restart", err)
+	}
+	cfg := *srv.cfg
+	restart := func(want bool) {
+		t.Helper()
+		if _, err := New(&cfg, srv.store, srv.sender); err != nil {
+			t.Fatal(err)
+		}
+		after, has, err := srv.store.GetTOTPSetupCode(ctx, key)
+		if err != nil || has != want || has && code.CodeHash != after.CodeHash {
+			t.Fatalf("same staff code after restart: got %t want %t (%v)", has, want, err)
+		}
+	}
+	restart(true)
+	cfg.AdminEmails = append(cfg.AdminEmails, pkrAmy)
+	restart(false)
+	cfg.AdminEmails = srv.cfg.AdminEmails
+	restart(false)
+}
+
+func TestStaffSetupLimitMessage(t *testing.T) {
+	srv, _, issuer, c := staffAuthenticatorServer(t)
+	if rec := enterSetupCode(t, c, createSetupCode(t, issuer, pkrAmy)); rec.Code != http.StatusSeeOther {
+		t.Fatal(rec.Code)
+	}
+	day := srv.codeDay(srv.now())
+	for i := 0; i < maxDailyWrongTOTP; i++ {
+		if _, err := srv.store.AddWrongTOTPCode(context.Background(), pkrAmy, day); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := confirmAtDoor(t, c, "000000")
+	if rec.Code != http.StatusTooManyRequests || strings.Contains(rec.Body.String(), "admin passkey") || !strings.Contains(rec.Body.String(), msgStaffLockedToday) {
+		t.Fatalf("daily limit gave staff the wrong instructions (%d)", rec.Code)
+	}
+	msg, status, _ := srv.checkStoredCode(httptest.NewRequest(http.MethodPost, "/totp", nil), pkrAmy, store.StaffTOTPKey(pkrAmy), "000000", srv.now())
+	if status != http.StatusTooManyRequests || msg != msgStaffLockedToday {
+		t.Fatal("returning staff got the wrong limit message")
+	}
+}
+
+// A code can be valid at form submission and expire during the store reads.
+type advanceOnAttempt struct {
+	store.Store
+	advance func()
+}
+
+func (a advanceOnAttempt) ReserveTOTPAttempt(ctx context.Context, email string, d time.Duration, now time.Time) (int, error) {
+	n, err := a.Store.ReserveTOTPAttempt(ctx, email, d, now)
+	a.advance()
+	return n, err
+}
+
+func TestStaffSetupExpiresDuringConfirmation(t *testing.T) {
+	srv, _, issuer, c := staffAuthenticatorServer(t)
+	if rec := enterSetupCode(t, c, createSetupCode(t, issuer, pkrAmy)); rec.Code != http.StatusSeeOther {
+		t.Fatal(rec.Code)
+	}
+	waitForMail(t, srv)
+	page := c.get("/totp", nil).Body.String()
+	secret := pendingKey(t, page)
+	now := srv.now()
+	srv.now = func() time.Time { return now }
+	srv.store = advanceOnAttempt{srv.store, func() { now = now.Add(totpPendingTTL) }}
+	rec := c.postForm("/totp/setup/confirm", url.Values{"csrf": {extractCSRF(t, page)}, "code": {totpNow(t, secret, now)}})
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expired pairing returned %d", rec.Code)
+	}
+	if _, ok := storedSecret(t, srv, store.StaffTOTPKey(pkrAmy)); ok {
+		t.Fatal("expired pairing saved")
+	}
+}
+
+func TestStaffSetupWithdrawalScope(t *testing.T) {
+	srv, _, issuer, _ := staffAuthenticatorServer(t)
+	ctx := context.Background()
+	createSetupCode(t, issuer, pkrAmy)
+	const other = "pat@example.com.au"
+	for _, account := range []string{store.StaffTOTPKey(other), pkrAmy} {
+		if err := srv.store.SaveTOTPSetupCode(ctx, store.TOTPSetupCode{Email: account, CodeHash: "fixture", CreatedAt: srv.now(), ExpiresAt: srv.now().Add(time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unseedStaff(t, srv)
+	for _, account := range []string{store.StaffTOTPKey(other), pkrAmy} {
+		if code, ok, err := srv.store.GetTOTPSetupCode(ctx, account); err != nil || !ok || code.CodeHash != "fixture" {
+			t.Fatalf("unrelated code changed for %s", account)
+		}
+	}
+	if _, ok, err := srv.store.GetTOTPSetupCode(ctx, store.StaffTOTPKey(pkrAmy)); ok || err != nil {
+		t.Fatal("withdrawn staff setup remained", err)
 	}
 }
