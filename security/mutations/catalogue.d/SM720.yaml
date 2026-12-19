@@ -1,0 +1,12 @@
+- id: SM720
+  control: "An ordinary staff step grants no admin authority."
+  row: G105
+  asvs: V6.3.3
+  file: internal/server/staff_totp.go
+  package: ./internal/server
+  tests:
+    - TestStaffAuthenticatorAtHealthApp
+  find: |
+    next.StaffStep = now.Unix()
+  replace: |
+    next.StaffStep, next.TOTP = now.Unix(), true

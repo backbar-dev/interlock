@@ -90,6 +90,7 @@ var serverFiles = []string{
 	"signed_identity.go",
 	"signed_out_mark.go",
 	"signin_code.go",
+	"staff_totp.go",
 	"totp_replay.go",
 	"totp_setup.go",
 	"verify.go",

@@ -1,0 +1,12 @@
+- id: SM721
+  control: "A staff step is stale at its expiry."
+  row: G105
+  asvs: V6.3.3
+  file: internal/server/staff_totp.go
+  package: ./internal/server
+  tests:
+    - TestStaffAuthenticatorDoesNotFollowPromotion
+  find: |
+    now-id.StaffStep < int64(adminStepMaxAge.Seconds())
+  replace: |
+    now-id.StaffStep <= int64(adminStepMaxAge.Seconds())

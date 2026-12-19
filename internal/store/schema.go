@@ -177,6 +177,7 @@ var laterColumns = []struct{ table, column, def string }{
 	// app refuses it.
 	{"passkeys", "verified", "INTEGER NOT NULL DEFAULT 0"},
 	{"sessions", "passkey_verified", "INTEGER NOT NULL DEFAULT 0"},
+	{"sessions", "staff_step", "INTEGER NOT NULL DEFAULT 0"},
 }
 
 // addLaterColumns adds each of laterColumns that the database lacks.

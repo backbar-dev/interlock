@@ -18,14 +18,14 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/netsplit` | 1 | 130 | 91 |
 | `internal/otp` | 1 | 56 | 36 |
 | `internal/passkey` | 1 | 553 | 355 |
-| `internal/policy` | 1 | 632 | 362 |
+| `internal/policy` | 1 | 635 | 363 |
 | `internal/ratelimit` | 1 | 398 | 254 |
 | `internal/roles` | 2 | 1176 | 814 |
 | `internal/secretbox` | 1 | 184 | 113 |
-| `internal/session` | 6 | 956 | 574 |
+| `internal/session` | 6 | 959 | 575 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (38 of its 114 files, below) | 38 | 11734 | 8029 |
-| **Total** | **74** | **20597** | **14008** |
+| `internal/server` (39 of its 115 files, below) | 39 | 11856 | 8134 |
+| **Total** | **75** | **20725** | **14115** |
 
 The files of `internal/server` counted:
 
@@ -33,9 +33,9 @@ The files of `internal/server` counted:
 |---|---:|---:|
 | `account_delete.go` | 230 | 166 |
 | `admin.go` | 368 | 277 |
-| `admin_step.go` | 285 | 187 |
-| `admin_totp.go` | 408 | 336 |
-| `admission.go` | 280 | 194 |
+| `admin_step.go` | 301 | 203 |
+| `admin_totp.go` | 409 | 337 |
+| `admission.go` | 281 | 195 |
 | `app_roles.go` | 457 | 310 |
 | `app_roles_signin.go` | 447 | 290 |
 | `breakglass.go` | 281 | 174 |
@@ -52,7 +52,7 @@ The files of `internal/server` counted:
 | `new_browser.go` | 93 | 56 |
 | `own_sessions.go` | 387 | 311 |
 | `passkeys.go` | 487 | 259 |
-| `passkeys_register.go` | 335 | 263 |
+| `passkeys_register.go` | 339 | 266 |
 | `passkeys_signin.go` | 346 | 265 |
 | `pow.go` | 245 | 164 |
 | `refusal_log.go` | 195 | 131 |
@@ -66,8 +66,9 @@ The files of `internal/server` counted:
 | `signed_identity.go` | 164 | 113 |
 | `signed_out_mark.go` | 88 | 57 |
 | `signin_code.go` | 769 | 449 |
+| `staff_totp.go` | 83 | 66 |
 | `totp_replay.go` | 75 | 46 |
-| `totp_setup.go` | 615 | 460 |
+| `totp_setup.go` | 632 | 478 |
 | `verify.go` | 422 | 221 |
 
 ## Module dependencies
@@ -268,7 +269,7 @@ those two functions that calls either is a way in, and is listed here.
 | `grantBreakGlass` | `breakglass.go` | `startSession` |
 | `handlePasskeyLogin` | `passkeys_signin.go` | `completeLogin` |
 | `handleVerifyCode` | `signin_code.go` | `completeLogin` |
-| `grantAdminStep` | `totp_setup.go` | `startSession` |
+| `grantStep` | `staff_totp.go` | `startSession` |
 
 4 places start a session.
 

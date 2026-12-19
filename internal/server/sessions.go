@@ -120,7 +120,7 @@ func identityOf(x *store.Session) *session.Identity {
 	return &session.Identity{
 		Email: x.Email, Groups: x.Groups, Kind: x.Kind,
 		Iat: x.Renewed.Unix(), TTL: int64(x.TTL.Seconds()),
-		TOTP: x.TOTP, Step: x.Step, PK: x.Passkey, Card: x.Card,
+		TOTP: x.TOTP, Step: x.Step, StaffStep: x.StaffStep, PK: x.Passkey, Card: x.Card,
 		Auth: x.SignedIn.Unix(), SID: x.ID,
 		PKV: x.PasskeyVerified && x.Passkey != 0,
 	}
@@ -329,7 +329,7 @@ func (s *Server) newSessionRow(r *http.Request, id session.Identity, ttl time.Du
 	}
 	x := store.Session{
 		Hash: session.TokenHash(token), Email: id.Email, Kind: id.Kind, Groups: id.Groups,
-		TOTP: id.TOTP, Step: id.Step, Passkey: id.PK, Card: id.Card,
+		TOTP: id.TOTP, Step: id.Step, StaffStep: id.StaffStep, Passkey: id.PK, Card: id.Card,
 		SignedIn: signedIn, Renewed: renewed, TTL: ttl, Expires: s.expiry(signedIn, now, ttl),
 		LastSeen: now, Device: deviceSummary(r.UserAgent()),
 	}

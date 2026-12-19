@@ -1,0 +1,12 @@
+- id: SM719
+  control: "A staff session needs a second proof before it can open a health app."
+  row: G105
+  asvs: V6.3.3
+  file: internal/server/admission.go
+  package: ./internal/server
+  tests:
+    - TestStaffAuthenticatorAtHealthApp
+  find: |
+    rd.StaffStep = s.staffStepFresh(r.Context(), id)
+  replace: |
+    rd.StaffStep = s.staffAtDoor(r.Context(), id)

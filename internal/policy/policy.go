@@ -126,6 +126,9 @@ type Reader struct {
 	// AdminStep is a fresh second step on an administrator's session.
 	// It never satisfies a copy's explicit passkey rule.
 	AdminStep bool
+	// StaffStep proves the ordinary staff authenticator. Like AdminStep,
+	// it has no effect on a copy's explicit passkey requirement.
+	StaffStep bool
 	// Suspended is set when the session's address has its access suspended.
 	// The handler sets it for a person's own sign-in (staff, a member or a
 	// guest); it is not read for a card, a request with no session or the
@@ -434,7 +437,7 @@ func Decide(in Input) Decision {
 }
 
 func (rd Reader) hasSecondFactor() bool {
-	return personKind(rd.Kind) && rd.VerifiedPasskey || rd.Kind == Staff && rd.AdminStep
+	return personKind(rd.Kind) && rd.VerifiedPasskey || rd.Kind == Staff && (rd.AdminStep || rd.StaffStep)
 }
 
 // personKind reports whether k is a person's own sign-in: staff, a member or

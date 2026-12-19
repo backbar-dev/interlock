@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -43,6 +44,8 @@ CREATE TABLE IF NOT EXISTS totp_setup_spent (
 const (
 	// TOTPSourceCode: a setup code another administrator created.
 	TOTPSourceCode = "code"
+	// TOTPSourceStaff is a setup code for staff access only.
+	TOTPSourceStaff = "staff"
 	// TOTPSourceFirst: the first-administrator code (TOTP_SETUP_CODE).
 	TOTPSourceFirst = "first"
 	// TOTPSourceReplace: an administrator holding the admin tier replacing,
@@ -62,7 +65,14 @@ var (
 	ErrTOTPSecretExists = errors.New("an authenticator is already set up")
 )
 
-// TOTPSetupCode is a one-time setup code for an administrator. Only its hash
+// StaffTOTPKey names an ordinary staff credential in the existing
+// tables. It has no @, so even an older gateway that looks up admin
+// credentials by email cannot use it for an administrator.
+func StaffTOTPKey(email string) string {
+	return "staff:" + url.QueryEscape(email)
+}
+
+// TOTPSetupCode is a one-time setup code for a person. Only its hash
 // is stored.
 type TOTPSetupCode struct {
 	Email     string
@@ -223,16 +233,20 @@ func (s *SQLite) ConfirmTOTPPending(ctx context.Context, p TOTPPending, admins [
 	if n, _ := res.RowsAffected(); n != 1 {
 		return ErrTOTPPendingGone
 	}
+	account := p.Email
+	if p.Source == TOTPSourceStaff {
+		account = StaffTOTPKey(p.Email)
+	}
 	switch p.Source {
-	case TOTPSourceCode:
-		res, err := tx.ExecContext(ctx, `DELETE FROM totp_setup_codes WHERE email = ? AND code_hash = ? AND expires_at > ?`, p.Email, p.CodeHash, now.Unix())
+	case TOTPSourceCode, TOTPSourceStaff:
+		res, err := tx.ExecContext(ctx, `DELETE FROM totp_setup_codes WHERE email = ? AND code_hash = ? AND expires_at > ?`, account, p.CodeHash, now.Unix())
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n != 1 {
 			return ErrTOTPSetupCodeGone
 		}
-		if has, err := anyTOTPSecret(ctx, tx, []string{p.Email}); err != nil {
+		if has, err := anyTOTPSecret(ctx, tx, []string{account}); err != nil {
 			return err
 		} else if has {
 			return ErrTOTPSecretExists
@@ -257,7 +271,7 @@ func (s *SQLite) ConfirmTOTPPending(ctx context.Context, p TOTPPending, admins [
 	}
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO totp_secrets (email, secret, last_step) VALUES (?, ?, ?)
-ON CONFLICT(email) DO UPDATE SET secret = excluded.secret, last_step = excluded.last_step`, p.Email, p.Secret, p.UsedStep); err != nil {
+ON CONFLICT(email) DO UPDATE SET secret = excluded.secret, last_step = excluded.last_step`, account, p.Secret, p.UsedStep); err != nil {
 		return err
 	}
 	return tx.Commit()

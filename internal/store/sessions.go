@@ -21,6 +21,9 @@ type Session struct {
 	// this session, and when it was last passed (Unix seconds).
 	TOTP bool
 	Step int64
+	// StaffStep belongs only to this signed-in session. It never confers
+	// administrator access, even if the person later becomes an admin.
+	StaffStep int64
 	// Passkey is the passkey the person signed in with, and Card the
 	// break-glass card whose scan granted the session; zero otherwise.
 	Passkey int64
@@ -99,11 +102,11 @@ type ctxExecer interface {
 
 func insertSession(ctx context.Context, db ctxExecer, x Session) (int64, error) {
 	res, err := db.ExecContext(ctx, `INSERT INTO sessions
-		(hash, email, kind, groups, totp, step, passkey_id, card_id, signed_in_at, renewed_at, ttl, expires_at, last_seen_at, device, passkey_verified)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(hash, email, kind, groups, totp, step, passkey_id, card_id, signed_in_at, renewed_at, ttl, expires_at, last_seen_at, device, passkey_verified, staff_step)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		x.Hash, x.Email, x.Kind, x.Groups, boolInt(x.TOTP), x.Step, x.Passkey, x.Card,
 		x.SignedIn.Unix(), x.Renewed.Unix(), int64(x.TTL.Seconds()), x.Expires.Unix(), x.LastSeen.Unix(), x.Device,
-		boolInt(x.PasskeyVerified && x.Passkey != 0))
+		boolInt(x.PasskeyVerified && x.Passkey != 0), x.StaffStep)
 	if err != nil {
 		return 0, err
 	}
@@ -159,7 +162,7 @@ func (s *SQLite) DeleteSessions(ctx context.Context, ids []int64, ended ...Ended
 // ListSessions returns every session that has not expired at now.
 func (s *SQLite) ListSessions(ctx context.Context, now time.Time) ([]Session, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, hash, email, kind, groups, totp, step, passkey_id, card_id,
-		signed_in_at, renewed_at, ttl, expires_at, last_seen_at, device, passkey_verified
+		signed_in_at, renewed_at, ttl, expires_at, last_seen_at, device, passkey_verified, staff_step
 		FROM sessions WHERE expires_at > ? ORDER BY id`, now.Unix())
 	if err != nil {
 		return nil, err
@@ -171,7 +174,7 @@ func (s *SQLite) ListSessions(ctx context.Context, now time.Time) ([]Session, er
 		var totp, verified int
 		var signedIn, renewed, ttl, expires, seen int64
 		if err := rows.Scan(&x.ID, &x.Hash, &x.Email, &x.Kind, &x.Groups, &totp, &x.Step, &x.Passkey, &x.Card,
-			&signedIn, &renewed, &ttl, &expires, &seen, &x.Device, &verified); err != nil {
+			&signedIn, &renewed, &ttl, &expires, &seen, &x.Device, &verified, &x.StaffStep); err != nil {
 			return nil, err
 		}
 		x.TOTP = totp != 0

@@ -129,7 +129,12 @@
   <div><dt>{{$t.T.LastSignIn}}</dt><dd{{if .NoSignIn}} class="pv-none"{{end}}>{{.LastSignIn}}</dd></div>
   <div><dt>{{$t.T.Device}}</dt><dd{{if .NoDevice}} class="pv-none"{{end}}>{{.Device}}</dd></div>
   {{if .PasskeysOn}}<div><dt>{{$t.T.Passkeys}}</dt><dd{{if .NoPasskey}} class="pv-none"{{end}}>{{.Passkeys}}</dd></div>{{end}}
-  {{if .AuthOn}}<div><dt>{{$t.T.Auth}}</dt><dd{{if .NoAuth}} class="pv-none"{{end}}>{{.Auth}}</dd></div>{{end}}
+  {{if .AuthOn}}<div><dt>{{$t.T.Auth}}</dt><dd{{if .NoAuth}} class="pv-none"{{end}}>{{.Auth}}
+    {{with .SetupCode}}<form method="post" action="/admin/totp/code">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <input type="hidden" name="email" value="{{$p.Email}}">
+      <button class="ghost small" type="submit">{{.}}</button>
+    </form>{{end}}</dd></div>{{end}}
 </dl>
 
 <div class="art art-strip">{{scene "stations-vignette"}}

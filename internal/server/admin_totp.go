@@ -168,14 +168,15 @@ func (s *Server) handleAdminTOTPCode(w http.ResponseWriter, r *http.Request) {
 	ctx, now, actor := r.Context(), s.now(), s.adminActor(r)
 	target := normalizeEmail(r.PostFormValue("email"))
 	switch {
-	case !s.isAdminEmail(target):
+	case !s.isAdminEmail(target) && !s.staffAuthenticator(ctx, target):
 		s.renderTOTPPage(w, r, http.StatusBadRequest, msgTOTPCodeNotAdmin, nil)
 		return
 	case target == actor:
 		s.renderTOTPPage(w, r, http.StatusBadRequest, msgTOTPCodeSelf, nil)
 		return
 	}
-	_, has, err := s.store.GetTOTPSecret(ctx, target)
+	account := s.stepAccount(target)
+	_, has, err := s.store.GetTOTPSecret(ctx, account)
 	if err != nil {
 		s.adminError(w, r)
 		return
@@ -191,7 +192,7 @@ func (s *Server) handleAdminTOTPCode(w http.ResponseWriter, r *http.Request) {
 	}
 	until := now.Add(totpSetupCodeTTL)
 	if err := s.store.SaveTOTPSetupCode(ctx, store.TOTPSetupCode{
-		Email: target, CodeHash: otp.Hash(code), CreatedBy: actor, CreatedAt: now, ExpiresAt: until,
+		Email: account, CodeHash: otp.Hash(code), CreatedBy: actor, CreatedAt: now, ExpiresAt: until,
 	}); err != nil {
 		s.adminError(w, r)
 		return
@@ -367,7 +368,7 @@ func (s *Server) handleAdminTOTPOwnConfirm(w http.ResponseWriter, r *http.Reques
 		s.emailOtherAdmins(id.Email, fmt.Sprintf(msgTOTPEnrolSubject, id.Email), []string{fmt.Sprintf(msgTOTPEnrolLineOwn, id.Email)})
 	}
 	s.notifyAuthenticatorSetUp(id.Email, now)
-	if err := s.grantAdminStep(w, r, id, now); errors.Is(err, errGrantGone) || errors.Is(err, errSuspended) {
+	if err := s.grantStep(w, r, id, now, false); errors.Is(err, errGrantGone) || errors.Is(err, errSuspended) {
 		s.sessions.ClearSession(w)
 		http.Redirect(w, r, s.loginURL(s.cfg.PublicURL+"/admin/totp"), http.StatusFound)
 		return

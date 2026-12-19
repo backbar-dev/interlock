@@ -129,6 +129,7 @@ func (s *Server) decisionInput(r *http.Request, id *session.Identity, renewed bo
 		rd.VerifiedPasskey = s.cfg.PasskeysEnabled && id.PK != 0 && id.PKV
 		// With TOTP disabled adminTierHeld alone is no proof of a step.
 		rd.AdminStep = s.cfg.TOTPEnabled && s.adminTierHeld(id) && s.policy.Role(id.Email) == authz.RoleAdmin
+		rd.StaffStep = s.staffStepFresh(r.Context(), id)
 		// Standing is read from the role data in memory, which the write
 		// of a suspension updates under the lock (standing.go). The policy
 		// reads it for a person's own sign-in alone.
@@ -230,7 +231,7 @@ func (s *Server) carryOut(w http.ResponseWriter, r *http.Request, id *session.Id
 	case policy.DeniedPasskey:
 		s.redirectToDeniedPasskey(w, r)
 	case policy.DeniedSecondFactor:
-		if s.cfg.TOTPEnabled && id.Kind == "" && s.policy.Role(id.Email) == authz.RoleAdmin {
+		if (s.cfg.TOTPEnabled && id.Kind == "" && s.policy.Role(id.Email) == authz.RoleAdmin) || s.staffAtDoor(r.Context(), id) {
 			rd := authz.SafeRedirect(s.reconstructOriginalURL(r), s.cfg.Domain, s.cfg.DefaultRedirect)
 			http.Redirect(w, r, s.stepUpURL(rd), http.StatusFound)
 		} else if s.cfg.PasskeysEnabled {

@@ -168,6 +168,9 @@ type Identity struct {
 	// session itself lasts. Zero with TOTP set means a session from before
 	// this field existed; its sign-in time stands in.
 	Step int64 `json:"step,omitempty"`
+	// StaffStep is the time of a staff authenticator proof on a health
+	// server. Only the server-side session row can supply this value.
+	StaffStep int64 `json:"-"`
 	// SID is the gateway's ID for the session. It is never in a cookie.
 	SID int64 `json:"-"`
 	// PKV records that PK is a verified passkey: one added with an

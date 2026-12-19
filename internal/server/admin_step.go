@@ -17,15 +17,18 @@ import (
 	"github.com/backbar-dev/interlock/internal/session"
 )
 
-// stepUpSession reads the session of an administrator at the admin door: a
-// normal sign-in of an address that is an administrator now, whose passkey,
-// if it started with one, has not been removed.
+// stepUpSession checks who can take an authenticator step. Only a
+// current administrator can take an administrator step.
 func (s *Server) stepUpSession(r *http.Request) (*session.Identity, bool) {
 	id, ok := s.readSession(r, s.now())
-	if !ok || id.Kind != "" || s.policy.Role(id.Email) != authz.RoleAdmin {
+	if !ok || !s.mayTakeStep(r.Context(), id) {
 		return nil, false
 	}
 	return id, true
+}
+
+func (s *Server) mayTakeStep(ctx context.Context, id *session.Identity) bool {
+	return id.Kind == "" && (s.policy.Role(id.Email) == authz.RoleAdmin || s.staffAtDoor(ctx, id))
 }
 
 // adminTierHeld reports whether a session holds the admin tier now: the admin
@@ -43,8 +46,8 @@ func (s *Server) adminDest(rd string) string {
 	return s.loginRedirect(rd)
 }
 
-// handleStepUp is the admin door: the second step an administrator takes
-// before the admin pages or an admin-only route, with a passkey that can
+// handleStepUp serves the staff step on health servers and the admin door
+// before admin pages or an admin-only route, with a passkey that can
 // stand in for it or with the authenticator code. Signing in never asks for
 // it. A health-class app can ask for it at admission (A10.4).
 //
@@ -61,12 +64,12 @@ func (s *Server) handleStepUp(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, s.loginURL(s.stepUpURL(rd)), http.StatusFound)
 		return
 	}
-	if _, admin := s.stepUpSession(r); !admin {
+	if !s.mayTakeStep(r.Context(), id) {
 		http.Redirect(w, r, s.cfg.PublicURL+"/denied?rd="+url.QueryEscape(s.adminDest(rd)), http.StatusFound)
 		return
 	}
-	if s.adminTierHeld(id) {
-		http.Redirect(w, r, s.adminDest(rd), http.StatusFound)
+	if s.stepHeld(r.Context(), id) {
+		http.Redirect(w, r, s.stepDest(id, rd), http.StatusFound)
 		return
 	}
 	s.renderStepUp(w, r, id, rd, http.StatusOK, "")
@@ -77,7 +80,7 @@ func (s *Server) handleStepUp(w http.ResponseWriter, r *http.Request) {
 // the second step; any other passkey would sign them in again as an ordinary
 // user and bring them straight back here.
 func (s *Server) renderStepUp(w http.ResponseWriter, r *http.Request, id *session.Identity, rd string, status int, msg string) {
-	_, hasTOTP, err := s.getTOTPSecret(r.Context(), id.Email)
+	_, hasTOTP, err := s.getTOTPSecret(r.Context(), s.stepAccount(id.Email))
 	if err != nil {
 		s.render(w, http.StatusInternalServerError, "message", pageData{Title: "Something went wrong", Redirect: rd})
 		return
@@ -92,6 +95,11 @@ func (s *Server) renderStepUp(w http.ResponseWriter, r *http.Request, id *sessio
 		return
 	}
 	data := pageData{Redirect: rd, CSRF: csrf, Error: msg, Identity: id.Email}
+	if s.policy.Role(id.Email) != authz.RoleAdmin {
+		data.Title = msgSetupConfirmLabel
+		s.render(w, status, "totp", data)
+		return
+	}
 	if s.cfg.PasskeysEnabled && isPhone(r) && s.hasAdminPasskey(r, id.Email) {
 		data.Passkey = s.passkeyLoginOptions(w)
 	}
@@ -142,17 +150,16 @@ func (s *Server) shouldOfferAdminPasskey(r *http.Request, email string) bool {
 	return !s.computerOnNetwork(r) && s.adminPasskeysHere(r, email) == ""
 }
 
-// handleTOTP takes the authenticator code at the admin door and gives the
-// session the admin tier. The code is checked under the per-account cap and
-// the replay guard (checkAdminCode).
+// handleTOTP checks the credential for the current role under the per-account
+// cap and the replay guard. The role determines which step can be granted.
 func (s *Server) handleTOTP(w http.ResponseWriter, r *http.Request) {
 	// A re-sent code form in a signed-in browser goes on to the admin pages
 	// when the session holds the admin tier, and otherwise to the admin door
 	// (GET), which asks for the second step as usual; nothing is skipped.
 	if !s.requireSignInOrigin(w, r, func(id *session.Identity) string {
 		rd := s.signInRD(r)
-		if s.adminTierHeld(id) {
-			return s.adminDest(rd)
+		if s.stepHeld(r.Context(), id) {
+			return s.stepDest(id, rd)
 		}
 		return s.stepUpURL(rd)
 	}) {
@@ -167,26 +174,35 @@ func (s *Server) handleTOTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// A second tap after the first succeeded (the code is single-use, so it
 	// could not pass again) finds the tier already held and goes on.
-	if s.adminTierHeld(id) {
-		http.Redirect(w, r, s.adminDest(rd), http.StatusFound)
+	if s.stepHeld(r.Context(), id) {
+		http.Redirect(w, r, s.stepDest(id, rd), http.StatusFound)
 		return
 	}
 	if !s.sessions.VerifyCSRF(r, r.PostFormValue("csrf"), now) {
 		s.renderStepUp(w, r, id, rd, http.StatusForbidden, "This page had expired. Please enter the code again.")
 		return
 	}
-	if msg, status, ok := s.checkAdminCode(r, id.Email, strings.TrimSpace(r.PostFormValue("code")), now); !ok {
+	account := s.stepAccount(id.Email)
+	if msg, status, ok := s.checkStoredCode(r, id.Email, account, strings.TrimSpace(r.PostFormValue("code")), now); !ok {
 		s.renderStepUp(w, r, id, rd, status, msg)
 		return
 	}
-	// The session gains the admin tier under a new token (grantAdminStep).
-	// If it has been ended while the code was checked, no new session starts.
-	if err := s.grantAdminStep(w, r, id, now); errors.Is(err, errGrantGone) || errors.Is(err, errSuspended) {
+	s.finishStep(w, r, id, rd, now, account != id.Email)
+}
+
+// A successful proof rotates this session. If it ended while the code
+// was checked, no new session starts.
+func (s *Server) finishStep(w http.ResponseWriter, r *http.Request, id *session.Identity, rd string, now time.Time, staff bool) {
+	if err := s.grantStep(w, r, id, now, staff); errors.Is(err, errGrantGone) || errors.Is(err, errSuspended) {
 		s.sessions.ClearSession(w)
 		http.Redirect(w, r, s.loginURL(s.stepUpURL(rd)), http.StatusFound)
 		return
 	} else if err != nil {
 		s.render(w, http.StatusInternalServerError, "message", pageData{Title: "Something went wrong", Redirect: rd})
+		return
+	}
+	if staff {
+		http.Redirect(w, r, s.loginRedirect(rd), http.StatusFound)
 		return
 	}
 	dest := s.adminDest(rd)
@@ -268,7 +284,7 @@ func (s *Server) getTOTPSecret(ctx context.Context, emailAddr string) (string, b
 // and the sealed value it was read from, which binds the stored step's write
 // to that secret (UseTOTPStep). A pending secret, not yet stored, has no
 // sealed value.
-type totpKey struct{ plain, sealed string }
+type totpKey struct{ plain, sealed, account string }
 
 // storedTOTPKey is getTOTPSecret, keeping the sealed value too.
 func (s *Server) storedTOTPKey(ctx context.Context, emailAddr string) (totpKey, bool, error) {
@@ -281,5 +297,5 @@ func (s *Server) storedTOTPKey(ctx context.Context, emailAddr string) (totpKey, 
 		slog.Error("totp secret cannot be opened", "email", logValue(emailAddr), "err", logErr(err))
 		return totpKey{}, false, err
 	}
-	return totpKey{plain: plain, sealed: stored}, true, nil
+	return totpKey{plain: plain, sealed: stored, account: emailAddr}, true, nil
 }

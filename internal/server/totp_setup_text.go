@@ -3,9 +3,13 @@
 
 package server
 
-// The admin door, for an administrator with no authenticator. %s in
-// msgSetupPendingNote is totpPendingTTL in words.
+// First setup for staff and administrators. Staff see the earlier of
+// the setup code deadline and the pairing deadline in the site's time zone.
 const (
+	msgStaffSetupNoCode   = "If you do not have a setup code, ask an administrator for one."
+	msgStaffSetupExpired  = "Your authenticator has not been saved. Enter a current setup code to start again."
+	msgStaffSetupDeadline = "Enter a code from your authenticator app before %s to finish setup."
+	msgStaffMailNotYou    = "If you did not set up this authenticator, contact an administrator at once."
 	msgSetupTitle         = "Set up your authenticator"
 	msgSetupSub           = "The admin pages need an authenticator app, which has not been set up for your account yet. Enter the setup code that another sysadmin created for you."
 	msgSetupNoCode        = "If you do not have a setup code, another sysadmin can create one for you on the Admin 2FA page."
