@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -131,7 +132,7 @@ func loadAppRoles(path, domain string, skipped func(string, ...any)) (roles.Mani
 // been made a card role. Such assignments give nothing, and the app's page
 // lists them for removal; the warning puts the change in the start log.
 func (s *Server) warnCardRoleAssignments(ctx context.Context, logf func(string, ...any)) {
-	as, err := s.store.ListRoleAssignments(ctx, "")
+	as, err := s.roleAssignments(ctx, "")
 	if err != nil {
 		slog.Error("app roles: reading assignments for the card-role check", "err", logErr(err))
 		return
@@ -181,7 +182,11 @@ func logCardRoles(m roles.Manifest, logf func(string, ...any)) {
 				logf("app roles: %s card role %q guards no path", a.Name, r)
 				continue
 			}
-			logf("app roles: %s card role %q guards %s; any ordinary role of the app reaches these paths as well", a.Name, r, strings.Join(pats, " "))
+			suffix := ""
+			if a.AdmitsAnyOrdinaryRole(r) {
+				suffix = "; any ordinary role of the app reaches these paths as well"
+			}
+			logf("app roles: %s card role %q guards %s%s", a.Name, r, strings.Join(pats, " "), suffix)
 		}
 	}
 }
@@ -191,6 +196,17 @@ func (s *Server) forgetRoles() {
 	s.roleCache.mu.Lock()
 	s.roleCache.ok = false
 	s.roleCache.mu.Unlock()
+}
+
+// roleAssignments keeps retired network rows out of the sign-in hints,
+// policy input and editing views together. A missing toggle means removal
+// on save, so a hidden assignment must also stay out of the change set.
+func (s *Server) roleAssignments(ctx context.Context, app string) ([]store.RoleAssignment, error) {
+	as, err := s.store.ListRoleAssignments(ctx, app)
+	if s.appRoles.NetworkGrants {
+		as = slices.DeleteFunc(as, func(a store.RoleAssignment) bool { return a.Kind == store.AssignNetwork })
+	}
+	return as, err
 }
 
 // roleData returns the role assignments, domain rules and cards, from memory
@@ -207,7 +223,7 @@ func (s *Server) roleDataAt(ctx context.Context, now time.Time) roleState {
 	if s.roleCache.ok && now.Sub(s.roleCache.at) < roleCacheTTL && !now.Before(s.roleCache.at) {
 		return s.roleCache.state
 	}
-	as, err := s.store.ListRoleAssignments(ctx, "")
+	as, err := s.roleAssignments(ctx, "")
 	if err != nil {
 		slog.Error("app roles: reading assignments", "err", logErr(err))
 		return s.roleCache.state

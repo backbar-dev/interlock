@@ -35,10 +35,10 @@ func TestSignOutEverywhere(t *testing.T) {
 	loginAs(t, other, sender, "bob@example.com", nil)
 	srv.now = func() time.Time { return time.Now().Add(time.Second) }
 
-	if !strings.Contains(phone.get("/logout", nil).Body.String(), `name="everywhere" value="1"`) {
+	if !strings.Contains(phone.get("/account/session", nil).Body.String(), `name="everywhere" value="1"`) {
 		t.Fatal("the sign-out page does not offer to sign out on every device")
 	}
-	if rec := phone.postForm("/logout", url.Values{"everywhere": {"1"}}); rec.Code != http.StatusFound {
+	if rec := phone.postForm("/_backbar/sign-out", url.Values{"everywhere": {"1"}}); rec.Code != http.StatusFound {
 		t.Fatalf("sign out everywhere = %d", rec.Code)
 	}
 	if rec := verifyAny(t, srv, laptop); rec.Code != http.StatusFound {
@@ -65,7 +65,7 @@ func TestSignOutEverywhere(t *testing.T) {
 	srv.now = func() time.Time { return time.Now().Add(3 * time.Second) }
 	second := newClient(t, srv.Handler())
 	loginAs(t, second, sender, "amy@example.com", nil)
-	again.postForm("/logout", url.Values{})
+	again.postForm("/_backbar/sign-out", url.Values{})
 	if rec := verifyAny(t, srv, second); rec.Code != http.StatusOK {
 		t.Errorf("a plain sign-out ended another device: %d", rec.Code)
 	}

@@ -1,0 +1,12 @@
+- id: SM712
+  control: "A health-class server requires proof even when the person holds a role."
+  row: G105
+  asvs: V6.3.3
+  file: internal/policy/policy.go
+  package: ./internal/policy
+  tests:
+    - TestHealthClassFactorAndRole
+  find: |
+    if in.Manifest.Apps[d.App].SecondFactor && !rd.hasSecondFactor() {
+  replace: |
+    if false {

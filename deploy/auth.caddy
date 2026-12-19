@@ -111,7 +111,8 @@ auth.{$DOMAIN} {
 # so an app's own Set-Cookie survives. The placeholder joins several
 # Set-Cookie headers into one, so the gateway sends exactly one on a 2xx. The
 # renewed branch is listed first because the first matching handle_response
-# wins.
+# wins. The proxy removes Remote-* from any gateway response it sends
+# to the browser, including a 2xx that no handler accepts.
 
 # The gate for a role guard: it names the app and the role in X-Auth-App and
 # X-Auth-Role, and copies Remote-Roles, the roles the person holds in the app,
@@ -133,6 +134,7 @@ auth.{$DOMAIN} {
 		header_up X-Forwarded-Uri {uri}
 		header_up X-Auth-App "{args[0]}"
 		header_up X-Auth-Role "{args[1]}"
+		header_down -Remote-*
 		header_up X-Auth-Readers "person,network,card"
 		@renewed {
 			status 2xx
@@ -223,6 +225,7 @@ auth.{$DOMAIN} {
 		header_up X-Forwarded-Uri {uri}
 		header_up X-Auth-App "{args[0]}"
 		header_up X-Auth-Role "{args[1]}"
+		header_down -Remote-*
 		header_up X-Auth-Readers "person,network,card"
 		@renewed_known {
 			status 2xx
@@ -272,6 +275,7 @@ auth.{$DOMAIN} {
 		header_up X-Forwarded-Uri {uri}
 		header_up X-Auth-App "{args[0]}"
 		header_up X-Auth-Role "{args[1]}"
+		header_down -Remote-*
 		header_up X-Auth-Readers person
 		header_up X-Auth-Require person
 		@renewed {

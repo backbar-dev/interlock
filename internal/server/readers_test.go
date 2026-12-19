@@ -108,6 +108,7 @@ func TestReadersHeaderLimitsAPerson(t *testing.T) {
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "amy@example.com", nil)
 	c.handOff(t, "any.example.com")
+	c.noHandoff = true // Check the first guard response, before any retry.
 	for readers, admitted := range map[string]bool{"": true, "person": true, "network,person": true, "network,card": false} {
 		h := map[string]string{}
 		for k, v := range g {
@@ -119,7 +120,9 @@ func TestReadersHeaderLimitsAPerson(t *testing.T) {
 			h[headerReaders] = noReaders
 		}
 		rec := c.get("/verify", h)
-		if admitted != (rec.Code == http.StatusOK) || (admitted && rec.Header().Get(headerReader) != "person") {
+		if !admitted {
+			wantDenied(t, readers, rec)
+		} else if rec.Code != http.StatusOK || rec.Header().Get(headerReader) != "person" {
 			t.Errorf("readers %q: %d, reader %q", readers, rec.Code, rec.Header().Get(headerReader))
 		}
 	}
@@ -140,7 +143,8 @@ func TestCardOpensOnlyItsCardPages(t *testing.T) {
 	card := newClient(t, srv.Handler())
 	card.scan(mintCardAs(t, srv, "Ward", "ward", "user"))
 	card.handOff(t, "ward.example.com")
-	ask := func(method, uri, readers string) *http.Response {
+	card.noHandoff = true // Check the first guard response, before any retry.
+	ask := func(method, uri, readers string) *httptest.ResponseRecorder {
 		h := guardFor("ward")
 		h["X-Forwarded-Method"] = method
 		h["X-Forwarded-Uri"] = uri
@@ -148,33 +152,21 @@ func TestCardOpensOnlyItsCardPages(t *testing.T) {
 		if readers == "" {
 			h[headerReaders] = noReaders
 		}
-		return card.get("/verify", h).Result()
+		return card.get("/verify", h)
 	}
-	if res := ask("GET", "/board", "person,card"); res.StatusCode != http.StatusOK || res.Header.Get(headerReader) != "card" {
-		t.Fatalf("GET /board: %d, reader %q, want the card admitted", res.StatusCode, res.Header.Get(headerReader))
+	if res := ask("GET", "/board", "person,card"); res.Code != http.StatusOK || res.Header().Get(headerReader) != "card" {
+		t.Fatalf("GET /board: %d, reader %q, want the card admitted", res.Code, res.Header().Get(headerReader))
 	}
-	if res := ask("GET", "/board?x=1", "person,card"); res.StatusCode != http.StatusOK {
-		t.Errorf("GET /board?x=1: %d, want the card admitted", res.StatusCode)
+	if res := ask("GET", "/board?x=1", "person,card"); res.Code != http.StatusOK {
+		t.Errorf("GET /board?x=1: %d, want the card admitted", res.Code)
 	}
-	// A guard that names no readers admits people only, so no card, not
-	// even at a card page (revision 13, case 26).
-	if res := ask("GET", "/board", ""); res.StatusCode == http.StatusOK {
-		t.Error("a guard that names no readers admitted a card at a card page")
-	}
-	// The catalogue's role gate names every kind, and the app's card pages
-	// still hold the card.
-	if res := ask("GET", "/elsewhere", allReaders); res.StatusCode == http.StatusOK {
-		t.Error("a route that names every kind admitted a card away from its app's card pages")
-	}
+	// A missing readers header admits people only (case 26). A gate
+	// naming all three still holds the card to its own pages.
 	for _, k := range [][3]string{
+		{"GET", "/board", ""}, {"GET", "/elsewhere", allReaders}, {"GET", "/board", "person,network"},
 		{"POST", "/board", "card"}, {"HEAD", "/board", "card"}, {"GET", "/board/", "card"}, {"GET", "/Board", "card"},
 		{"GET", "/board/x", "card"}, {"GET", "/", "person,card"}, {"GET", "/%62oard", "card"},
 	} {
-		if res := ask(k[0], k[1], k[2]); res.StatusCode == http.StatusOK {
-			t.Errorf("%s %s: admitted a card", k[0], k[1])
-		}
-	}
-	if res := ask("GET", "/board", "person,network"); res.StatusCode == http.StatusOK {
-		t.Errorf("a route without card admitted a card")
+		wantDenied(t, k[0]+" "+k[1]+" readers="+k[2], ask(k[0], k[1], k[2]))
 	}
 }

@@ -137,12 +137,12 @@ func (s *Server) handleAdminApps(w http.ResponseWriter, r *http.Request) {
 	s.renderAdmin(w, r, http.StatusOK, "admin_apps", adminData{Title: "Apps", Apps: v, Script: rolesScript})
 }
 
-// closedAppLines are the attention lines about apps that nothing holds a
-// role in, which the Apps page and Home both show.
+// closedAppLines lists apps with neither a role holder nor a network
+// reader, on the Apps page and Home.
 func closedAppLines(w *rolesWorld) []attentionLine {
 	var out []attentionLine
 	for _, a := range w.m.Sorted() {
-		if anyHolder(w, a) {
+		if w.hasNetworkReader(a) || anyHolder(w, a) {
 			continue
 		}
 		link := "/admin/apps/" + a.Name
@@ -251,7 +251,7 @@ func (s *Server) holderFocus(w *rolesWorld, kind, ref string) string {
 // has them.
 func (s *Server) key(w *rolesWorld) keyView {
 	k := keyView{}
-	if names := s.networkNames(); len(names) > 0 {
+	if names := s.roleNetworks(); len(names) > 0 {
 		k.Amber = append(k.Amber, s.holderToken(w, store.AssignNetwork, names[0]))
 	}
 	k.Amber = append(k.Amber, s.holderToken(w, store.AssignGuests, ""))
@@ -418,7 +418,7 @@ func (s *Server) appFromPath(w http.ResponseWriter, r *http.Request) (*roles.App
 		return a, true
 	}
 	if name != "" {
-		as, err := s.store.ListRoleAssignments(r.Context(), name)
+		as, err := s.roleAssignments(r.Context(), name)
 		if err != nil {
 			s.adminError(w, r)
 			return nil, false
@@ -601,7 +601,7 @@ func (s *Server) appPage(w *rolesWorld, a *roles.App, p *pending) *appView {
 		} else {
 			row.Needs = "The " + a.Roles[pth.Role] + " role"
 			switch {
-			case (pth.Role == roles.UserRole || a.CardRole(pth.Role)) && len(a.CardRoles) > 0:
+			case a.AdmitsAnyOrdinaryRole(pth.Role) && len(a.CardRoles) > 0:
 				row.Needs = fmt.Sprintf(msgNeedsWithCardRoles, a.Roles[pth.Role])
 			case pth.Role == roles.UserRole && len(a.Roles) > 1:
 				row.Needs += ", or any other"

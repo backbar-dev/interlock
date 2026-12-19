@@ -262,7 +262,7 @@ func TestSessionLimitsMustHold(t *testing.T) {
 }
 
 // DATA_CLASS takes Machine's data classes, and a health-class server needs
-// passkeys, its second factor (A10.4).
+// a second factor (A10.4).
 func TestDataClass(t *testing.T) {
 	setValid(t)
 	t.Setenv("PASSKEYS_ENABLED", "")
@@ -272,16 +272,21 @@ func TestDataClass(t *testing.T) {
 			t.Errorf("DATA_CLASS=%q: %v, %v", v, c, err)
 		}
 	}
-	for _, v := range []string{"health", "secret"} {
-		t.Setenv("DATA_CLASS", v)
-		if _, err := Load(); err == nil {
-			t.Errorf("DATA_CLASS=%q without passkeys loaded", v)
+	t.Setenv("DATA_CLASS", "secret")
+	if _, err := Load(); err == nil {
+		t.Error("accepted an unknown data class")
+	}
+	t.Setenv("DATA_CLASS", "health")
+	for _, passkeys := range []string{"true", "false"} {
+		t.Setenv("PASSKEYS_ENABLED", passkeys)
+		if c, err := Load(); err != nil || c.DataClass != DataClassHealth {
+			t.Errorf("health with TOTP and passkeys %s: %v", passkeys, err)
 		}
 	}
-	t.Setenv("PASSKEYS_ENABLED", "true")
-	t.Setenv("DATA_CLASS", "health")
-	if c, err := Load(); err != nil || c.DataClass != DataClassHealth {
-		t.Errorf("DATA_CLASS=health with passkeys: %v", err)
+	// The production build also requires TOTP for every administrator.
+	t.Setenv("TOTP_ENABLED", "false")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "DATA_CLASS=health") {
+		t.Errorf("health with neither factor: %v", err)
 	}
 }
 

@@ -59,9 +59,13 @@ func TestPublicFormsCapBodies(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 	srv, _ := testServer(t)
-	for _, path := range []string{"/request", "/verify-code", "/totp", "/logout", "/break/activate"} {
+	for _, path := range []string{"/request", "/verify-code", "/totp", "/_backbar/sign-out", "/break/activate"} {
 		body, ctype := oversizeMultipart()
 		req := httptest.NewRequest(http.MethodPost, path, body)
+		if path == signOutPath {
+			req.Host = srv.authHost()
+			req.Header.Set("Origin", srv.publicOrigin())
+		}
 		req.ContentLength = -1
 		req.RemoteAddr = "192.0.2.1:1234"
 		req.Header.Set("Content-Type", ctype)

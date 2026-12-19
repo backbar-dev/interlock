@@ -33,7 +33,7 @@ func TestDecisionInputCarriesTheCardStatus(t *testing.T) {
 	asGate(r)
 	card := &session.Identity{Email: "Assembly Lab 1", Kind: session.KindBreakGlass, Card: id}
 
-	in := srv.decisionInput(r, card, false, false)
+	in := srv.decisionInput(r, card, false)
 	if in.Reader.Kind != policy.Card || in.Reader.Card == nil || !in.Reader.Card.Active || in.Reader.Card.App != "notebook" {
 		t.Fatalf("active card = %+v, %+v", in.Reader, in.Reader.Card)
 	}
@@ -44,7 +44,7 @@ func TestDecisionInputCarriesTheCardStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv.forgetRoles()
-	in = srv.decisionInput(r, card, false, false)
+	in = srv.decisionInput(r, card, false)
 	if in.Reader.Card == nil || in.Reader.Card.Active {
 		t.Fatalf("withdrawn card = %+v", in.Reader.Card)
 	}
@@ -104,7 +104,7 @@ func TestDecisionInputMapsEverySessionKind(t *testing.T) {
 	r.Header.Set("X-Forwarded-Host", "notebook.example.com")
 	seen := map[policy.Kind]string{}
 	for name, kind := range kinds {
-		got := srv.decisionInput(r, &session.Identity{Email: "a@example.com", Kind: kind}, false, false).Reader.Kind
+		got := srv.decisionInput(r, &session.Identity{Email: "a@example.com", Kind: kind}, false).Reader.Kind
 		if got == policy.Unknown || got == policy.NoSession {
 			t.Errorf("session kind %s (%q) is not mapped in decisionInput", name, kind)
 		}
@@ -113,7 +113,7 @@ func TestDecisionInputMapsEverySessionKind(t *testing.T) {
 		}
 		seen[got] = name
 	}
-	in := srv.decisionInput(r, &session.Identity{Email: "a@example.com", Kind: "from_a_later_build"}, false, false)
+	in := srv.decisionInput(r, &session.Identity{Email: "a@example.com", Kind: "from_a_later_build"}, false)
 	if in.Reader.Kind != policy.Unknown {
 		t.Fatalf("an unknown kind = %v, want policy.Unknown", in.Reader.Kind)
 	}

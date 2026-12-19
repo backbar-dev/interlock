@@ -321,9 +321,8 @@ func Case10Limits(t T, cfg Config) {
 }
 
 // keptSession is case 10's part for "Keep me signed in". The session is
-// kept at the board, then given to the other address once sign_in.idle has
-// passed without use, so that the second cookie's Max-Age is the time left
-// rather than the whole of sign_in.absolute.
+// kept at the board, then given to the other address. Its cookie must
+// expire at the same time on both hosts.
 func keptSession(t T, e *env, idle, abs time.Duration) {
 	t.Helper()
 	a, o := e.board().Address, e.other().Address
@@ -336,11 +335,16 @@ func keptSession(t T, e *env, idle, abs time.Duration) {
 		return
 	}
 	keptMaxAge(t, e, r, "at sign-in", abs)
-	e.advance(idle + margin)
-	e.wantAdmitted("a kept session after sign_in.idle with no use", b.Verify(v))
+	// Stay idle past the idle limit if the absolute limit allows it.
+	elapsed := idle + margin
+	if elapsed >= abs {
+		elapsed = abs / 2
+	}
+	e.advance(elapsed)
+	e.wantAdmitted("a kept session after "+elapsed.String()+" with no use", b.Verify(v))
 	r = b.SignInKept("L-keep", alice, o)
-	keptMaxAge(t, e, r, "at a second address, after sign_in.idle", abs-idle-margin)
-	e.advance(abs - idle)
+	keptMaxAge(t, e, r, "at a second address", abs-elapsed)
+	e.advance(abs - elapsed + margin)
 	e.wantRefused("a kept session past sign_in.absolute", b.Verify(v))
 	e.wantRefused("a kept session past sign_in.absolute, at the second address", b.Verify(Verify{Address: o, Role: "user"}))
 }

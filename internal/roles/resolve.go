@@ -140,7 +140,7 @@ func Admits(a *App, held []string, role string) bool {
 	if a == nil {
 		return false
 	}
-	widen := a.widens(role)
+	widen := a.AdmitsAnyOrdinaryRole(role)
 	for _, h := range held {
 		if h == role || (widen && !a.CardRole(h)) {
 			return true
@@ -199,7 +199,7 @@ func SignInDomains(ap *App, role string, as []store.RoleAssignment, env Env) (do
 	}
 	onlyDomains = true
 	seen := map[string]bool{}
-	widen := ap.widens(role)
+	widen := ap.AdmitsAnyOrdinaryRole(role)
 	for _, a := range as {
 		if a.App != ap.Name || (a.Role != role && !widen) || !Honoured(a) || ap.CardRole(a.Role) {
 			continue
@@ -226,16 +226,30 @@ func SignInDomains(ap *App, role string, as []store.RoleAssignment, env Env) (do
 	return domains, onlyDomains && len(domains) > 0
 }
 
-// widens reports whether a path guarded by role admits anyone who holds an
+// AdmitsAnyOrdinaryRole reports whether a path guarded by role admits anyone who holds an
 // ordinary role of a: one guarded by the user role, or by a card role in an
 // app that is not a Backbar copy. A Backbar copy's card role, which only an
 // older Machine writes, is never widened (round 24, T1).
-func (a *App) widens(role string) bool {
+func (a *App) AdmitsAnyOrdinaryRole(role string) bool {
 	return role == UserRole || (a.CardRole(role) && !a.Backbar())
 }
 
 func current(a store.RoleAssignment, now time.Time) bool {
 	return a.Until.IsZero() || now.Before(a.Until)
+}
+
+// GrantsAddress reports whether a copy has a file grant covering addr.
+// Missing copies and unconfigured networks give no access.
+func (a *App) GrantsAddress(addr netip.Addr, networks map[string][]netip.Prefix) bool {
+	if a == nil {
+		return false
+	}
+	for _, name := range a.Networks {
+		if inNetwork(addr, networks[name]) {
+			return true
+		}
+	}
+	return false
 }
 
 func inNetwork(addr netip.Addr, prefixes []netip.Prefix) bool {

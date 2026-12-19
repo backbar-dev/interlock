@@ -805,7 +805,7 @@ func roleDescription(a *roles.App, role string) string {
 	}
 	var kept []string
 	for _, p := range a.Paths {
-		if p.Open() || p.Role == roles.UserRole || a.CardRole(p.Role) {
+		if p.Open() || a.AdmitsAnyOrdinaryRole(p.Role) {
 			continue
 		}
 		if l := a.Roles[p.Role]; l != "" && !contains(kept, l) {
