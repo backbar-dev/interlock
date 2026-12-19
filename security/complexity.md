@@ -24,8 +24,8 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/secretbox` | 1 | 184 | 113 |
 | `internal/session` | 6 | 956 | 574 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (38 of its 112 files, below) | 38 | 11576 | 7919 |
-| **Total** | **74** | **20146** | **13718** |
+| `internal/server` (38 of its 113 files, below) | 38 | 11598 | 7944 |
+| **Total** | **74** | **20168** | **13743** |
 
 The files of `internal/server` counted:
 
@@ -44,8 +44,8 @@ The files of `internal/server` counted:
 | `decision_log.go` | 356 | 256 |
 | `dot_segments.go` | 93 | 60 |
 | `fresh_auth.go` | 129 | 56 |
-| `handlers.go` | 578 | 323 |
-| `invite_public.go` | 391 | 305 |
+| `handlers.go` | 605 | 351 |
+| `invite_public.go` | 392 | 306 |
 | `key_rotation.go` | 318 | 226 |
 | `known_device.go` | 111 | 75 |
 | `members_api.go` | 343 | 254 |
@@ -60,11 +60,11 @@ The files of `internal/server` counted:
 | `route_access.go` | 147 | 114 |
 | `sealed_reseal.go` | 68 | 47 |
 | `seen_browser.go` | 117 | 70 |
-| `server.go` | 427 | 293 |
-| `sessions.go` | 460 | 322 |
-| `sessions_end.go` | 339 | 250 |
+| `server.go` | 426 | 292 |
+| `sessions.go` | 465 | 325 |
+| `sessions_end.go` | 337 | 248 |
 | `signed_identity.go` | 164 | 113 |
-| `signed_out_mark.go` | 96 | 61 |
+| `signed_out_mark.go` | 88 | 57 |
 | `signin_code.go` | 768 | 449 |
 | `totp_replay.go` | 75 | 46 |
 | `totp_setup.go` | 615 | 460 |
@@ -120,10 +120,10 @@ without a method answers every method.
 
 | Listener | Routes |
 |---|---:|
-| public | 45 |
+| public | 44 |
 | admin (behind requireAdmin) | 79 |
 | members listener | 2 |
-| **Total** | **131** |
+| **Total** | **130** |
 
 | Listener | Pattern | Handler |
 |---|---|---|
@@ -143,8 +143,7 @@ without a method answers every method.
 | public | `POST /totp` | `s.handleTOTP` |
 | public | `POST /totp/setup` | `s.handleTOTPSetup` |
 | public | `POST /totp/setup/confirm` | `s.handleTOTPSetupConfirm` |
-| public | `GET /logout` | `s.handleLogoutConfirm` |
-| public | `POST /logout` | `s.handleLogout` |
+| public | `GET /account/session` | `s.handleSessionOptions` |
 | public | `GET /healthz` | `s.handleHealthz` |
 | public | `GET /features` | `s.handleFeatures` |
 | public | `/smoke-session` | `s.handleSmokeSession` |

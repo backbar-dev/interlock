@@ -129,7 +129,7 @@ func TestRestoringABackupRevivesNothing(t *testing.T) {
 	used := w.assertions[0]
 	w.enterCode(mo, "mo@partner.org", moCode, w.m.codes["mo@partner.org"])
 	moAfter := mo.token()
-	by("amy-laptop").c.postWith("/logout", url.Values{"everywhere": {"1"}}, nil)
+	by("amy-laptop").c.postWith("/_backbar/sign-out", url.Values{"everywhere": {"1"}}, map[string]string{"Sec-Fetch-Site": "same-origin"})
 	adminPost("/admin/access?email=amy%40example.com", "/admin/passkeys/remove", url.Values{"email": {"amy@example.com"}})
 	adminPost("/admin/break/1", "/admin/break/1/remint", url.Values{})
 	adminPost("/admin/totp", "/admin/totp/remove", url.Values{"email": {"ada@example.com"}})

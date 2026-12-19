@@ -180,7 +180,7 @@ func TestSignOutEndsTheSessionNotOnlyTheCookie(t *testing.T) {
 		t.Fatalf("before sign-out = %d", rec.Code)
 	}
 	copied.noHandoff = true
-	if rec := c.postForm("/logout", url.Values{}); rec.Code != http.StatusFound {
+	if rec := c.postForm("/_backbar/sign-out", url.Values{}); rec.Code != http.StatusFound {
 		t.Fatalf("sign out = %d", rec.Code)
 	}
 	if rec := verifyAny(t, srv, copied); rec.Code != http.StatusFound {

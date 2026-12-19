@@ -47,6 +47,8 @@ const (
 	// startPath and sessionPath are on each app address.
 	startPath   = backbarPrefix + "/start"
 	sessionPath = backbarPrefix + "/session"
+	// signOutPath ends this session across all hosts on a same-origin POST.
+	signOutPath = backbarPrefix + "/sign-out"
 )
 
 // handoffCodeTTL is how long a hand-off's code lasts.
@@ -275,10 +277,8 @@ func (s *Server) backbarPaths(next http.Handler) http.Handler {
 	})
 }
 
-// handleBackbar answers a path under /_backbar by the host it was asked on:
-// the hand-off on the sign-in host, and the start of a hand-off and the
-// issue of its cookie on an app address. Any other path, and any other
-// host, is answered 404.
+// handleBackbar serves hand-off on the sign-in host, start and issue
+// on app hosts, and sign-out on both. Other paths and hosts get a 404.
 func (s *Server) handleBackbar(w http.ResponseWriter, r *http.Request) {
 	host, hostPort, ok := requestHost(r)
 	switch {
@@ -286,6 +286,10 @@ func (s *Server) handleBackbar(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 	case host == s.authHost():
 		switch r.URL.Path {
+		case signOutPath:
+			if s.requireSignOutPost(w, r, s.publicOrigin()) {
+				s.handleLogout(w, r)
+			}
 		case handoffPath:
 			if onlyGet(w, r) {
 				s.handleHandoff(w, r)
@@ -294,7 +298,7 @@ func (s *Server) handleBackbar(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 		}
 	case s.isAppHost(host):
-		origin := s.addressScheme(r) + "://" + hostPort
+		origin := browserOrigin(&url.URL{Scheme: s.addressScheme(r), Host: hostPort})
 		switch r.URL.Path {
 		case startPath:
 			if onlyGet(w, r) {
@@ -303,6 +307,10 @@ func (s *Server) handleBackbar(w http.ResponseWriter, r *http.Request) {
 		case sessionPath:
 			if onlyGet(w, r) {
 				s.handleIssue(w, withAddress(r, host), host, origin)
+			}
+		case signOutPath:
+			if s.requireSignOutPost(w, r, origin) {
+				s.handleAddressSignOut(w, withAddress(r, host))
 			}
 		default:
 			http.NotFound(w, r)
@@ -480,14 +488,14 @@ func (s *Server) handoffTarget(raw string) (origin, host, path string, ok bool) 
 		return "", "", "", false
 	}
 	host = strings.ToLower(u.Hostname())
-	if !s.isAppHost(host) || u.Port() != s.authPort() {
+	if !s.isAppHost(host) || browserPort(u) != s.authPort() {
 		return "", "", "", false
 	}
 	path = u.RequestURI()
 	if returnPath(path) != path {
 		return "", "", "", false
 	}
-	return u.Scheme + "://" + strings.ToLower(u.Host), host, path, true
+	return browserOrigin(u), host, path, true
 }
 
 // viaHandoff is where to send a browser just signed in at the sign-in host
@@ -510,7 +518,15 @@ func (s *Server) authPort() string {
 	if err != nil {
 		return ""
 	}
-	return u.Port()
+	return browserPort(u)
+}
+
+func browserPort(u *url.URL) string {
+	p := u.Port()
+	if (u.Scheme == "https" && p == "443") || (u.Scheme == "http" && p == "80") {
+		return ""
+	}
+	return p
 }
 
 // handleHandoff is the sign-in host's side of the hand-off. A browser

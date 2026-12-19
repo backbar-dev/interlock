@@ -71,6 +71,7 @@ type invitePage struct {
 	Button   string
 	Href     string // a link button, such as Open {app}
 	SignOut  bool
+	CSRF     string
 	SendCode string
 	// The code page: the form that posts the code to /verify-code (CodeForm,
 	// left out once the code step has ended), and the line and button that
@@ -196,7 +197,7 @@ func (s *Server) handleInviteLink(w http.ResponseWriter, r *http.Request) {
 			s.renderInvite(w, http.StatusOK, &invitePage{
 				Heading: msgInviteOtherTitle,
 				Lines:   []string{fmt.Sprintf(msgInviteOtherBody, v.Email, id.Email), msgInviteOtherNext},
-				SignOut: true, Button: msgInviteSignOut,
+				SignOut: true, Button: msgInviteSignOut, CSRF: s.signOutToken(w, r),
 			})
 			return
 		}

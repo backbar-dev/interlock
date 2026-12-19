@@ -125,8 +125,11 @@ func (c *client) jar(req *http.Request) map[string]*http.Cookie {
 	switch req.URL.Path {
 	case "/verify":
 		host = req.Header.Get("X-Forwarded-Host")
-	case startPath, sessionPath:
+	case startPath, sessionPath, signOutPath:
 		host = req.Host
+		if req.URL.Path == signOutPath && (host == "auth.example.com" || host == "auth.demo.test") {
+			return c.cookies
+		}
 	default:
 		return c.cookies
 	}
@@ -233,6 +236,10 @@ func isSignIn(loc string) bool {
 // once sends one request with its jar's cookies and keeps the cookies the
 // answer sets.
 func (c *client) once(req *http.Request) *httptest.ResponseRecorder {
+	// Relative form actions belong to the test sign-in page.
+	if req.URL.Path == signOutPath && req.Host == "example.com" && req.URL.Host == "" {
+		req.Host = "auth.example.com"
+	}
 	// As behind Caddy: the client's address arrives as the last
 	// X-Forwarded-For entry. A request that sets its own keeps it.
 	req.RemoteAddr = "10.0.0.1:1234"
@@ -268,6 +275,9 @@ func (c *client) get(target string, hdr map[string]string) *httptest.ResponseRec
 
 func (c *client) postForm(target string, form url.Values) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(form.Encode()))
+	if req.URL.Path == signOutPath {
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	return c.do(req)
 }

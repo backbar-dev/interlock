@@ -70,7 +70,7 @@ func TestStandingWrappedSuspensionIsRecordedLowerCase(t *testing.T) {
 // failingDelete is a store whose session deletion fails.
 type failingDelete struct{ DB }
 
-func (failingDelete) DeleteSessions(context.Context, []int64) error {
+func (failingDelete) DeleteSessions(context.Context, []int64, ...store.EndedSession) error {
 	return errors.New("cannot delete")
 }
 

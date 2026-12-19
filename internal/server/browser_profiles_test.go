@@ -15,7 +15,7 @@ import (
 // 2026-10-11 outage came from a check that was right for every shape the
 // author imagined and wrong for the one phones actually send (Origin: null
 // under the page's no-referrer policy). Every profile here must complete the
-// whole flow: request a code, enter it, reach a protected app, sign out.
+// sign-in flow. Sign-out also needs proof of the form's origin.
 type browserProfile struct {
 	name    string
 	headers map[string]string
@@ -97,8 +97,17 @@ func TestSignInCompletesForEveryBrowserProfile(t *testing.T) {
 			if rec := c.get("/verify", anyGuard(t, srv)); rec.Code != http.StatusOK {
 				t.Fatalf("/verify after sign-in = %d, want 200", rec.Code)
 			}
-			if rec := c.postWith("/logout", nil, p.headers); rec.Code != http.StatusFound {
-				t.Fatalf("/logout = %d, want 302", rec.Code)
+			out := c.postWith("/_backbar/sign-out", nil, p.headers)
+			// Sign-in tolerates legacy headers. Sign-out requires positive
+			// evidence of the origin even for a signed-in visitor.
+			if p.headers["Sec-Fetch-Site"] != "same-origin" && p.headers["Origin"] != "https://auth.example.com" {
+				if out.Code != http.StatusForbidden || verifyAny(t, srv, c).Code != http.StatusOK {
+					t.Fatalf("unproved sign-out = %d, want 403 with the session intact", out.Code)
+				}
+				out = c.postWith("/_backbar/sign-out", nil, map[string]string{"Origin": "https://auth.example.com"})
+			}
+			if out.Code != http.StatusFound {
+				t.Fatalf("same-origin sign-out = %d, want 302", out.Code)
 			}
 			if c.cookies[session.SessionCookie] != nil && c.cookies[session.SessionCookie].Value != "" {
 				t.Fatal("session survived sign-out")
@@ -115,7 +124,7 @@ func TestSignInRefusedForForeignShapes(t *testing.T) {
 			srv, sender := testServer(t)
 			c := newClient(t, srv.Handler())
 			sender.reset()
-			for _, path := range []string{"/request", "/verify-code", "/totp", "/logout"} {
+			for _, path := range []string{"/request", "/verify-code", "/totp", "/_backbar/sign-out"} {
 				if rec := c.postWith(path, url.Values{"email": {"user@example.com"}, "code": {"000000"}}, p.headers); rec.Code != http.StatusForbidden {
 					t.Errorf("%s = %d, want 403", path, rec.Code)
 				}

@@ -103,6 +103,7 @@ func demoCSRF(c *client) string {
 func (w *demoWorld) ownPost(c *client, path string, form url.Values) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Host = w.srv.authHost()
 	req.Header.Set("Origin", w.srv.publicOrigin())
 	return c.do(req)
 }
@@ -278,6 +279,25 @@ func TestDemoCodePageRefreshSendsNothing(t *testing.T) {
 	}
 	if h2, _, _ := w.st.DemoCodeHash(context.Background(), st.Email, w.srv.now()); h2 != h1 {
 		t.Error("a refresh sent a new code")
+	}
+}
+
+// A visitor who is already signed in and opens the code page again is sent
+// on through the address's hand-off, as any other sign-in is, never to the
+// return address as it stands.
+func TestDemoCodePageSendsASignedInVisitorThroughTheHandoff(t *testing.T) {
+	w := newDemoWorld(t)
+	signedIn := newClient(t, w.srv.Handler())
+	w.signIn(t, signedIn, "member")
+	c := newClient(t, w.srv.Handler())
+	w.choose(t, c, "member")
+	c.cookies[session.SessionCookie] = signedIn.cookies[session.SessionCookie]
+	rec := c.get("/demo/code", nil)
+	if want := w.srv.loginRedirect(testRD); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != want {
+		t.Errorf("a signed-in visitor at the code page: %d to %q, want %q", rec.Code, rec.Header().Get("Location"), want)
+	}
+	if !strings.HasPrefix(rec.Header().Get("Location"), testRD+"_backbar/start?") {
+		t.Errorf("a signed-in visitor was sent to %q, not through the hand-off", rec.Header().Get("Location"))
 	}
 }
 
@@ -533,12 +553,12 @@ func TestDemoSessionsAreClosed(t *testing.T) {
 	if welcome := a.get("/welcome", nil).Body.String(); strings.Contains(welcome, `href="/sessions"`) {
 		t.Error("the welcome page links to Your sessions")
 	}
-	out := a.get("/logout", nil).Body.String()
+	out := a.get("/account/session", nil).Body.String()
 	if strings.Contains(out, "everywhere") || strings.Contains(out, "every device") || !strings.Contains(out, fmt.Sprintf(msgDemoSignOutBody, adminAddr)) {
 		t.Errorf("the sign-out page: %.600s", out)
 	}
 	// A crafted "every device" signs out A alone.
-	if rec := w.ownPost(a, "/logout", url.Values{"everywhere": {"1"}}); rec.Code/100 != 3 && rec.Code != http.StatusOK {
+	if rec := w.ownPost(a, "/_backbar/sign-out", url.Values{"everywhere": {"1"}}); rec.Code/100 != 3 && rec.Code != http.StatusOK {
 		t.Fatalf("sign out: %d", rec.Code)
 	}
 	if w.sessionsOf(adminAddr) != 1 {
@@ -565,7 +585,7 @@ func TestDemoClosedRoutes(t *testing.T) {
 	})
 	decided := map[string]bool{}
 	for _, p := range []string{"GET /verify", "GET /login", "POST /verify-code", "POST /resend-code", "GET /code.js", "GET /pow-worker.js",
-		"GET /logout", "POST /logout", "GET /healthz", "GET /features", "/smoke-session", "GET /denied", "GET /welcome", "GET " + signedInPath,
+		"GET /account/session", "GET /healthz", "GET /features", "/smoke-session", "GET /denied", "GET /welcome", "GET " + signedInPath,
 		"GET /logo.img", "GET /favicon.ico", "GET /icon/{version}/icon.svg", "/",
 		"GET /demo/panel.js", "POST /demo/send", "GET /demo/switch", "POST /demo/switch", "GET /demo/code"} {
 		decided[p] = true
@@ -1202,9 +1222,10 @@ func TestDemoRoutesHaveTheBodyCeiling(t *testing.T) {
 	c := newClient(t, w.srv.Handler())
 	w.choose(t, c, "admin")
 	big := "rd=&pad=" + strings.Repeat("a", 2<<20)
-	for _, p := range []string{"/resend-code", "/verify-code", "/logout", "/demo/send", "/demo/switch"} {
+	for _, p := range []string{"/resend-code", "/verify-code", "/_backbar/sign-out", "/demo/send", "/demo/switch"} {
 		req := httptest.NewRequest(http.MethodPost, p, strings.NewReader(big))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Host = w.srv.authHost()
 		req.Header.Set("Origin", w.srv.publicOrigin())
 		if rec := c.do(req); rec.Code != http.StatusRequestEntityTooLarge {
 			t.Errorf("a 2 MiB POST to %s: %d", p, rec.Code)

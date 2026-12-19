@@ -467,6 +467,7 @@ func TestAddressNoticeWordingAndLink(t *testing.T) {
 	// Standard build only: signs in through /request, which the demonstration build closes.
 	standardOnly(t)
 	srv, sender := testServer(t)
+	testGuardApp(t, srv, "app")
 	setForm(t, srv, staffHarnessGroup, "first.last")
 	if ok, err := srv.store.SetGroupOrg(context.Background(), staffHarnessGroup, "RDH"); err != nil || !ok {
 		t.Fatal(ok, err)

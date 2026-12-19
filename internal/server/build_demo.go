@@ -8,5 +8,8 @@ package server
 // admin second factor exists to be skipped.
 const adminPages = false
 
+// Visitors share accounts. No visitor can end another visitor’s session.
+const allowSignOutEverywhere = false
+
 // demoField is the demonstration sign-in, set by StartDemo (signin_demo.go).
 type demoField = *demoSignIn

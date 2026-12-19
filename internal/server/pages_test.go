@@ -146,24 +146,24 @@ func TestLogoutGetConfirmsThenPostSignsOut(t *testing.T) {
 	c.postForm("/request", url.Values{"email": {"user@example.com"}})
 	c.postForm("/verify-code", url.Values{"code": {sender.code()}})
 
-	// GET /logout renders a confirmation with a POST form — and does NOT log out.
-	rec := c.get("/logout", nil)
+	// GET /account/session renders a confirmation with a POST form — and does NOT log out.
+	rec := c.get("/account/session", nil)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /logout = %d, want 200 confirm page", rec.Code)
+		t.Fatalf("GET /account/session = %d, want 200 confirm page", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), `action="/logout"`) || !strings.Contains(rec.Body.String(), "Sign out") {
+	if !strings.Contains(rec.Body.String(), `action="/_backbar/sign-out"`) || !strings.Contains(rec.Body.String(), "Sign out") {
 		t.Errorf("confirm page missing POST sign-out form: %q", rec.Body.String())
 	}
 	if rec := c.get("/verify", anyGuard(t, srv)); rec.Code != http.StatusOK {
-		t.Errorf("GET /logout must not end the session; /verify = %d", rec.Code)
+		t.Errorf("GET /account/session must not end the session; /verify = %d", rec.Code)
 	}
 
-	// POST /logout actually clears the session.
-	if rec := c.postForm("/logout", url.Values{}); rec.Code != http.StatusFound {
-		t.Fatalf("POST /logout = %d, want 302", rec.Code)
+	// POST /_backbar/sign-out actually clears the session.
+	if rec := c.postForm("/_backbar/sign-out", url.Values{}); rec.Code != http.StatusFound {
+		t.Fatalf("POST /_backbar/sign-out = %d, want 302", rec.Code)
 	}
 	if rec := c.get("/verify", nil); rec.Code == http.StatusOK {
-		t.Error("POST /logout should have cleared the session")
+		t.Error("POST /_backbar/sign-out should have cleared the session")
 	}
 }
 
@@ -178,38 +178,38 @@ func TestLogoutCarriesRedirectToLogin(t *testing.T) {
 	c.postForm("/request", url.Values{"email": {"user@example.com"}})
 	c.postForm("/verify-code", url.Values{"code": {sender.code()}})
 
-	rec := c.get("/logout?rd=https%3A%2F%2Fapp.example.com%2F", nil)
+	rec := c.get("/account/session?rd=https%3A%2F%2Fapp.example.com%2F", nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `name="rd" value="https://app.example.com/"`) {
-		t.Fatalf("GET /logout?rd should carry rd into the form: %d %q", rec.Code, rec.Body.String())
+		t.Fatalf("GET /account/session?rd should carry rd into the form: %d %q", rec.Code, rec.Body.String())
 	}
-	rec = c.postForm("/logout", url.Values{"rd": {"https://app.example.com/"}})
+	rec = c.postForm("/_backbar/sign-out", url.Values{"rd": {"https://app.example.com/"}})
 	if loc := rec.Header().Get("Location"); rec.Code != http.StatusFound || loc != "https://auth.example.com/login?rd=https%3A%2F%2Fapp.example.com%2F" {
-		t.Errorf("POST /logout with rd should land on login with the same rd; got %d %q", rec.Code, loc)
+		t.Errorf("POST /_backbar/sign-out with rd should land on login with the same rd; got %d %q", rec.Code, loc)
 	}
 
 	c.postForm("/request", url.Values{"email": {"user@example.com"}})
 	c.postForm("/verify-code", url.Values{"code": {sender.code()}})
-	rec = c.get("/logout?rd=https%3A%2F%2Fevil.example.org%2F", nil)
+	rec = c.get("/account/session?rd=https%3A%2F%2Fevil.example.org%2F", nil)
 	if strings.Contains(rec.Body.String(), `name="rd"`) {
 		t.Errorf("an off-domain rd must be dropped from the confirmation form")
 	}
-	rec = c.postForm("/logout", url.Values{"rd": {"http://app.example.com/"}})
+	rec = c.postForm("/_backbar/sign-out", url.Values{"rd": {"http://app.example.com/"}})
 	if loc := rec.Header().Get("Location"); strings.Contains(loc, "rd=") {
 		t.Errorf("a non-https rd must be dropped: %q", loc)
 	}
-	// Signed out, GET /logout?rd goes to the login page with rd intact.
-	rec = c.get("/logout?rd=https%3A%2F%2Fapp.example.com%2F", nil)
+	// Signed out, GET /account/session?rd goes to the login page with rd intact.
+	rec = c.get("/account/session?rd=https%3A%2F%2Fapp.example.com%2F", nil)
 	if loc := rec.Header().Get("Location"); rec.Code != http.StatusFound || !strings.Contains(loc, "/login?rd=https%3A%2F%2Fapp.example.com%2F") {
-		t.Errorf("signed-out GET /logout?rd should keep rd on the way to login: %d %q", rec.Code, loc)
+		t.Errorf("signed-out GET /account/session?rd should keep rd on the way to login: %d %q", rec.Code, loc)
 	}
 }
 
 func TestLogoutGetWhenSignedOutRedirectsToLogin(t *testing.T) {
 	srv, _ := testServer(t)
 	c := newClient(t, srv.Handler())
-	rec := c.get("/logout", nil)
+	rec := c.get("/account/session", nil)
 	if rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
-		t.Errorf("GET /logout when signed out should redirect to login; got %d %q", rec.Code, rec.Header().Get("Location"))
+		t.Errorf("GET /account/session when signed out should redirect to login; got %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 }
 
@@ -301,6 +301,7 @@ func TestPostLoginRedirectIsAllowedByCSP(t *testing.T) {
 			"https://example.com/",
 		} {
 			srv, sender := testServerWith(t, func(cfg *config.Config) { cfg.AllowApexRedirect = allowApex })
+			testGuardApp(t, srv, "app")
 			c := newClient(t, srv.Handler())
 			rec := c.postForm("/request", url.Values{"email": {"user@example.com"}, "rd": {rd}})
 			csp := rec.Header().Get("Content-Security-Policy")
@@ -312,7 +313,7 @@ func TestPostLoginRedirectIsAllowedByCSP(t *testing.T) {
 			if !formActionAllows(t, csp, "https://auth.example.com", loc) {
 				t.Errorf("apex=%v rd=%s: sign-in redirects to %s but form-action forbids it: %q", allowApex, rd, loc, csp)
 			}
-			if allowApex && !strings.HasPrefix(loc, rd) {
+			if allowApex && !strings.HasPrefix(loc, srv.viaHandoff(rd)) {
 				t.Errorf("apex=%v rd=%s: expected redirect to the destination, got %s", allowApex, rd, loc)
 			}
 		}
@@ -337,7 +338,7 @@ func TestLoginFormsRequireSameOrigin(t *testing.T) {
 		}
 		return c.do(req).Code
 	}
-	for _, path := range []string{"/request", "/verify-code", "/totp", "/logout"} {
+	for _, path := range []string{"/request", "/verify-code", "/totp", "/_backbar/sign-out"} {
 		if code := post(path, map[string]string{"Origin": "https://app.example.com"}); code != http.StatusForbidden {
 			t.Errorf("%s from a sibling origin = %d, want 403", path, code)
 		}
@@ -355,8 +356,8 @@ func TestLoginFormsRequireSameOrigin(t *testing.T) {
 		if code := post(path, map[string]string{"Origin": "null", "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "navigate"}); code == http.StatusForbidden {
 			t.Errorf("%s with Origin null and Sec-Fetch-Site same-origin was refused (breaks mobile sign-in)", path)
 		}
-		if code := post(path, map[string]string{"Origin": "null", "Sec-Fetch-Site": "none"}); code == http.StatusForbidden {
-			t.Errorf("%s with Origin null and Sec-Fetch-Site none was refused", path)
+		if code := post(path, map[string]string{"Origin": "null", "Sec-Fetch-Site": "none"}); (code == http.StatusForbidden) != (path == signOutPath) {
+			t.Errorf("%s with Origin null and Sec-Fetch-Site none = %d", path, code)
 		}
 		if code := post(path, map[string]string{"Origin": "null", "Sec-Fetch-Site": "same-site"}); code != http.StatusForbidden {
 			t.Errorf("%s with Origin null from a sibling host = %d, want 403", path, code)
@@ -364,8 +365,8 @@ func TestLoginFormsRequireSameOrigin(t *testing.T) {
 		if code := post(path, map[string]string{"Origin": "null", "Sec-Fetch-Site": "cross-site"}); code != http.StatusForbidden {
 			t.Errorf("%s with Origin null from a foreign site = %d, want 403", path, code)
 		}
-		if code := post(path, nil); code == http.StatusForbidden {
-			t.Errorf("%s without browser headers was refused", path)
+		if code := post(path, nil); (code == http.StatusForbidden) != (path == signOutPath) {
+			t.Errorf("%s without browser headers = %d", path, code)
 		}
 	}
 }

@@ -1645,7 +1645,7 @@ func (w *sfWorld) actSignOut() {
 	if tok == "" {
 		return
 	}
-	w.do(b, http.MethodPost, "/logout", url.Values{}, nil)
+	w.do(b, http.MethodPost, "/_backbar/sign-out", url.Values{}, map[string]string{"Sec-Fetch-Site": "same-origin"})
 	if s := w.m.sessions[tok]; s != nil {
 		w.kill(s, "signed out")
 	}
@@ -1669,7 +1669,7 @@ func (w *sfWorld) actSignOutEverywhere() {
 		return
 	}
 	live := !w.definitelyDead(s)
-	w.do(b, http.MethodPost, "/logout", url.Values{"everywhere": {"1"}}, nil)
+	w.do(b, http.MethodPost, "/_backbar/sign-out", url.Values{"everywhere": {"1"}}, map[string]string{"Sec-Fetch-Site": "same-origin"})
 	w.kill(s, "signed out")
 	if live && fresh && s.kind != session.KindBreakGlass {
 		who := s.who

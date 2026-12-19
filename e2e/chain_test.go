@@ -226,6 +226,19 @@ func hidden(page string) url.Values {
 	return v
 }
 
+// signOutHere submits only the first form. The second form carries
+// everywhere=1 and would hide a failure to end this one session.
+func (b *browser) signOutHere() reply {
+	b.t.Helper()
+	confirm := b.get(authHost+"/account/session", nil)
+	first, _, found := strings.Cut(confirm.body, "</form>")
+	form := hidden(first)
+	if confirm.status != http.StatusOK || !found || !strings.Contains(first, `method="post" action="/_backbar/sign-out"`) || form.Has("everywhere") {
+		b.t.Fatal("no single-session sign-out form")
+	}
+	return b.submit("/_backbar/sign-out", form)
+}
+
 // appSees parses the echo app's reply into the request headers the app was
 // given.
 func appSees(t *testing.T, r reply) http.Header {
@@ -649,7 +662,7 @@ func TestChain(t *testing.T) {
 		if csp := r.header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.HasSuffix(csp, "; script-src "+authHost+"/passkey.js") || strings.Count(csp, "script-src") != 1 || strings.Contains(csp, "script-src 'self'") {
 			t.Errorf("sign-in page Content-Security-Policy = %q", csp)
 		}
-		if csp := newBrowser(t).get(authHost+"/logout", nil).header.Get("Content-Security-Policy"); strings.Contains(csp, "script-src") {
+		if csp := newBrowser(t).get(authHost+"/account/session", nil).header.Get("Content-Security-Policy"); strings.Contains(csp, "script-src") {
 			t.Errorf("a page with no passkey ceremony allows scripts: %q", csp)
 		}
 	})
@@ -1418,6 +1431,39 @@ func TestChain(t *testing.T) {
 		}
 	})
 
+	t.Run("a sign-out posted from an app's own page ends the session at every address", func(t *testing.T) {
+		b := newBrowser(t)
+		b.signIn("https://app."+domain+"/", "carol.signout@example.org")
+		appSees(t, b.get("https://app."+domain+"/", nil))
+		appSees(t, b.get("https://open."+domain+"/", nil))
+		signOut := "https://app." + domain + "/_backbar/sign-out"
+		// A GET, a post from another site and a post from a sibling address
+		// end nothing.
+		if r := b.get(signOut, nil); r.status != http.StatusMethodNotAllowed {
+			t.Errorf("GET sign-out: %d", r.status)
+		}
+		for _, hdr := range []map[string]string{
+			{"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"},
+			{"Origin": "https://open." + domain, "Sec-Fetch-Site": "same-site"},
+		} {
+			if r := b.do(http.MethodPost, signOut, url.Values{}, hdr); r.status != http.StatusForbidden {
+				t.Errorf("sign-out posted with %v: %d", hdr, r.status)
+			}
+		}
+		appSees(t, b.get("https://open."+domain+"/", nil))
+		r := b.do(http.MethodPost, signOut, url.Values{}, map[string]string{"Origin": "https://app." + domain, "Sec-Fetch-Site": "same-origin"})
+		if r.status != http.StatusOK || r.location() != "" || !strings.Contains(r.body, "The session has ended.") ||
+			!strings.Contains(r.body, `href="`+authHost+`/login"`) {
+			t.Fatalf("sign-out from the app's page: %d to %q", r.status, r.location())
+		}
+		for _, host := range []string{"app", "open"} {
+			origin := "https://" + host + "." + domain
+			if r := b.get(origin+"/", nil); r.status != http.StatusFound || !strings.HasPrefix(r.location(), signInVia(origin)) {
+				t.Errorf("%s after sign-out: %d to %q", host, r.status, r.location())
+			}
+		}
+	})
+
 	t.Run("a person signs out on every other device from Your sessions and stays signed in here", func(t *testing.T) {
 		here, other := newBrowser(t), newBrowser(t)
 		here.signIn("https://app."+domain+"/", "dana@example.org")
@@ -1470,8 +1516,7 @@ func TestChain(t *testing.T) {
 	})
 
 	t.Run("signing out ends the session for every app", func(t *testing.T) {
-		confirm := alice.get(authHost+"/logout", nil)
-		r := alice.submit("/logout", hidden(confirm.body))
+		r := alice.signOutHere()
 		if r.status != http.StatusFound {
 			t.Fatalf("sign out: %d", r.status)
 		}
