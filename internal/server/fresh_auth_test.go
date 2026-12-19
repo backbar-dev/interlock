@@ -465,8 +465,8 @@ func TestGatewayPagesAreOpenWhileGuestsHoldARole(t *testing.T) {
 	srv, sender := guestServer(t) // DEFAULT_REDIRECT is closed to guests
 	testGuardApp(t, srv, "closed")
 	mustAssign(t, srv, store.RoleAssignment{App: "closed", Role: "user", Kind: store.AssignPerson, Ref: "p@elsewhere.org", How: store.AssignedByAdmin})
-	logoutURL := "https://auth.example.com/account/session?rd=" + url.QueryEscape(closedHostRD)
-	for _, rd := range []string{confirmOthersURL, logoutURL, deleteURL, "https://auth.example.com/passkeys"} {
+	sessionOptionsURL := "https://auth.example.com/account/session?rd=" + url.QueryEscape(closedHostRD)
+	for _, rd := range []string{confirmOthersURL, sessionOptionsURL, deleteURL, "https://auth.example.com/passkeys"} {
 		if !requestCodeAt(t, srv, sender, newClient(t, srv.Handler()), strangerAddr, rd) {
 			t.Errorf("a signed-out stranger was sent no code towards %q", rd)
 		}

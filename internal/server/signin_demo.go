@@ -175,7 +175,7 @@ type demoView struct {
 
 // loadDemoTemplates adds the demonstration pages, each on a clone of base.
 func loadDemoTemplates(out pages, base *template.Template) error {
-	for _, name := range []string{"demo_login", "demo_switch", "demo_code", "demo_logout"} {
+	for _, name := range []string{"demo_login", "demo_switch", "demo_code", "demo_session_options"} {
 		t, err := base.Clone()
 		if err != nil {
 			return err
@@ -201,11 +201,11 @@ func (s *Server) demoPage(page string, data *pageData) string {
 	case "code":
 		s.fillInbox(data)
 		return "demo_code"
-	case "logout":
+	case "session_options":
 		if data.Demo == nil {
 			data.Demo = s.view(demoView{Title: msgDemoSignOutTitle, Body: fmt.Sprintf(msgDemoSignOutBody, data.Identity)})
 		}
-		return "demo_logout"
+		return "demo_session_options"
 	case "welcome":
 		// Your sessions is closed: visitors share the accounts.
 		data.SessionsLink = false

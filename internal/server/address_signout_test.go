@@ -343,3 +343,104 @@ func TestAddressSignOutFailureThenRotation(t *testing.T) {
 		t.Error("missing mark on the ended device")
 	}
 }
+
+// With no Fetch Metadata, a browser that sends Origin: null can still
+// submit the sign-in host's own forms under its no-referrer policy.
+func TestSignOutFromPrivatePage(t *testing.T) {
+	srv, c := signedInAtTwo(t)
+	page := c.get(sessionOptionsPath, nil)
+	if page.Code != http.StatusOK || page.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Fatal("need the sign-in host's private confirmation page")
+	}
+	token := extractCSRF(t, page.Body.String())
+	want := 1
+	if allowSignOutEverywhere {
+		want++
+	}
+	if token == "" || strings.Count(page.Body.String(), `name="csrf" value="`+token+`"`) != want {
+		t.Fatal("all sign-out forms must carry the session's token")
+	}
+	if csrfOf(t, c, "/welcome") != token {
+		t.Fatal("the welcome page lost this session's form token")
+	}
+	form := url.Values{"csrf": {token}}
+	for _, h := range []map[string]string{
+		{"Origin": "https://other.example.com"},
+		{"Origin": "https://external.example"},
+		{"Origin": "null", "Sec-Fetch-Site": "same-site"},
+		{"Origin": "https://auth.example.com", "Sec-Fetch-Site": "cross-site"},
+	} {
+		if res := c.postWith(signOutPath, form, h); res.Code != http.StatusForbidden {
+			t.Errorf("a token with conflicting origin %v returned %d", h, res.Code)
+		}
+	}
+	h := map[string]string{"Origin": "null"}
+	if res := c.postWith(signOutPath, url.Values{"csrf": {token + "x"}}, h); res.Code != http.StatusForbidden {
+		t.Errorf("wrong token returned %d", res.Code)
+	}
+	// Even if the app receives both halves of the token and the session
+	// cookie, only the sign-in host may use this fallback.
+	c.everywhere = c.cookies
+	res := c.postWith("https://any.example.com"+signOutPath, form, h)
+	c.everywhere = nil
+	if res.Code != http.StatusForbidden {
+		t.Errorf("an app accepted the sign-in host's token, status %d", res.Code)
+	}
+	for key, values := range map[string][]string{
+		"Origin":         {"https://auth.example.com", "https://other.example.com"},
+		"Sec-Fetch-Site": {"same-origin", "same-site"},
+	} {
+		req := httptest.NewRequest(http.MethodPost, signOutPath, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		for _, value := range values {
+			req.Header.Add(key, value)
+		}
+		if res := c.once(req); res.Code != http.StatusForbidden {
+			t.Errorf("conflicting %s returned %d", key, res.Code)
+		}
+	}
+	if !admittedAt(srv, c, "any.example.com") {
+		t.Fatal("a refused post ended the session")
+	}
+	if res := c.postWith(signOutPath, form, h); res.Code != http.StatusFound {
+		t.Fatalf("sign-out without Fetch Metadata returned %d", res.Code)
+	}
+	if admittedAt(srv, c, "any.example.com") || holdsSession(c.cookies) {
+		t.Fatal("sign-out left the browser signed in")
+	}
+}
+
+func TestSignOutTokenRequiresTheCurrentSession(t *testing.T) {
+	srv, sender := testServer(t)
+	h := map[string]string{"Origin": "null"}
+	c := newClient(t, srv.Handler())
+	token := mintCSRF(t, srv, c)
+	if res := c.postWith(signOutPath, url.Values{"csrf": {token}}, h); res.Code != http.StatusForbidden {
+		t.Fatalf("a pre-login form token proved a sign-out, status %d", res.Code)
+	}
+	loginAs(t, c, sender, "amy@example.com", nil)
+	other := newClient(t, srv.Handler())
+	loginAs(t, other, sender, "amy@example.com", nil)
+	token = csrfOf(t, other, sessionOptionsPath)
+	c.cookies[session.CSRFCookie] = other.cookies[session.CSRFCookie]
+	if res := c.postWith(signOutPath, url.Values{"csrf": {token}}, h); res.Code != http.StatusForbidden || liveCount(srv, "amy@example.com") != 2 {
+		t.Fatalf("another session's matching token and cookie returned %d", res.Code)
+	}
+}
+
+func TestSignOutRetryWithoutFetchMetadata(t *testing.T) {
+	srv, c := signedInAtTwo(t)
+	fs := &deleteFailStore{Store: srv.store}
+	srv.store = fs
+	fs.fail.Store(true)
+	form := url.Values{"csrf": {csrfOf(t, c, sessionOptionsPath)}}
+	res := c.postWith(signOutPath, form, nil)
+	if res.Code != http.StatusServiceUnavailable || len(res.Header().Values("Set-Cookie")) != 0 || !admittedAt(srv, c, "any.example.com") {
+		t.Fatalf("failed sign-out returned %d or ended the session", res.Code)
+	}
+	fs.fail.Store(false)
+	form.Set("csrf", extractCSRF(t, res.Body.String()))
+	if res := c.postWith(signOutPath, form, nil); res.Code != http.StatusFound || admittedAt(srv, c, "any.example.com") {
+		t.Fatalf("retry returned %d or left the session active", res.Code)
+	}
+}

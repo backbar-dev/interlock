@@ -9,7 +9,8 @@
   tests:
     - TestEveryPublicPostRefusesASiblingHost
     - TestEveryAdminPostRequiresSameOrigin
+    - TestSignOutFromPrivatePage
   find: |
-    	case "", "same-origin", "none":
+    case "same-origin":
   replace: |
-    	case "", "same-origin", "none", "same-site":
+    case "same-origin", "same-site":

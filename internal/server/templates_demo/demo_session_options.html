@@ -2,6 +2,6 @@
 {{define "content"}}
 <h1>{{.Demo.Title}}</h1>
 <p class="sub">{{.Demo.Body}}</p>
-<form method="post" action="/_backbar/sign-out">{{if .Redirect}}<input type="hidden" name="rd" value="{{.Redirect}}">{{end}}<button type="submit">Sign out</button></form>
+{{template "sign-out-here" .}}
 <div class="links"><a href="/welcome">Cancel</a></div>
 {{end}}

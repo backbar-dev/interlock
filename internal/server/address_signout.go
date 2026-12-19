@@ -5,50 +5,47 @@ package server
 import (
 	"log/slog"
 	"net/http"
-	"strings"
 
 	"github.com/backbar-dev/interlock/internal/session"
 )
 
-// fromOrigin reports whether a POST came from a page of origin itself. The
-// browser's Origin must name it exactly; a request with no Origin, or with
-// "null", passes only when Sec-Fetch-Site says same-origin. Any other site,
-// a sibling address on the same domain included, is refused.
-func fromOrigin(r *http.Request, origin string) bool {
-	switch o := r.Header.Get("Origin"); o {
-	case "", "null":
-		return r.Header.Get("Sec-Fetch-Site") == "same-origin"
-	default:
-		if !strings.EqualFold(strings.TrimRight(o, "/"), origin) {
-			return false
-		}
+// signOutToken reuses the sign-in host's session-bound form token. Browsers
+// with no Fetch Metadata can send Origin: null under no-referrer. The app
+// host has no such form token and still requires positive origin evidence.
+func (s *Server) signOutToken(w http.ResponseWriter, r *http.Request) string {
+	token, err := s.sessions.EnsureCSRF(w, r, csrfTTL, s.now())
+	if err != nil {
+		slog.Error("sign-out form token", "err", logErr(err))
+		return ""
 	}
-	switch r.Header.Get("Sec-Fetch-Site") {
-	case "", "same-origin":
-		return true
-	}
-	return false
+	return token
 }
 
-// requireSignOutPost checks both forms before either host reads a session.
-// A browser that omits Origin must establish the source via Fetch Metadata.
 func (s *Server) requireSignOutPost(w http.ResponseWriter, r *http.Request, origin string) bool {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return false
 	}
-	if !fromOrigin(r, origin) {
-		r.Pattern = "POST " + signOutPath
-		if origin == s.publicOrigin() {
-			s.refuseCrossOrigin(w, r)
-		} else {
-			s.logCrossOrigin(refusedOrigin, r)
-			http.Error(w, "forbidden", http.StatusForbidden)
-		}
-		return false
+	evidence := postOrigin(r, origin)
+	if evidence == sameOriginPost {
+		return true
 	}
-	return true
+	r.Pattern = "POST " + signOutPath
+	if origin == s.publicOrigin() {
+		// A pre-login token has an empty subject. Only a live session
+		// can vouch for a form when the browser omits both signals.
+		now := s.now()
+		if evidence == unconfirmedPost && s.sessions.VerifyCSRF(r, r.PostFormValue("csrf"), now) &&
+			s.sessions.Subject(r, now) != "" {
+			return true
+		}
+		s.refuseCrossOrigin(w, r)
+	} else {
+		s.logCrossOrigin(refusedOrigin, r)
+		http.Error(w, "forbidden", http.StatusForbidden)
+	}
+	return false
 }
 
 // handleAddressSignOut ends only the session behind this app cookie,
@@ -63,7 +60,7 @@ func (s *Server) handleAddressSignOut(w http.ResponseWriter, r *http.Request) {
 		s.markIfEnded(w, r, now)
 		s.sessions.ClearSession(w)
 		s.addressResult(w, http.StatusOK, pageData{
-			Title: msgSignOutFailedTitle, LinkText: "Sign out", LinkHref: s.logoutURL(""),
+			Title: msgSignOutFailedTitle, LinkText: "Sign out", LinkHref: s.sessionOptionsURL(""),
 		})
 		return
 	}
