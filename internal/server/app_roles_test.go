@@ -28,8 +28,13 @@ const testAppRoles = "canteen\tuser\tUser\tcanteen.{$DOMAIN}\n" +
 // from 10.0.0.1.
 func rolesServer(t testing.TB, networks string) (*Server, *captureSender) {
 	t.Helper()
+	return serverWithRoles(t, networks, testAppRoles)
+}
+
+func serverWithRoles(t testing.TB, networks, manifest string) (*Server, *captureSender) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "app-roles.tsv")
-	if err := os.WriteFile(path, []byte(testAppRoles), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ranges, err := config.ParseNetworkRanges(networks)
@@ -43,7 +48,6 @@ func rolesServer(t testing.TB, networks string) (*Server, *captureSender) {
 	})
 }
 
-// roleGuard is the headers a role guard on the app's own host sends.
 // roleGuard is what the catalogue's role gate sends for app and role; the
 // test client adds its X-Auth-Readers (asGate).
 func roleGuard(app, role string) map[string]string {
@@ -235,7 +239,7 @@ func TestRoleGuardNetworkWithoutSession(t *testing.T) {
 	// cannot be tried out. Once signed in, it is refused.
 	for _, g := range []map[string]string{roleGuard("nope", ""), roleGuard("canteen", "editor"), roleGuard("enquiries", "admin")} {
 		rec := c.get("/verify", g)
-		loc := rec.Header().Get("Location")
+		loc := c.signInTarget(rec)
 		if rec.Code != http.StatusFound || !strings.HasSuffix(loc, "&rqr=1") || !isSignIn(loc) {
 			t.Errorf("%v without a session = %d to %q, want sign in with rqr=1 alone", g, rec.Code, loc)
 		}
@@ -439,7 +443,7 @@ func TestRoleGuardBoundToTheAppsHosts(t *testing.T) {
 			}
 			continue
 		}
-		if loc := rec.Header().Get("Location"); rec.Code != http.StatusFound || !isSignIn(loc) || !strings.HasSuffix(loc, "&rqr=1") {
+		if loc := anon.signInTarget(rec); rec.Code != http.StatusFound || !isSignIn(loc) || !strings.HasSuffix(loc, "&rqr=1") {
 			t.Errorf("network on host %q = %d to %q, want sign in with rqr=1 alone", host, rec.Code, loc)
 		}
 	}

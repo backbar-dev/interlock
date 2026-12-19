@@ -169,11 +169,9 @@ func (s *Server) endSessionsLocked(ctx context.Context, match func(*store.Sessio
 	}
 	l.mu.RUnlock()
 	slices.Sort(ids)
-	s.recordEnded(ctx, rows, s.now())
-	if err := s.store.DeleteSessions(ctx, ids); err != nil {
+	if err := s.deleteSessions(ctx, ids, rows, s.now()); err != nil {
 		return 0, err
 	}
-	l.drop(ids)
 	return len(ids), nil
 }
 

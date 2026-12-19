@@ -55,7 +55,7 @@ func (s *Server) handleDenied(w http.ResponseWriter, r *http.Request) {
 			// exists to spare a department login, which a guest session is not.
 			data.Guest = true
 			data.Identity = id.Email
-			data.LogoutURL = s.logoutURL(rd)
+			data.SessionOptionsURL = s.sessionOptionsURL(rd)
 		default:
 			data.Identity = id.Email
 			normalSession = true
@@ -270,6 +270,7 @@ func (s *Server) handleWelcome(w http.ResponseWriter, r *http.Request) {
 	if !data.BreakGlass {
 		data.AddressNotice = s.welcomeAddressNotice(r.Context(), id, data.Redirect)
 	}
+	data.CSRF = s.signOutToken(w, r)
 	s.render(w, http.StatusOK, "welcome", data)
 }
 

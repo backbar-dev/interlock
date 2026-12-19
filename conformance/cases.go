@@ -1,6 +1,7 @@
 package conformance
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -321,9 +322,8 @@ func Case10Limits(t T, cfg Config) {
 }
 
 // keptSession is case 10's part for "Keep me signed in". The session is
-// kept at the board, then given to the other address once sign_in.idle has
-// passed without use, so that the second cookie's Max-Age is the time left
-// rather than the whole of sign_in.absolute.
+// kept at the board, then given to the other address. Its cookie must
+// expire at the same time on both hosts.
 func keptSession(t T, e *env, idle, abs time.Duration) {
 	t.Helper()
 	a, o := e.board().Address, e.other().Address
@@ -336,11 +336,16 @@ func keptSession(t T, e *env, idle, abs time.Duration) {
 		return
 	}
 	keptMaxAge(t, e, r, "at sign-in", abs)
-	e.advance(idle + margin)
-	e.wantAdmitted("a kept session after sign_in.idle with no use", b.Verify(v))
+	// Stay idle past the idle limit if the absolute limit allows it.
+	elapsed := idle + margin
+	if elapsed >= abs {
+		elapsed = abs / 2
+	}
+	e.advance(elapsed)
+	e.wantAdmitted("a kept session after "+elapsed.String()+" with no use", b.Verify(v))
 	r = b.SignInKept("L-keep", alice, o)
-	keptMaxAge(t, e, r, "at a second address, after sign_in.idle", abs-idle-margin)
-	e.advance(abs - idle)
+	keptMaxAge(t, e, r, "at a second address", abs-elapsed)
+	e.advance(abs - elapsed + margin)
 	e.wantRefused("a kept session past sign_in.absolute", b.Verify(v))
 	e.wantRefused("a kept session past sign_in.absolute, at the second address", b.Verify(Verify{Address: o, Role: "user"}))
 }
@@ -783,39 +788,64 @@ func Case26NoReadersHeader(t T, cfg Config) {
 	}
 }
 
-// Case28Directory: on a service that offers the directory, a copy's own
-// DIRECTORY_TOKEN at its DIRECTORY_URL returns the members of the groups on
-// its @directory-grant line. A group not on that line, another copy's token
-// and a request without a token return no member.
+// Case28Directory: a copy can read staff in its listed groups only after
+// administrator approval, using its own token on the members listener.
 func Case28Directory(t T, cfg Config) {
 	e := newEnv(t, cfg)
 	if !e.feats["directory"] {
 		t.Skipf("the service does not declare the directory")
 	}
 	d := e.directory()
-	d.AddMember("volunteers", alice)
-	d.AddMember("nurses", bob)
-	d.GrantDirectory("board", "volunteers")
-	d.GrantDirectory("other", "nurses")
-	tb, to := d.DirectoryToken("board"), d.DirectoryToken("other")
-	if tb == "" || tb == to {
-		t.Fatalf("the service must issue each copy its own DIRECTORY_TOKEN")
+	d.SetMemberReaders("# app\tgroup\nboard\tvolunteers\nother\tnurses\n")
+	d.AddMember("volunteers", alice, true)
+	const guest = "guest@example.test"
+	d.AddMember("volunteers", guest, false)
+	d.AddMember("nurses", bob, true)
+	board, other := d.DirectoryToken("board"), d.DirectoryToken("other")
+	if board == "" || other == "" || board == other {
+		t.Fatalf("the fixture needs a separate members token for each copy")
 	}
-	ask := func(what, app, token, group string, want ...string) {
+	ask := func(what, app, token, group string, status int, want string) {
 		t.Helper()
-		got, err := d.Members(app, token, group)
-		if err != nil {
-			t.Fatalf("%s: %v", what, err)
+		h := http.Header{}
+		if token != "" {
+			h.Set("Authorization", "Bearer "+token)
 		}
-		if strings.Join(got, ",") != strings.Join(want, ",") {
-			t.Errorf("%s: members %q, want %q", what, got, want)
+		r := e.d.request(d.MembersURL(app), "GET", "auth-members:8081", "/v1/groups/"+group+"/members", h)
+		if r.Status != status {
+			t.Errorf("%s: status %d, want %d", what, r.Status, status)
+		}
+		var answer struct {
+			Group   string   `json:"group"`
+			Members []string `json:"members"`
+			AsOf    string   `json:"as_of"`
+		}
+		decodeErr := json.Unmarshal([]byte(r.Body), &answer)
+		if status != http.StatusOK {
+			if len(answer.Members) > 0 || strings.Contains(r.Body, alice) ||
+				strings.Contains(r.Body, bob) || strings.Contains(r.Body, guest) {
+				t.Errorf("%s: a refusal disclosed an address", what)
+			}
+			if status == http.StatusUnauthorized && r.Header.Get("WWW-Authenticate") != `Bearer realm="members"` {
+				t.Errorf("%s: missing members challenge", what)
+			}
+			return
+		}
+		if decodeErr != nil || answer.Group != group || answer.AsOf == "" ||
+			len(answer.Members) != 1 || answer.Members[0] != want {
+			t.Errorf("%s: want the group's staff and as_of", what)
 		}
 	}
-	ask("board's token for volunteers, on board's line", "board", tb, "volunteers", alice)
-	ask("other's token for nurses, on other's line, as the control", "other", to, "nurses", bob)
-	ask("board's token for nurses, not on board's line", "board", tb, "nurses")
-	ask("other's token at board's DIRECTORY_URL", "board", to, "volunteers")
-	ask("no token at board's DIRECTORY_URL", "board", "", "volunteers")
+	d.SetFeedApproval("other", "nurses", true)
+	ask("other's approved feed", "other", other, "nurses", 200, bob)
+	ask("listed but unapproved", "board", board, "volunteers", 403, "")
+	d.SetFeedApproval("board", "volunteers", true)
+	ask("approved", "board", board, "volunteers", 200, alice)
+	ask("another copy's group", "board", board, "nurses", 403, "")
+	ask("another copy's token", "board", other, "volunteers", 403, "")
+	ask("no token", "board", "", "volunteers", 401, "")
+	d.SetFeedApproval("board", "volunteers", false)
+	ask("withdrawn", "board", board, "volunteers", 403, "")
 }
 
 // Case29CardRule: on a service that offers cards, a route for the fixture's

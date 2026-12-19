@@ -2,10 +2,13 @@ package roles
 
 import (
 	"fmt"
+	"io"
+	"net/netip"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func parseLogged(t *testing.T, lines ...string) (Manifest, []string) {
@@ -238,28 +241,28 @@ func TestManifestGuardContract(t *testing.T) {
 	}
 }
 
-// @network-grant lines (A10.5): once any app carries one, an app admits a
-// network only from those its line names, and an app with no line is
-// granted none. A manifest without any line grants every network.
+// A file grants a reader by the copy and the configured address, never
+// another copy's grant. Without lines the caller still uses legacy roles.
 func TestNetworkGrantLines(t *testing.T) {
 	const base = "alpha\tuser\tUser\talpha.{$DOMAIN}\nbeta\tuser\tUser\tbeta.{$DOMAIN}\ngamma\tuser\tUser\tgamma.{$DOMAIN}\n"
-	logf := func(string, ...any) {}
-	m := ParseManifest(strings.NewReader(base), "example.com", logf)
-	if m.NetworkGrants || !m.Granted("alpha", "campus") {
-		t.Errorf("a manifest without grants: %v, %v", m.NetworkGrants, m.Granted("alpha", "campus"))
+	m := ParseManifest(strings.NewReader(base), "example.com", nil)
+	if m.NetworkGrants {
+		t.Fatal("unexpected file grant mode without any grant line")
 	}
-	m = ParseManifest(strings.NewReader(base+"@network-grant\talpha\tHere, far\n@network-grant\tbeta\t\n"), "example.com", logf)
-	if len(m.Problems) != 0 {
-		t.Errorf("well-formed grant lines: problems %q", m.Problems)
+	m = ParseManifest(strings.NewReader(base+"@network-grant\talpha\there,far\n@network-grant\tbeta\t\n"), "example.com", nil)
+	if len(m.Problems) != 0 || !m.NetworkGrants {
+		t.Fatalf("well-formed grant lines: problems %q, grant mode %t", m.Problems, m.NetworkGrants)
 	}
+	addr := netip.MustParseAddr("192.0.2.42")
 	for _, k := range []struct {
 		app, net string
 		want     bool
 	}{
-		{"alpha", "here", true}, {"alpha", "FAR", true}, {"alpha", "dock", false},
+		{"alpha", "here", true}, {"alpha", "far", true}, {"alpha", "dock", false},
 		{"beta", "here", false}, {"gamma", "far", false}, {"ghost", "far", false},
 	} {
-		if got := m.Granted(k.app, k.net); got != k.want {
+		nets := map[string][]netip.Prefix{k.net: {netip.MustParsePrefix("192.0.2.0/24")}}
+		if got := m.Apps[k.app].GrantsAddress(addr, nets); got != k.want {
 			t.Errorf("%s from %s: %v, want %v", k.app, k.net, got, k.want)
 		}
 	}
@@ -271,17 +274,50 @@ func TestNetworkGrantLines(t *testing.T) {
 func TestBadNetworkGrantLinesStopTheStart(t *testing.T) {
 	const base = "alpha\tuser\tUser\talpha.{$DOMAIN}\nbeta\tuser\tUser\tbeta.{$DOMAIN}\n"
 	for name, lines := range map[string]string{
-		"an unknown app":       "@network-grant\tghost\tfar\n",
-		"an extra field":       "@network-grant\talpha\tfar\textra\n",
-		"no app":               "@network-grant\n",
-		"an app's second line": "@network-grant\talpha\tfar\n@network-grant\talpha\tdock\n",
+		"no list field":          "@network-grant\talpha\n",
+		"spaces for tabs":        "@network-grant alpha far\n",
+		"indented":               "  @network-grant\talpha\tfar\n",
+		"first tab":              "\t@network-grant\talpha\tfar\n",
+		"wrong case":             "@Network-Grant\talpha\tfar\n",
+		"space after keyword":    "@network-grant \talpha\tfar\n",
+		"unknown syntax":         "@network-grant\talpha\tfar,bad!\n",
+		"empty item":             "@network-grant\talpha\tfar,,dock\n",
+		"duplicate":              "@network-grant\talpha\tfar,far\n",
+		"spaces":                 "@network-grant\talpha\tfar, dock\n",
+		"first character":        "@network-grant\talpha\t-ward\n",
+		"uppercase":              "@network-grant\talpha\tWard\n",
+		"non-ASCII case folding": "@network-grant\talpha\tKiosk\n",
+		"too long":               "@network-grant\talpha\t" + strings.Repeat("a", 65) + "\n",
+		"an unknown app":         "@network-grant\tghost\tfar\n",
+		"an extra field":         "@network-grant\talpha\tfar\textra\n",
+		"no app":                 "@network-grant\n",
+		"an app's second line":   "@network-grant\talpha\tfar\n@network-grant\talpha\tdock\n",
 	} {
 		m := ParseManifest(strings.NewReader(base+lines), "example.com", func(string, ...any) {})
 		if len(m.Problems) == 0 {
 			t.Errorf("%s: no problem, so the gateway would start", name)
 		}
-		if !m.NetworkGrants || m.Granted("beta", "far") {
-			t.Errorf("%s: grants on %v, beta granted far %v; want the grants on and beta granted nothing", name, m.NetworkGrants, m.Granted("beta", "far"))
+		if !m.NetworkGrants || len(m.Apps["beta"].Networks) != 0 {
+			t.Errorf("%s: malformed grant should leave beta without any grants in file mode", name)
 		}
+	}
+}
+
+// The machine renderer puts all the copy's networks on one line. A valid
+// list can be longer than the scanner default even though its document is
+// within the platform limit. A read error must never select legacy access.
+func TestNetworkGrantCompleteRead(t *testing.T) {
+	const base = "alpha\tuser\tUser\talpha.{$DOMAIN}\n"
+	names := make([]string, 1024)
+	for i := range names {
+		names[i] = fmt.Sprintf("r%063d", i)
+	}
+	m := ParseManifest(strings.NewReader(base+"@network-grant\talpha\t"+strings.Join(names, ",")+"\n"), "example.org", nil)
+	if len(m.Problems) != 0 || !m.NetworkGrants || !reflect.DeepEqual(m.Apps["alpha"].Networks, names) {
+		t.Errorf("valid long grant list was truncated, problems %v", m.Problems)
+	}
+	broken := io.MultiReader(strings.NewReader(base), iotest.ErrReader(io.ErrUnexpectedEOF))
+	if m := ParseManifest(broken, "example.org", nil); len(m.Problems) == 0 {
+		t.Error("partial read accepted as a legacy manifest")
 	}
 }

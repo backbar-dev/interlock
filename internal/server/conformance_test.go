@@ -7,6 +7,7 @@ import (
 	"go/format"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -25,10 +26,8 @@ import (
 )
 
 // interlockWorld runs this server, in process, as the service under the
-// sign-in conformance suite (conformance/). Interlock follows the earlier
-// gateway contract, so most cases fail for it today. conformance/INTERLOCK.md
-// lists which, and why. TestConformanceInterlock compares the run with that
-// list, so that a case which starts to pass, or a new failure, is noticed.
+// sign-in conformance suite. TestConformanceInterlock checks each outcome
+// against the results described in conformance/INTERLOCK.md.
 type interlockWorld struct {
 	t   *testing.T
 	srv *Server
@@ -55,6 +54,25 @@ func (w *interlockWorld) Advance(d time.Duration) {
 func (w *interlockWorld) Grant(app, email, role string) {
 	w.t.Helper()
 	mustAssign(w.t, w.srv, store.RoleAssignment{App: app, Role: role, Kind: store.AssignPerson, Ref: email, How: store.AssignedByAdmin})
+}
+
+// The suite supplies CIDRs. Use the same name for a file grant and
+// a legacy assignment so case 17 can test them independently.
+func (w *interlockWorld) network(cidr string) string {
+	prefix := netip.MustParsePrefix(cidr).Masked()
+	name := fmt.Sprintf("net%x_%d", prefix.Addr().AsSlice(), prefix.Bits())
+	w.srv.cfg.NetworkRanges[name] = []netip.Prefix{prefix}
+	return name
+}
+
+func (w *interlockWorld) AssignNetwork(app, cidr, role string) {
+	mustAssign(w.t, w.srv, store.RoleAssignment{App: app, Role: role, Kind: store.AssignNetwork, Ref: w.network(cidr)})
+	w.srv.forgetRoles()
+}
+
+func (w *interlockWorld) GrantNetwork(app, cidr string) {
+	a := w.srv.appRoles.Apps[app]
+	a.Networks = append(a.Networks, w.network(cidr))
 }
 
 func (w *interlockWorld) Revoke(app, email, role string) {
@@ -120,8 +138,7 @@ func (w *interlockWorld) CardSession(app, role string) []*http.Cookie {
 	return out
 }
 
-// Mint is not supported: Interlock has no /_backbar/ paths and no code bound
-// to a state hash.
+// The adapter uses a browser sign-in and hand-off instead of minting codes.
 func (w *interlockWorld) Mint(conformance.MintRequest) (string, error) {
 	return "", conformance.ErrUnsupported
 }
@@ -145,6 +162,7 @@ func interlockConfig(t *testing.T) conformance.Config {
 					}
 					manifest.WriteString("@card-may-hold\t" + a.Name + "\t" + r + "\n")
 				}
+				manifest.WriteString("@network-grant\t" + a.Name + "\t\n")
 			}
 			path := filepath.Join(t.TempDir(), "app-roles.tsv")
 			if err := os.WriteFile(path, []byte(manifest.String()), 0o600); err != nil {
@@ -152,6 +170,7 @@ func interlockConfig(t *testing.T) conformance.Config {
 			}
 			srv, _ := testServerNoStaff(t, func(c *config.Config) {
 				c.AppRolesFile = path
+				c.NetworkRanges = make(map[string][]netip.Prefix)
 				c.Domain = f.Domain
 				c.PublicURL = "https://" + f.SignInHost
 				c.CookieDomain = "." + f.Domain
@@ -165,8 +184,7 @@ func interlockConfig(t *testing.T) conformance.Config {
 			w.ts = httptest.NewServer(srv.Handler())
 			return w
 		},
-		// Interlock signs a person in at its own host, with a code sent by
-		// email, and the session cookie it sets covers every address.
+		// Sign in once per Login. Each address gets its own cookie.
 		SignIn: func(ct conformance.T, cw conformance.World, r conformance.SignInRequest) ([]*http.Cookie, error) {
 			w := cw.(*interlockWorld)
 			c := w.logins[r.Login]

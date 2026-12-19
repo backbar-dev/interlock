@@ -1,7 +1,7 @@
 # The health class (internal/server/check.go)
 
 - id: SM702
-  control: "On a health-class server every app admits only a sign-in made with an approved passkey."
+  control: "On a health-class server every app requires a second factor."
   row: G105
   asvs: V6.3.3
   file: internal/server/check.go
@@ -9,6 +9,6 @@
   tests:
     - TestHealthClassNeedsTheSecondFactor
   find: |
-    		p.appRoles.RequirePasskeyEverywhere(skipped)
+    p.appRoles.RequireSecondFactorEverywhere(skipped)
   replace: |
-    		_ = skipped
+    _ = skipped

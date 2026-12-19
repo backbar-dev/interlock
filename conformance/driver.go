@@ -140,22 +140,19 @@ type CardWorld interface {
 	CardSession(app, role string) []*http.Cookie
 }
 
-// DirectoryWorld is a World whose service declares the directory. A10.5
-// fixes what the directory answers but not the form of a request to
-// DIRECTORY_URL or of its answer, so Members asks in the service's own form.
+// DirectoryWorld prepares the directory fixture. The suite sends and
+// checks the HTTP requests itself, including the refused reads.
 type DirectoryWorld interface {
-	// GrantDirectory writes the copy's @directory-grant line for the groups,
-	// none for an empty list.
-	GrantDirectory(app string, groups ...string)
-	// AddMember puts the address in the group.
-	AddMember(group, email string)
-	// DirectoryToken is the DIRECTORY_TOKEN the service issues to the copy.
+	// SetMemberReaders replaces MEMBER_READERS_FILE with the given TSV.
+	SetMemberReaders(tsv string)
+	// SetFeedApproval starts or stops one listed feed as the administrator.
+	SetFeedApproval(app, group string, approved bool)
+	AddMember(group, email string, staff bool)
+	// DirectoryToken returns the copy's GATEWAY_MEMBERS_TOKEN.
 	DirectoryToken(app string) string
-	// Members asks the copy's DIRECTORY_URL for the members of the group,
-	// with the token as the bearer, none for an empty token. It returns the
-	// addresses the answer names, and an error only when the request could
-	// not be made.
-	Members(app, token, group string) ([]string, error)
+	// MembersURL maps http://auth-members:8081 on this copy's network
+	// to its test listener. The Host header stays auth-members:8081.
+	MembersURL(app string) string
 }
 
 // RoleDataWorld is a World whose role data the suite can make unreadable.
@@ -283,7 +280,12 @@ func newDriver(t T, w World) *Driver {
 // Do sends one request to the service with the Host of the address.
 func (d *Driver) Do(method, address, target string, hdr http.Header) Resp {
 	d.t.Helper()
-	req, err := http.NewRequest(method, strings.TrimSuffix(d.w.URL(), "/")+target, nil)
+	return d.request(d.w.URL(), method, address, target, hdr)
+}
+
+func (d *Driver) request(base, method, address, target string, hdr http.Header) Resp {
+	d.t.Helper()
+	req, err := http.NewRequest(method, strings.TrimSuffix(base, "/")+target, nil)
 	if err != nil {
 		d.t.Fatalf("building %s %s: %v", method, target, err)
 	}

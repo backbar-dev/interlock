@@ -133,7 +133,7 @@ func TestBackToSignInFormWithEndedSessionIsRefused(t *testing.T) {
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "user@example.com", nil)
 	stale := c.cookies[session.SessionCookie]
-	c.postWith("/logout", nil, nil)
+	c.postWith("/_backbar/sign-out", nil, map[string]string{"Sec-Fetch-Site": "same-origin"})
 	c.cookies[session.SessionCookie] = stale // the browser kept the old cookie
 	rec := c.postWith("/request", url.Values{"email": {"user@example.com"}, "rd": {"https://canteen.example.com/"}}, backFromApp)
 	if rec.Code != http.StatusForbidden {
@@ -203,13 +203,13 @@ func TestBackToTOTPForm(t *testing.T) {
 }
 
 // The other forms that check the origin are unchanged: a signed-in browser
-// posting /logout from a sibling host is refused, not sent on.
+// posting /_backbar/sign-out from a sibling host is refused, not sent on.
 func TestLogoutStillRefusesSignedInForeignPost(t *testing.T) {
 	srv, sender := testServer(t)
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "user@example.com", nil)
-	if rec := c.postWith("/logout", nil, backFromApp); rec.Code != http.StatusForbidden {
-		t.Fatalf("/logout = %d, want 403", rec.Code)
+	if rec := c.postWith("/_backbar/sign-out", nil, backFromApp); rec.Code != http.StatusForbidden {
+		t.Fatalf("/_backbar/sign-out = %d, want 403", rec.Code)
 	}
 }
 

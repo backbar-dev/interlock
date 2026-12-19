@@ -102,9 +102,9 @@ type Standin struct {
 	grants      map[string][]netip.Prefix
 	nets        map[string][]*netRec // by app
 	cards       map[string]struct{ app, role string }
-	dirGrants   map[string][]string        // app -> the groups on its @directory-grant line
-	dirMembers  map[string]map[string]bool // group -> addresses
-	dirTokens   map[string]string          // app -> its DIRECTORY_TOKEN
+	dirFeeds    map[string]bool            // copy<TAB>group -> approved
+	dirMembers  map[string]map[string]bool // group -> address -> staff
+	dirTokens   map[string]string          // copy -> GATEWAY_MEMBERS_TOKEN
 	unread      bool
 	deletedKeys map[string]string
 }
@@ -123,7 +123,7 @@ func New(o Options) *Standin {
 		grants:      map[string][]netip.Prefix{},
 		nets:        map[string][]*netRec{},
 		cards:       map[string]struct{ app, role string }{},
-		dirGrants:   map[string][]string{},
+		dirFeeds:    map[string]bool{},
 		dirMembers:  map[string]map[string]bool{},
 		dirTokens:   map[string]string{},
 		deletedKeys: map[string]string{},
@@ -332,70 +332,101 @@ func (s *Standin) cardRole(app, role string) bool {
 	return false
 }
 
-// GrantDirectory writes the copy's @directory-grant line.
-func (s *Standin) GrantDirectory(app string, groups ...string) {
+// SetMemberReaders starts every listed feed unapproved.
+func (s *Standin) SetMemberReaders(tsv string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.dirGrants[app] = append([]string(nil), groups...)
+	clear(s.dirFeeds)
+	for line := range strings.SplitSeq(tsv, "\n") {
+		if line != "" && !strings.HasPrefix(line, "#") {
+			s.dirFeeds[line] = false
+		}
+	}
 }
 
-// AddMember puts an address in a group.
-func (s *Standin) AddMember(group, email string) {
+func (s *Standin) SetFeedApproval(app, group string, approved bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := app + "\t" + group
+	if _, listed := s.dirFeeds[key]; listed {
+		s.dirFeeds[key] = approved
+	}
+}
+
+func (s *Standin) AddMember(group, email string, staff bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.dirMembers[group] == nil {
 		s.dirMembers[group] = map[string]bool{}
 	}
-	s.dirMembers[group][email] = true
+	s.dirMembers[group][email] = staff
 }
 
-// DirectoryToken is the copy's DIRECTORY_TOKEN, issued on first use.
+// DirectoryToken issues a test token on first use.
 func (s *Standin) DirectoryToken(app string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if app == "other" && s.mut["directory-no-second-token"] {
+		return ""
+	}
 	if s.dirTokens[app] == "" {
 		s.dirTokens[app] = rnd(16)
 	}
 	return s.dirTokens[app]
 }
 
-// directory answers the copy's DIRECTORY_URL, /_directory on the copy's
-// address, with the members of ?group= as a JSON list, to the bearer of the
-// copy's own token, and only for a group on the copy's @directory-grant
-// line.
-func (s *Standin) directory(w http.ResponseWriter, r *http.Request, host string) {
-	app := s.appAt(host)
-	group := r.URL.Query().Get("group")
-	tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	ok := app != "" && s.opts.Directory
-	switch {
-	case !ok:
-	case tok == "":
-		ok = s.mut["directory-no-token"]
-	case s.mut["directory-any-copy-token"]:
-		ok = false
-		for _, t := range s.dirTokens {
-			ok = ok || t == tok
-		}
-	default:
-		ok = tok == s.dirTokens[app]
+// The bearer identifies the copy on the private listener.
+func (s *Standin) directory(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.opts.Directory || r.Host != "auth-members:8081" {
+		http.NotFound(w, r)
+		return
 	}
-	if ok && !s.mut["directory-any-group"] {
-		granted := false
-		for _, g := range s.dirGrants[app] {
-			granted = granted || g == group
+	token, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	app := ""
+	for name, tok := range s.dirTokens {
+		if bearer && token == tok {
+			app = name
 		}
-		ok = granted
+	}
+	if app == "" && s.mut["directory-no-token"] {
+		app = "board"
+	}
+	if app == "" {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="members"`)
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	group := r.PathValue("group")
+	if s.mut["directory-any-copy-token"] && group == "volunteers" {
+		app = "board"
+	}
+	approved, listed := s.dirFeeds[app+"\t"+group]
+	if (!listed && !s.mut["directory-any-group"]) || (listed && !approved && !s.mut["directory-no-approval"]) {
+		w.WriteHeader(http.StatusForbidden)
+		if s.mut["directory-refusal-leak"] {
+			_, _ = w.Write([]byte(`{"members":["guest\u0040example.test"]}`))
+		}
+		return
 	}
 	out := []string{}
-	if ok {
-		for m := range s.dirMembers[group] {
-			out = append(out, m)
+	for address, staff := range s.dirMembers[group] {
+		if staff || s.mut["directory-guests"] {
+			out = append(out, address)
 		}
-		sort.Strings(out)
 	}
+	sort.Strings(out)
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(out)
+	if s.mut["directory-error-status"] {
+		w.WriteHeader(http.StatusInternalServerError)
+	}
+	if s.mut["directory-wrong-group"] {
+		group = "wrong"
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"group": group, "members": out, "as_of": s.now.UTC().Format(time.RFC3339),
+	})
 }
 
 func (s *Standin) appAt(addr string) string {
@@ -423,8 +454,6 @@ func (s *Standin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.verify(w, r, host)
 	case p == "/features":
 		s.features(w)
-	case p == "/_directory":
-		s.directory(w, r, host)
 	case p == "/_backbar" || strings.HasPrefix(p, "/_backbar/"):
 		s.backbar(w, r, host)
 	default:

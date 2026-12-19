@@ -515,7 +515,7 @@ for the annotated list. Key ones:
 | `COOKIE_DOMAIN` | Leading-dot domain for the shared session cookie. Unset, it is `.` followed by `DOMAIN`, and the start log and `-check-config` name that domain |
 | `SESSION_TTL` | The idle limit, `sign_in.idle` (default `1h`). Every session ends this long after it was last used, and each session cookie's `Max-Age` is this; a cookie is renewed at the first request after half of it has passed since the cookie was set. A session kept with "Keep me signed in" has no idle limit. `SESSION_RENEW_AFTER` and `SESSION_REMEMBER_TTL` are no longer read |
 | `SESSION_MAX_AGE` | The absolute limit, `sign_in.absolute`: the longest a session lasts from sign-in (default 7 days), and how long a kept session lasts |
-| `DATA_CLASS` | `none` (default), `personal` or `health`, the server's `data.class`. On a health-class server every app admits only a sign-in made with an approved passkey, the second factor, so `PASSKEYS_ENABLED` must be `true`; no network and no card is admitted, `GET /features` declares `second-factor` alone, and the sign-in page offers no "Keep me signed in" |
+| `DATA_CLASS` | `none` (default), `personal` or `health`, the server's `data.class`. On a health-class server every app requires a second factor. An approved passkey works for any person. An administrator can also use the authenticator step unless the app requires a passkey. Only administrators can set up an authenticator, so enable passkeys for other people. The gateway admits no card or network, `GET /features` declares only `second-factor` and the sign-in page omits "Keep me signed in" |
 | `EMAIL_BACKEND` | `smtp` \| `resend` \| `log` (`log` is dev-only; refused unless `COOKIE_INSECURE=true`) |
 | `COOKIE_INSECURE` | `true` drops `Secure`, the cookie prefixes and HSTS, for local development only. The gateway refuses to start with it beside an `https` `AUTH_PUBLIC_URL`, unless that host is a loopback address, `localhost`, or a name under `localhost` or `test` |
 | `TOTP_ENABLED` | Admin TOTP at the admin door; required, because `ADMIN_EMAILS` always names a sysadmin |
@@ -1171,11 +1171,22 @@ factor.
 
 ### Signing out
 
-`GET /logout` on the auth host shows a confirmation; `POST /logout` ends the
-session for every app on the domain, on the gateway as well as in the browser. An app's "Sign out" link may add
-`?rd=<https URL on the domain>`; it is validated like the login page's `rd`,
-carried through the confirmation form, and handed to the login page, so the
-person returns to that app's sign-in rather than the bare login page.
+An app posts to `/_backbar/sign-out` on its own host. This ends the current
+session across all hosts. A GET cannot sign anyone out. Preserve the
+form's Origin. Interlock accepts a matching origin and can also check
+`Sec-Fetch-Site: same-origin` if Origin is absent or `null`. The app
+proxy refuses a literal `Origin: null` before it reaches Interlock.
+The app displays the result on its own host. If the app cookie has lapsed,
+the link goes to the sign-in host to check the session there. A failed
+deletion keeps the cookie and offers a same-origin retry. The former
+`/logout` route is closed.
+
+On the sign-in host, `GET /account/session` shows the confirmation page.
+Its forms post to `/_backbar/sign-out` on that host. They include a token
+tied to the current session. The sign-in host checks it when the browser
+cannot confirm the origin. A conflicting origin always fails. An optional `rd` is
+validated like the login page's return address so the person can sign in
+again for the same app.
 
 The confirmation page also offers **"Sign out on every device"**, which ends
 every session the person has, here and elsewhere, including one someone else

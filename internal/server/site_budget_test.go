@@ -177,7 +177,7 @@ func TestSiteBudgetPausesNewDevicesOnly(t *testing.T) {
 	}
 	// The browser that signed in with the address before, after signing
 	// out.
-	known.postForm("/logout", url.Values{})
+	known.postForm("/_backbar/sign-out", url.Values{})
 	tick(2 * time.Second)
 	code = codeFrom(t, known, sender, "known@example.com", "198.51.100.20")
 	if rec := known.postWith("/verify-code", url.Values{"code": {code}}, fromIP("198.51.100.20")); code == "" || rec.Code != http.StatusFound {

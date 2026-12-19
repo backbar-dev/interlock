@@ -30,9 +30,12 @@ case with its function, such as `conformance.Case8CodeAndState(t, cfg)`.
   copy's `@network-grant` and a network's role), `CardWorld` or
   `DirectoryWorld`. The fixture's `board` declares a card role, `oncall`,
   and every card that a case scans holds it; `CardWorld.CardSession` returns
-  nil for a role the service makes no card for, such as `user`. A10.5 does not
-  fix the form of a request to `DIRECTORY_URL`, so `DirectoryWorld.Members`
-  asks in the service's own form. A service whose
+  nil for a role the service makes no card for, such as `user`. Case 28 supplies
+  `MEMBER_READERS_FILE` as tab-separated rows and starts and stops individual
+  feeds through `DirectoryWorld`. The suite itself sends the bearer token to
+  `http://auth-members:8081/v1/groups/<group>/members`, using the copy's
+  test listener. It checks the staff list, approval, withdrawal and refusals.
+  A service whose
   role data can be made unreadable implements `RoleDataWorld`, which lets case
   14 check the 503. `HostWorld` shows the sign-in host's own session cookie.
 - By default the suite signs a person in by the contract: `/_backbar/start`,

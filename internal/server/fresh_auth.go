@@ -71,7 +71,7 @@ func (s *Server) reauthURL(path, why string) string {
 // in towards: Your sessions, Your passkeys (both linked from its emails), the
 // sign-out page and the deletion of a guest's account.
 var guestGatewayPages = map[string]bool{
-	ownSessionsPath: true, "/passkeys": true, "/logout": true, accountDeletePath: true,
+	ownSessionsPath: true, "/passkeys": true, sessionOptionsPath: true, accountDeletePath: true,
 }
 
 // openForSignIn reports whether a sign-in towards rd may make a guest. A

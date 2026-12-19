@@ -60,7 +60,7 @@ import (
 // declare, or repeats an app's line is a problem that stops the gateway
 // starting, so a manifest meant to limit the networks never grants them
 // all. A manifest with no @network-grant line at all, as this repository's
-// own renderer writes, grants every network to every app, as before.
+// own renderer writes, still uses network assignments in the role store.
 //
 // One more keyword line names no app. It declares which guard contract the
 // Caddy catalogue the manifest was rendered beside keeps: the exact guard,
@@ -181,6 +181,9 @@ type App struct {
 	// admits only a person's own sign-in made with a verified passkey. No network and no card is
 	// admitted, and no card role or card page is read for it.
 	Passkey bool
+	// SecondFactor is the server's health rule. A copy may still require
+	// a verified passkey even when a person has passed the second step.
+	SecondFactor bool
 }
 
 // Path is one @path or @open line: a set of patterns and what they need.
@@ -209,7 +212,7 @@ type Manifest struct {
 	// Contract is the guard contract the @contract line declares; 0 when
 	// the manifest has none.
 	Contract int
-	// Problems are the @require lines the gateway could not apply in full,
+	// Problems are read errors and rules the gateway could not apply,
 	// one sentence each. A condition can only close a door, so a manifest
 	// with any problem must not be served from: the gateway refuses to
 	// start (loadAppRoles).
@@ -298,20 +301,20 @@ func (m Manifest) Passkey(app string) bool {
 	return ok && a.Passkey
 }
 
-// RequirePasskeyEverywhere makes every app admit only a sign-in made with a
-// verified passkey, as a @require passkey line for each would, for a
-// health-class server (A10.4). Such an app admits no card, so each app's
-// card pages are dropped, and logged; its card roles are kept, so that none
-// is held as an ordinary role.
-func (m Manifest) RequirePasskeyEverywhere(logf func(string, ...any)) {
+// RequiresFactor reports whether admission requires a person's own proof,
+// so that a network, a card or a grant to all guests cannot admit anyone.
+func (a *App) RequiresFactor() bool {
+	return a != nil && (a.Passkey || a.SecondFactor)
+}
+
+// RequireSecondFactorEverywhere applies the health rule (A10.4) without
+// replacing a copy's @require passkey. Keep card roles out of ordinary use.
+func (m Manifest) RequireSecondFactorEverywhere(logf func(string, ...any)) {
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
 	for _, a := range m.Apps {
-		a.Passkey = true
-		// The card roles are kept, so that a card role is never given out
-		// as an ordinary role; no card is admitted, since a card is not a
-		// person's own sign-in with a passkey.
+		a.SecondFactor = true
 		if len(a.CardPages) > 0 {
 			logf("app roles: %s admits no card on a health-class server, so its card pages are skipped", a.Name)
 			a.CardPages = nil
@@ -319,10 +322,10 @@ func (m Manifest) RequirePasskeyEverywhere(logf func(string, ...any)) {
 	}
 }
 
-// AnyPasskey reports whether any declared app needs a verified passkey.
+// AnyPasskey reports whether any app uses the verified passkey setup.
 func (m Manifest) AnyPasskey() bool {
 	for _, a := range m.Apps {
-		if a.Passkey {
+		if a.RequiresFactor() {
 			return true
 		}
 	}
@@ -435,8 +438,11 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	apps := map[string]*App{}
 	hosts := map[string]map[string]struct{}{}
 	var keywords []keywordLine
-	var teamProblems, teamApps []string
+	var problems, teamApps []string
 	sc := bufio.NewScanner(r)
+	// Machine emits all networks for a copy on one line. The decisions
+	// file alone may be 256 KiB. A failed read must stop the start.
+	sc.Buffer(nil, 1<<20)
 	n := 0
 	for sc.Scan() {
 		n++
@@ -444,13 +450,13 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimSpace(line), "#") {
 			continue
 		}
-		if f, ok := requireLine(line); ok {
+		if f, ok := protectedLine(line); ok {
 			keywords = append(keywords, keywordLine{n: n, f: f})
 			continue
 		}
 		if p, ok := removedTeamLine(line, n); ok {
 			logf("app roles: %s", p)
-			teamProblems = append(teamProblems, p)
+			problems = append(problems, p)
 			if toks := strings.Fields(line); len(toks) > 1 && !slices.Contains(teamApps, toks[1]) {
 				teamApps = append(teamApps, toks[1])
 			}
@@ -494,6 +500,7 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	}
 	if err := sc.Err(); err != nil {
 		logf("app roles: %v", err)
+		problems = append(problems, err.Error())
 	}
 	for name, a := range apps {
 		if _, ok := a.Roles[UserRole]; !ok {
@@ -517,7 +524,6 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	// are read last.
 	var cards []keywordLine
 	contract, sawContract := 0, false
-	problems := teamProblems
 	// @require lines first, so that every card line is checked against them.
 	for _, k := range keywords {
 		if k.f[0] == lineRequire {
@@ -554,20 +560,6 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	}
 	problems = append(problems, cardLineClashes(apps, logf)...)
 	return Manifest{Apps: apps, Contract: contract, Problems: problems, RemovedTeamApps: teamApps, NetworkGrants: grants}
-}
-
-// Granted reports whether the manifest lets network admit a reader to app:
-// always when no app carries a @network-grant line, and otherwise only when
-// app's line names it.
-func (m Manifest) Granted(app, network string) bool {
-	if !m.NetworkGrants {
-		return true
-	}
-	a := m.Apps[app]
-	if a == nil {
-		return false
-	}
-	return slices.Contains(a.Networks, strings.ToLower(network))
 }
 
 // cardLineClashes returns a problem for each role that both a @card-role
@@ -634,14 +626,21 @@ func removedTeamLine(line string, n int) (string, bool) {
 // a verified passkey.
 const CondPasskey = "passkey"
 
-// requireLine reports whether line is a @require line, and returns its
-// fields: the keyword, then the app and the conditions, lower-cased. The
-// line is recognised whatever separates its fields and however the keyword
-// is cased or indented, because a line that is not recognised would leave
-// the app without its condition.
-func requireLine(line string) ([]string, bool) {
+// Recognise both restrictions before parsing ordinary rows. Bad spacing
+// or case on an @network-grant must reach parseGrant as a bad directive,
+// never disappear into the legacy mode. Keep @require's tolerant syntax.
+func protectedLine(line string) ([]string, bool) {
 	toks := strings.Fields(line)
-	if len(toks) == 0 || !strings.EqualFold(toks[0], lineRequire) {
+	if len(toks) == 0 {
+		return nil, false
+	}
+	if strings.EqualFold(toks[0], lineGrant) {
+		if !strings.HasPrefix(line, lineGrant+"\t") {
+			return []string{lineGrant}, true
+		}
+		return strings.Split(line, "\t"), true
+	}
+	if !strings.EqualFold(toks[0], lineRequire) {
 		return nil, false
 	}
 	f := []string{lineRequire}
@@ -651,21 +650,18 @@ func requireLine(line string) ([]string, bool) {
 	return f, true
 }
 
-// parseGrant applies a @network-grant line and returns what it could not
-// apply, each as one sentence for Manifest.Problems: a line without two or
-// three fields, one that names an app the manifest does not declare, and a
-// second line for the same app. An empty third field, or none, grants the
-// app no network.
+// parseGrant accepts the three fields Machine writes, including an empty
+// third field for a copy granted no networks. Only install a complete list.
 func parseGrant(apps map[string]*App, k keywordLine, logf func(string, ...any)) []string {
 	problem := func(format string, args ...any) []string {
 		msg := fmt.Sprintf("line %d: ", k.n) + fmt.Sprintf(format, args...)
 		logf("app roles: %s", msg)
 		return []string{msg}
 	}
-	if len(k.f) != 2 && len(k.f) != 3 {
+	if len(k.f) != 3 {
 		return problem("%s wants an app and its networks in tab-separated fields, got %d fields", lineGrant, len(k.f))
 	}
-	name := strings.TrimSpace(k.f[1])
+	name := k.f[1]
 	a := apps[name]
 	if a == nil {
 		return problem("%s names app %q, which declares no roles here", lineGrant, name)
@@ -674,11 +670,16 @@ func parseGrant(apps map[string]*App, k keywordLine, logf func(string, ...any)) 
 		return problem("%s for %s is declared twice", lineGrant, a.Name)
 	}
 	nets := []string{}
-	if len(k.f) == 3 {
-		for n := range strings.SplitSeq(k.f[2], ",") {
-			if n = strings.ToLower(strings.TrimSpace(n)); n != "" && !slices.Contains(nets, n) {
-				nets = append(nets, n)
+	if k.f[2] != "" {
+		seen := make(map[string]bool)
+		nets = strings.Split(k.f[2], ",")
+		for _, n := range nets {
+			// A2.6 requires a leading letter or digit, in addition to
+			// ValidName's alphabet and length limit.
+			if !ValidName(n) || n[0] == '-' || n[0] == '_' || seen[n] {
+				return problem("%s for %s has an invalid or repeated network name", lineGrant, name)
 			}
+			seen[n] = true
 		}
 	}
 	a.Networks = nets

@@ -6,9 +6,7 @@ package server
 var interlockExpected = map[string]interlockPin{
 	"Case1": {Result: "pass", Messages: []string{}},
 	"Case2": {Result: "pass", Messages: []string{}},
-	"Case3": {Result: "fail", Messages: []string{
-		"the redirect has query \"rd=%2Fdeep%2Fpage%3Fx%3D1&rqr=1\", want only rd",
-	}},
+	"Case3": {Result: "pass", Messages: []string{}},
 	"Case4": {Result: "pass", Messages: []string{}},
 	"Case5": {Result: "fail", Messages: []string{
 		"the renewal is for \"backbar-session\", want __Host-backbar-session",
@@ -40,15 +38,9 @@ var interlockExpected = map[string]interlockPin{
 	"Case16": {Result: "skip", Messages: []string{
 		"skipped: the service declares network-readers",
 	}},
-	"Case17": {Result: "fail", Messages: []string{
-		"the service declares network readers, but its World has no GrantNetwork and AssignNetwork hooks",
-	}},
-	"Case18": {Result: "fail", Messages: []string{
-		"the service declares network readers, but its World has no GrantNetwork and AssignNetwork hooks",
-	}},
-	"Case19": {Result: "fail", Messages: []string{
-		"the service declares network readers, but its World has no GrantNetwork and AssignNetwork hooks",
-	}},
+	"Case17": {Result: "pass", Messages: []string{}},
+	"Case18": {Result: "pass", Messages: []string{}},
+	"Case19": {Result: "pass", Messages: []string{}},
 	"Case20": {Result: "fail", Messages: []string{
 		"the session value under the name backbar-session: admitted with 200",
 		"the session value under the name backbar-session: the refusal carries Remote-* headers",
@@ -58,16 +50,12 @@ var interlockExpected = map[string]interlockPin{
 	}},
 	"Case22": {Result: "pass", Messages: []string{}},
 	"Case23": {Result: "pass", Messages: []string{}},
-	"Case24": {Result: "fail", Messages: []string{
-		"the service declares network readers, but its World has no GrantNetwork and AssignNetwork hooks",
-	}},
+	"Case24": {Result: "pass", Messages: []string{}},
 	"Case25": {Result: "fail", Messages: []string{
 		"Remote-User = \"alice@example.test\", want an opaque key with no colon that differs from the address",
 		"an account created again for the same address has the old key \"alice@example.test\"",
 	}},
-	"Case26": {Result: "fail", Messages: []string{
-		"the service declares network readers, but its World has no GrantNetwork and AssignNetwork hooks",
-	}},
+	"Case26": {Result: "pass", Messages: []string{}},
 	"Case28": {Result: "skip", Messages: []string{
 		"skipped: the service does not declare the directory",
 	}},

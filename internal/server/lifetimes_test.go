@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -92,9 +93,7 @@ func TestEachAddressRenewsOnItsOwnTime(t *testing.T) {
 	}
 }
 
-// On a health-class server every app needs an approved passkey, the second
-// factor, so an emailed code alone admits nobody, and GET /features declares
-// second-factor alone (A10.4).
+// Every health-class app requires a second factor (A10.4).
 func TestHealthClassNeedsTheSecondFactor(t *testing.T) {
 	standardOnly(t)
 	srv, sender := rolesServerWith(t, func(c *config.Config) {
@@ -105,8 +104,8 @@ func TestHealthClassNeedsTheSecondFactor(t *testing.T) {
 		if name == staffHarnessApp {
 			continue // added by the test harness after the manifest was read
 		}
-		if !a.Passkey || len(a.CardPages) > 0 {
-			t.Errorf("%s on a health-class server: passkey %v, %d card pages", name, a.Passkey, len(a.CardPages))
+		if !a.SecondFactor || len(a.CardPages) > 0 {
+			t.Errorf("%s on a health-class server: second factor %v, %d card pages", name, a.SecondFactor, len(a.CardPages))
 		}
 	}
 	mustAssign(t, srv, store.RoleAssignment{App: "canteen", Role: "user", Kind: store.AssignPerson, Ref: "amy@example.com", How: store.AssignedByAdmin})
@@ -128,10 +127,13 @@ func TestHealthClassNeedsTheSecondFactor(t *testing.T) {
 func TestKeptSessionHasNoIdleLimit(t *testing.T) {
 	srv, sender := testServer(t)
 	srv.cfg.SessionMaxAge = 48 * time.Hour
-	at := time.Now()
+	start := time.Now()
+	at := start
 	onClock(srv, &at)
 	ttl := srv.cfg.SessionTTL
 	guard := anyGuard(t, srv)
+	testGuardApp(t, srv, "other")
+	mustAssign(t, srv, store.RoleAssignment{App: "other", Role: "user", Kind: store.AssignGuests})
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "user@example.com", url.Values{"remember": {"1"}})
 	if rec := c.get("/verify", guard); rec.Code != http.StatusOK {
@@ -153,8 +155,14 @@ func TestKeptSessionHasNoIdleLimit(t *testing.T) {
 			t.Errorf("a kept session's cookie was sent again: %q", sc)
 		}
 	}
+	// A later hand-off gets only the time left on the original clock.
+	c.handOff(t, "other.example.com")
+	want := int((srv.cfg.SessionMaxAge - at.Sub(start)).Seconds())
+	if other := c.cookieAt("other.example.com", session.SessionCookie); other == nil || other.MaxAge != want {
+		t.Fatalf("second address cookie = %v, want Max-Age %d", other, want)
+	}
 	// At the absolute limit, it has ended.
-	at = time.Now().Add(srv.cfg.SessionMaxAge + time.Second)
+	at = start.Add(srv.cfg.SessionMaxAge + time.Second)
 	if rec := c.get("/verify", guard); rec.Code == http.StatusOK {
 		t.Error("a kept session was admitted after SESSION_MAX_AGE")
 	}
@@ -208,4 +216,68 @@ func TestHealthClassEndsASessionKeptEarlier(t *testing.T) {
 	if rec := c.get("/verify", guard); rec.Code == http.StatusOK {
 		t.Error("a session kept earlier outlived the idle limit on a health-class server")
 	}
+}
+
+// The server's second factor does not replace a copy's stricter passkey
+// condition. Exercise the actual email, authenticator and passkey handlers.
+func TestHealthClassAcceptsEitherFactor(t *testing.T) {
+	standardOnly(t)
+	srv, sender := rolesServerWith(t, func(c *config.Config) {
+		c.DataClass = config.DataClassHealth
+		c.TOTPEnabled = true
+		c.PasskeysEnabled = true
+	})
+	srv.appRoles.Apps["enquiries"].Passkey = true
+	const admin = "admin@example.com"
+	for _, app := range []string{"canteen", "enquiries"} {
+		for _, who := range []string{admin, pkrAmy} {
+			mustAssign(t, srv, store.RoleAssignment{App: app, Role: "user", Kind: store.AssignPerson, Ref: who, How: store.AssignedByAdmin})
+		}
+	}
+	check := func(c *client, app string, want bool) {
+		t.Helper()
+		rec := c.get("/verify", guardFor(app))
+		if (rec.Code == http.StatusOK) != want {
+			t.Errorf("admission to %s = %d, want admitted %t", app, rec.Code, want)
+		}
+	}
+	secret := provisionTOTP(t, srv, admin)
+	c := newClient(t, srv.Handler())
+	loginAs(t, c, sender, admin, nil)
+	headers := guardFor("canteen")
+	headers["X-Forwarded-Uri"] = "/list?open=1"
+	rec := c.get("/verify", headers)
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != srv.stepUpURL("https://canteen.example.com/list?open=1") {
+		t.Fatalf("emailed code should lead to the second step and back: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if rec := stepUp(t, c, totpNow(t, secret, time.Now()), ""); !sessionOf(t, srv, c).TOTP {
+		t.Fatalf("authenticator step = %d", rec.Code)
+	}
+	check(c, "canteen", true)
+	check(c, "enquiries", false)
+	// A disabled step must never be mistaken for a fresh one. Test the
+	// timestamp separately from the session lifetime.
+	id := sessionOf(t, srv, c)
+	srv.cfg.TOTPEnabled = false
+	check(c, "canteen", false)
+	srv.cfg.TOTPEnabled = true
+	id.Step = srv.now().Add(-adminStepMaxAge - time.Second).Unix()
+	req := httptest.NewRequest(http.MethodGet, "/verify", nil)
+	if srv.decisionInput(req, id, false).Reader.AdminStep {
+		t.Error("an expired step counted as a second factor")
+	}
+
+	plain, _ := addPasskeyFromPage(t, srv, sender, pkrAmy)
+	ordinary, _ := passkeySignIn(t, srv, plain, "")
+	check(ordinary, "canteen", false)
+
+	approved := pkrEnrol(t, srv, sender, pkrAmy)
+	person, rec := passkeySignIn(t, srv, approved, "")
+	if rec.Code != http.StatusFound {
+		t.Fatalf("passkey sign-in = %d", rec.Code)
+	}
+	check(person, "canteen", true)
+	check(person, "enquiries", true)
+	srv.cfg.PasskeysEnabled = false
+	check(person, "canteen", false)
 }

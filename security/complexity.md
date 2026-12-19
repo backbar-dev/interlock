@@ -14,18 +14,18 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/assertion` | 3 | 590 | 401 |
 | `internal/authz` | 1 | 314 | 211 |
 | `internal/breakglass` | 9 | 1947 | 1464 |
-| `internal/config` | 7 | 1637 | 1096 |
+| `internal/config` | 7 | 1636 | 1096 |
 | `internal/netsplit` | 1 | 130 | 91 |
 | `internal/otp` | 1 | 56 | 36 |
 | `internal/passkey` | 1 | 553 | 355 |
-| `internal/policy` | 1 | 601 | 336 |
+| `internal/policy` | 1 | 632 | 362 |
 | `internal/ratelimit` | 1 | 398 | 254 |
-| `internal/roles` | 2 | 1161 | 796 |
+| `internal/roles` | 2 | 1176 | 814 |
 | `internal/secretbox` | 1 | 184 | 113 |
 | `internal/session` | 6 | 956 | 574 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (38 of its 114 files, below) | 38 | 11660 | 7960 |
-| **Total** | **74** | **20478** | **13895** |
+| `internal/server` (38 of its 114 files, below) | 38 | 11734 | 8029 |
+| **Total** | **74** | **20597** | **14008** |
 
 The files of `internal/server` counted:
 
@@ -35,17 +35,17 @@ The files of `internal/server` counted:
 | `admin.go` | 368 | 277 |
 | `admin_step.go` | 285 | 187 |
 | `admin_totp.go` | 408 | 336 |
-| `admission.go` | 284 | 191 |
-| `app_roles.go` | 441 | 298 |
-| `app_roles_signin.go` | 398 | 255 |
+| `admission.go` | 280 | 194 |
+| `app_roles.go` | 457 | 310 |
+| `app_roles_signin.go` | 447 | 290 |
 | `breakglass.go` | 281 | 174 |
 | `card_scan.go` | 581 | 447 |
 | `code_entry.go` | 99 | 67 |
 | `decision_log.go` | 356 | 256 |
 | `dot_segments.go` | 93 | 60 |
 | `fresh_auth.go` | 129 | 56 |
-| `handlers.go` | 586 | 328 |
-| `invite_public.go` | 391 | 305 |
+| `handlers.go` | 605 | 351 |
+| `invite_public.go` | 392 | 306 |
 | `key_rotation.go` | 318 | 226 |
 | `known_device.go` | 111 | 75 |
 | `members_api.go` | 343 | 254 |
@@ -60,15 +60,15 @@ The files of `internal/server` counted:
 | `route_access.go` | 147 | 114 |
 | `sealed_reseal.go` | 68 | 47 |
 | `seen_browser.go` | 117 | 70 |
-| `server.go` | 427 | 293 |
-| `sessions.go` | 476 | 330 |
-| `sessions_end.go` | 349 | 256 |
+| `server.go` | 426 | 292 |
+| `sessions.go` | 481 | 333 |
+| `sessions_end.go` | 347 | 254 |
 | `signed_identity.go` | 164 | 113 |
-| `signed_out_mark.go` | 96 | 61 |
+| `signed_out_mark.go` | 88 | 57 |
 | `signin_code.go` | 769 | 449 |
 | `totp_replay.go` | 75 | 46 |
 | `totp_setup.go` | 615 | 460 |
-| `verify.go` | 423 | 222 |
+| `verify.go` | 422 | 221 |
 
 ## Module dependencies
 
@@ -120,10 +120,10 @@ without a method answers every method.
 
 | Listener | Routes |
 |---|---:|
-| public | 45 |
+| public | 44 |
 | admin (behind requireAdmin) | 79 |
 | members listener | 2 |
-| **Total** | **131** |
+| **Total** | **130** |
 
 | Listener | Pattern | Handler |
 |---|---|---|
@@ -143,8 +143,7 @@ without a method answers every method.
 | public | `POST /totp` | `s.handleTOTP` |
 | public | `POST /totp/setup` | `s.handleTOTPSetup` |
 | public | `POST /totp/setup/confirm` | `s.handleTOTPSetupConfirm` |
-| public | `GET /logout` | `s.handleLogoutConfirm` |
-| public | `POST /logout` | `s.handleLogout` |
+| public | `GET /account/session` | `s.handleSessionOptions` |
 | public | `GET /healthz` | `s.handleHealthz` |
 | public | `GET /features` | `s.handleFeatures` |
 | public | `/smoke-session` | `s.handleSmokeSession` |

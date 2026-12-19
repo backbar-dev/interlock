@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/backbar-dev/interlock/conformance"
 	"github.com/backbar-dev/interlock/conformance/standin"
@@ -66,6 +67,12 @@ var mutations = []struct {
 	{"colon-key", 25, nil, false},
 	{"key-reuse", 25, nil, false},
 	{"missing-readers-admits-all", 26, nil, false},
+	{"directory-no-second-token", 28, nil, false},
+	{"directory-error-status", 28, nil, false},
+	{"directory-no-approval", 28, nil, false},
+	{"directory-guests", 28, nil, false},
+	{"directory-refusal-leak", 28, nil, false},
+	{"directory-wrong-group", 28, nil, false},
 	{"directory-any-group", 28, nil, false},
 	{"directory-any-copy-token", 28, nil, false},
 	{"directory-no-token", 28, nil, false},
@@ -125,6 +132,19 @@ func TestUnmutatedStandinPassesEveryCase(t *testing.T) {
 			if res.Failed || skipped {
 				t.Errorf("health %v, case %d (%s): %s", health, c.N, c.Name, fmt.Sprint(res.Messages))
 			}
+		}
+	}
+}
+
+// The limits may coincide. Case 10 must not expect a service to admit a
+// kept session after its absolute expiry to demonstrate the idle exception.
+func TestKeepWithCloseLimits(t *testing.T) {
+	for _, gap := range []time.Duration{0, time.Second} {
+		cfg := configFor(10, "", false)
+		cfg.Fixture.Absolute = cfg.Fixture.Idle + gap
+		res := conformance.Probe(func(rt conformance.T) { conformance.Case10Limits(rt, cfg) })
+		if res.Failed || res.Skipped {
+			t.Errorf("gap %s: %v", gap, res.Messages)
 		}
 	}
 }

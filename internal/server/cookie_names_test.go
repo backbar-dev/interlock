@@ -158,7 +158,7 @@ func TestSignOutEndsEveryAddress(t *testing.T) {
 		"any.example.com":   c.cookieAt("any.example.com", hostSessionName).Value,
 		"other.example.com": c.cookieAt("other.example.com", hostSessionName).Value,
 	}
-	if rec := c.postForm("/logout", url.Values{}); rec.Code != http.StatusFound {
+	if rec := c.postForm("/_backbar/sign-out", url.Values{}); rec.Code != http.StatusFound {
 		t.Fatalf("sign-out: %d", rec.Code)
 	}
 	for host, v := range held {
@@ -196,7 +196,7 @@ func TestSignInHostCookieOutlastsTheIdleLimit(t *testing.T) {
 		t.Fatalf("the sign-in host's cookie (Max-Age %ds) lapsed while the address was in use for %s", host.MaxAge, used)
 	}
 	held := c.cookieAt("any.example.com", hostSessionName).Value
-	if rec := c.postForm("/logout", url.Values{}); rec.Code != http.StatusFound {
+	if rec := c.postForm("/_backbar/sign-out", url.Values{}); rec.Code != http.StatusFound {
 		t.Fatalf("sign-out at the sign-in host: %d", rec.Code)
 	}
 	if rec := verifyWith(srv, guard, hostSessionName+"="+held); rec.Code == http.StatusOK {

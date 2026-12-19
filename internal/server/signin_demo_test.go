@@ -103,6 +103,7 @@ func demoCSRF(c *client) string {
 func (w *demoWorld) ownPost(c *client, path string, form url.Values) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Host = w.srv.authHost()
 	req.Header.Set("Origin", w.srv.publicOrigin())
 	return c.do(req)
 }
@@ -552,12 +553,12 @@ func TestDemoSessionsAreClosed(t *testing.T) {
 	if welcome := a.get("/welcome", nil).Body.String(); strings.Contains(welcome, `href="/sessions"`) {
 		t.Error("the welcome page links to Your sessions")
 	}
-	out := a.get("/logout", nil).Body.String()
+	out := a.get("/account/session", nil).Body.String()
 	if strings.Contains(out, "everywhere") || strings.Contains(out, "every device") || !strings.Contains(out, fmt.Sprintf(msgDemoSignOutBody, adminAddr)) {
 		t.Errorf("the sign-out page: %.600s", out)
 	}
 	// A crafted "every device" signs out A alone.
-	if rec := w.ownPost(a, "/logout", url.Values{"everywhere": {"1"}}); rec.Code/100 != 3 && rec.Code != http.StatusOK {
+	if rec := w.ownPost(a, "/_backbar/sign-out", url.Values{"everywhere": {"1"}}); rec.Code/100 != 3 && rec.Code != http.StatusOK {
 		t.Fatalf("sign out: %d", rec.Code)
 	}
 	if w.sessionsOf(adminAddr) != 1 {
@@ -584,7 +585,7 @@ func TestDemoClosedRoutes(t *testing.T) {
 	})
 	decided := map[string]bool{}
 	for _, p := range []string{"GET /verify", "GET /login", "POST /verify-code", "POST /resend-code", "GET /code.js", "GET /pow-worker.js",
-		"GET /logout", "POST /logout", "GET /healthz", "GET /features", "/smoke-session", "GET /denied", "GET /welcome", "GET " + signedInPath,
+		"GET /account/session", "GET /healthz", "GET /features", "/smoke-session", "GET /denied", "GET /welcome", "GET " + signedInPath,
 		"GET /logo.img", "GET /favicon.ico", "GET /icon/{version}/icon.svg", "/",
 		"GET /demo/panel.js", "POST /demo/send", "GET /demo/switch", "POST /demo/switch", "GET /demo/code"} {
 		decided[p] = true
@@ -1221,9 +1222,10 @@ func TestDemoRoutesHaveTheBodyCeiling(t *testing.T) {
 	c := newClient(t, w.srv.Handler())
 	w.choose(t, c, "admin")
 	big := "rd=&pad=" + strings.Repeat("a", 2<<20)
-	for _, p := range []string{"/resend-code", "/verify-code", "/logout", "/demo/send", "/demo/switch"} {
+	for _, p := range []string{"/resend-code", "/verify-code", "/_backbar/sign-out", "/demo/send", "/demo/switch"} {
 		req := httptest.NewRequest(http.MethodPost, p, strings.NewReader(big))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Host = w.srv.authHost()
 		req.Header.Set("Origin", w.srv.publicOrigin())
 		if rec := c.do(req); rec.Code != http.StatusRequestEntityTooLarge {
 			t.Errorf("a 2 MiB POST to %s: %d", p, rec.Code)

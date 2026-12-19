@@ -31,8 +31,8 @@ type Guard struct {
 	// App and Role are the trimmed X-Auth-App and X-Auth-Role; an empty
 	// Role means the user role.
 	App, Role string
-	// Person is set by the person guard (X-Auth-Require: person), which
-	// admits only a person signed in as themselves.
+	// Person records the older X-Auth-Require: person restriction. It can
+	// narrow Readers and selects the existing denial for a card.
 	Person bool
 	// Host is the host the guard runs on, lower-case and without a port.
 	Host string
@@ -59,8 +59,12 @@ type Guard struct {
 	NotCardPage bool
 }
 
-// admits reports whether the route admits a reader of kind, by Readers.
-func (g Guard) admits(kind string) bool {
+// Admits intersects the guard's reader list with any person requirement.
+// A guard in use before X-Auth-Readers may still send X-Auth-Require.
+func (g Guard) Admits(kind string) bool {
+	if g.Person && kind != ReaderPerson {
+		return false
+	}
 	if g.Readers == nil {
 		// No readers named: people only, as for a request without
 		// X-Auth-Readers (A10.2).
@@ -119,6 +123,9 @@ type Reader struct {
 	// that was added with an administrator's setup code. Only a @require passkey
 	// app reads it.
 	VerifiedPasskey bool
+	// AdminStep is a fresh second step on an administrator's session.
+	// It never satisfies a copy's explicit passkey rule.
+	AdminStep bool
 	// Suspended is set when the session's address has its access suspended.
 	// The handler sets it for a person's own sign-in (staff, a member or a
 	// guest); it is not read for a card, a request with no session or the
@@ -170,6 +177,8 @@ const (
 	// DeniedPasskey sends a reader refused by a @require passkey app to the
 	// no-access page, worded for an app that needs a verified passkey.
 	DeniedPasskey
+	// DeniedSecondFactor asks for the server's second step.
+	DeniedSecondFactor
 	// DeniedSuspended refuses a person whose address has its access
 	// suspended. The handler ends the session and sends the request to
 	// sign in.
@@ -177,7 +186,7 @@ const (
 )
 
 func (o Outcome) String() string {
-	return [...]string{"allow", "sign in", "denied", "denied (person only)", "unavailable", "denied (passkey needed)", "denied (suspended)"}[o]
+	return [...]string{"allow", "sign in", "denied", "denied (person only)", "unavailable", "denied (passkey needed)", "denied (second factor needed)", "denied (suspended)"}[o]
 }
 
 // The reasons a decision gives, as the decision log names them.
@@ -195,7 +204,8 @@ const (
 	ReasonSmoke       = "smoke"
 	// ReasonPasskey is a session at a @require passkey app that was not started
 	// with a verified passkey.
-	ReasonPasskey = "passkey_needed"
+	ReasonPasskey      = "passkey_needed"
+	ReasonSecondFactor = "second_factor_needed"
 	// ReasonSuspended is a person's session whose address has its access
 	// suspended.
 	ReasonSuspended = "suspended"
@@ -223,6 +233,7 @@ const (
 	// RefusedPasskey is a session at a @require passkey app that was not started
 	// with a verified passkey.
 	RefusedPasskey
+	RefusedSecondFactor
 )
 
 // Refusal is one line of the refusal log, in the order it is written.
@@ -297,9 +308,9 @@ func GuardProblem(m roles.Manifest, g Guard) (app, role, problem string) {
 //     its conditions and the roles are looked at. The refusal sets
 //     no identity, writes no refusal line, offers no recheck and does not
 //     fall through to a network.
-//  1. While the role data is unavailable, a session is answered 503, as is a
-//     request with no session at a guard that names an app and does not ask
-//     for a person; any other request with no session is sent to sign in.
+//  1. When role data is unavailable a session gets 503. Without a session
+//     only a named guard that admits network readers gets 503. Other
+//     requests without a session go to sign-in.
 //  2. A session at a guard that names no app is refused.
 //  3. A card at a person guard is refused, worded for a person-only page.
 //     A session of a kind the guard's readers leave out is then refused
@@ -314,9 +325,11 @@ func GuardProblem(m roles.Manifest, g Guard) (app, role, problem string) {
 //     route whose readers list network; otherwise it is sent to sign in.
 //  7. A @require passkey app refuses every session that is not a person's
 //     own sign-in made with a verified passkey, and no network or card is
-//     admitted there at any step. A card is then refused anywhere but a GET
-//     of one of its app's card pages, when the app declares any and is not
-//     a copy with @card-may-hold and no @card-role (Guard.NotCardPage).
+//     admitted there at any step. The health rule accepts a verified
+//     passkey or a fresh second step. Neither gives the reader a role.
+//     For a copy, the role and the route's readers decide card access.
+//     Other apps with card pages keep the exact GET restriction on those
+//     pages (Guard.NotCardPage).
 //  8. A session is admitted by the declared roles it holds (roles.Held and
 //     roles.Admits); a guest's or member's staff-only lists are left out,
 //     and at a person guard the client's network gives nothing.
@@ -348,7 +361,7 @@ func Decide(in Input) Decision {
 	}
 
 	if rd.Kind == NoSession {
-		if !g.Named || g.Person || !g.admits(ReaderNetwork) {
+		if !g.Named || !g.Admits(ReaderNetwork) {
 			return d.signIn()
 		}
 		if in.RoleDataUnavailable {
@@ -370,22 +383,23 @@ func Decide(in Input) Decision {
 		d.Refusals = append(d.Refusals, Refusal{Kind: RefusedNoApp})
 		return d.refuse(Denied, ReasonNoApp)
 	}
-	// A card at the person gate is refused in the person gate's own words,
-	// before the readers, which the person gate sends as person alone.
-	if g.Person && rd.Kind == Card {
-		d.Refusals = append(d.Refusals, Refusal{Kind: RefusedPersonOnly})
-		return d.refuse(DeniedPersonOnly, ReasonPersonOnly)
+	// A10.2. A refused session goes to the denied page. The person gate
+	// retains its own refusal message for a card.
+	kind := ReaderPerson
+	if rd.Kind == Card {
+		kind = ReaderCard
 	}
-	// A session of a kind the route does not list is refused (A10.2): the
-	// decision is SignIn, which the handler answers for a session with the
-	// denied page, because the hand-off would bring it straight back.
-	if (rd.Kind == Card && !g.admits(ReaderCard)) || (rd.Kind != Card && !g.admits(ReaderPerson)) {
+	if !g.Admits(kind) {
+		if rd.Kind == Card && g.Person {
+			d.Refusals = append(d.Refusals, Refusal{Kind: RefusedPersonOnly})
+			return d.refuse(DeniedPersonOnly, ReasonPersonOnly)
+		}
 		return d.signIn()
 	}
 	// An active card in its own app is refused by the guard check below when
 	// the guard is not allowed, which logs the problem; the network is tried
 	// without a second line. A card elsewhere is logged at both steps.
-	if rd.Kind == Card && !cardForGuard(in) && g.admits(ReaderNetwork) && d.byNetwork(in, ownAppCard(in)) {
+	if rd.Kind == Card && !cardForGuard(in) && g.Admits(ReaderNetwork) && d.byNetwork(in, ownAppCard(in)) {
 		return d
 	}
 	_, _, problem := GuardProblem(in.Manifest, g)
@@ -400,23 +414,27 @@ func Decide(in Input) Decision {
 		d.Refusals = append(d.Refusals, Refusal{Kind: RefusedPasskey})
 		return d.refuse(DeniedPasskey, ReasonPasskey)
 	}
-	// Outside a copy with @card-may-hold and no @card-role, a card opens only its app's card pages, each
-	// by an exact GET (A10.5).
+	if in.Manifest.Apps[d.App].SecondFactor && !rd.hasSecondFactor() {
+		d.Refusals = append(d.Refusals, Refusal{Kind: RefusedSecondFactor})
+		return d.refuse(DeniedSecondFactor, ReasonSecondFactor)
+	}
+	// Legacy card pages still require an exact GET (A10.5).
 	if rd.Kind == Card && g.NotCardPage {
 		d.Refusals = append(d.Refusals, Refusal{Kind: RefusedRole})
 		return d.refuse(Denied, ReasonNoRole)
 	}
 	held := heldBySession(in, d.Groups)
 	if roles.Admits(in.Manifest.Apps[d.App], held, d.Role) {
-		d.Outcome, d.User, d.Roles, d.Reader = Allow, rd.Email, held, ReaderPerson
-		if rd.Kind == Card {
-			d.Reader = ReaderCard
-		}
+		d.Outcome, d.User, d.Roles, d.Reader = Allow, rd.Email, held, kind
 		return d.reason(ReasonRole)
 	}
 	d.MayRecheck = !rd.Renewed && rd.Kind != Card
 	d.Refusals = append(d.Refusals, Refusal{Kind: RefusedRole})
 	return d.refuse(Denied, ReasonNoRole)
+}
+
+func (rd Reader) hasSecondFactor() bool {
+	return personKind(rd.Kind) && rd.VerifiedPasskey || rd.Kind == Staff && rd.AdminStep
 }
 
 // personKind reports whether k is a person's own sign-in: staff, a member or
@@ -442,8 +460,8 @@ func ownAppCard(in Input) bool {
 	return c != nil && c.Active && c.App == in.Guard.App
 }
 
-// byNetwork admits the request with no identity when a network the client
-// is inside holds a role that admits it, and reports whether it did. A
+// byNetwork admits a reader from a network granted to this copy. The
+// earlier manifest uses network role assignments until the switch. A
 // guard the manifest does not allow admits nobody, and is noted as a
 // refusal unless quiet, which the caller sets when it notes the refusal
 // itself.
@@ -456,16 +474,23 @@ func (d *Decision) byNetwork(in Input, quiet bool) bool {
 		return false
 	}
 	ap := in.Manifest.Apps[d.App]
-	// No network is admitted to a @require passkey app, whoever asks: a request
+	// No network can supply a required factor, whoever asks: a request
 	// with no session, or a card away from its own app.
-	if ap.Passkey {
+	if ap.RequiresFactor() {
 		return false
 	}
-	held := DeclaredOnly(in.Manifest, d.App, roles.Held(ap, roles.Subject{Addr: in.Reader.Addr}, in.Grants.Assignments, env(in)))
-	if !roles.Admits(ap, held, d.Role) {
-		return false
+	if in.Manifest.NetworkGrants {
+		if d.Role != roles.UserRole || !ap.GrantsAddress(in.Reader.Addr, in.Grants.Networks) {
+			return false
+		}
+	} else {
+		held := DeclaredOnly(in.Manifest, d.App, roles.Held(ap, roles.Subject{Addr: in.Reader.Addr}, in.Grants.Assignments, env(in)))
+		if !roles.Admits(ap, held, d.Role) {
+			return false
+		}
+		d.Roles = held
 	}
-	d.Outcome, d.User, d.Roles, d.Reader = Allow, "", held, ReaderNetwork
+	d.Outcome, d.User, d.Reader = Allow, "", ReaderNetwork
 	d.reason(ReasonNetwork)
 	return true
 }
@@ -482,8 +507,8 @@ func heldBySession(in Input, groups string) []string {
 		Lists:      Lists(groups),
 		Addr:       rd.Addr,
 	}
-	if in.Guard.Person || in.Manifest.Passkey(in.Guard.App) || !in.Guard.admits(ReaderNetwork) {
-		// A person guard, an app that requires a passkey, and a route whose
+	if in.Manifest.Apps[in.Guard.App].RequiresFactor() || !in.Guard.Admits(ReaderNetwork) {
+		// A person guard, an app that requires a second factor, and a route whose
 		// readers leave out network admit a person by what they hold
 		// themselves: a role given to the network they are inside is left
 		// out (A10.5).
@@ -493,7 +518,7 @@ func heldBySession(in Input, groups string) []string {
 		sub.CardApp, sub.CardRole = rd.Card.App, rd.Card.Role
 	}
 	as := in.Grants.Assignments
-	if in.Manifest.Passkey(in.Guard.App) {
+	if in.Manifest.Apps[in.Guard.App].RequiresFactor() {
 		as = withoutGuests(as)
 	}
 	return DeclaredOnly(in.Manifest, in.Guard.App, roles.Held(in.Manifest.Apps[in.Guard.App], sub, as, env(in)))
@@ -513,7 +538,13 @@ func withoutGuests(as []store.RoleAssignment) []store.RoleAssignment {
 }
 
 func env(in Input) roles.Env {
-	return roles.Env{Networks: in.Grants.Networks, Domains: in.Grants.Domains, Now: in.Now}
+	e := roles.Env{Domains: in.Grants.Domains, Now: in.Now}
+	// After the switch an old database assignment can never add a
+	// network's role to a signed-in person or a card.
+	if !in.Manifest.NetworkGrants {
+		e.Networks = in.Grants.Networks
+	}
+	return e
 }
 
 // DeclaredOnly is held without the roles the manifest no longer declares for

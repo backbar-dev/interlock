@@ -8,10 +8,10 @@
     - TestPasskeyAppAdmitsOnlyAVerifiedPasskey
     - TestPkReviewNoSessionNeverAdmittedByNetwork
   find: |
-    	if ap.Passkey {
+    if ap.RequiresFactor() {
     		return false
     	}
   replace: |
-    	if false {
+    if false {
     		return false
     	}
