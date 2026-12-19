@@ -1111,20 +1111,28 @@ func TestChain(t *testing.T) {
 		if got := alice.get("https://roles."+domain+"/", nil).header.Values("X-Reader"); len(got) != 0 {
 			t.Errorf("the role guard sent X-Reader %q to the browser", got)
 		}
-		// In front of a gateway too old to send Remote-Reader, neither gate
-		// serves the page: a 2xx without a reader the gate named matches no
-		// handler (guard contract 6).
-		page := newBrowser(t).get("https://oldstatic."+domain+"/", map[string]string{"Remote-Reader": "person"})
-		if strings.Contains(page.body, "Caddy") || len(page.header.Values("X-Reader")) != 0 {
-			t.Errorf("role gate before an old gateway served the page: %d, X-Reader %q, body %.80q", page.status, page.header.Values("X-Reader"), page.body)
-		}
-		closed := newBrowser(t).get("https://oldperson."+domain+"/", map[string]string{"Remote-Reader": "person"})
-		if strings.Contains(closed.body, "Caddy") || len(closed.header.Values("X-Reader")) != 0 {
-			t.Errorf("person gate before an old gateway served the page: %d, X-Reader %q, body %.80q", closed.status, closed.header.Values("X-Reader"), closed.body)
-		}
 		// No session: the person gate sends the visitor to sign in.
 		if r := newBrowser(t).get("https://person."+domain+"/", map[string]string{"X-Auth-Require": "nobody"}); !strings.HasPrefix(r.location(), authHost+"/login?") {
 			t.Errorf("the person gate without a session: %d to %q, want sign-in", r.status, r.location())
+		}
+	})
+
+	t.Run("an old gateway cannot open a gate or send identity to the browser", func(t *testing.T) {
+		if os.Getenv("E2E_GATEWAY_VAR") == "" {
+			t.Skip("the catalogue under test names its gateway directly")
+		}
+		// A client-supplied reader cannot rescue an old gateway's 200.
+		// Only the gateway's reply may reach the browser, without identity.
+		for _, site := range []string{"oldapp", "oldstatic", "oldperson"} {
+			r := newBrowser(t).get("https://"+site+"."+domain+"/", map[string]string{"Remote-Reader": "person"})
+			if r.status != http.StatusOK || r.body != "old-gateway" {
+				t.Errorf("%s: expected the old gateway's 200, got %d with body %.80q", site, r.status, r.body)
+			}
+			for key := range r.header {
+				if strings.HasPrefix(strings.ToLower(key), "remote-") || strings.EqualFold(key, "X-Reader") {
+					t.Errorf("%s: gateway header %s reached the browser", site, key)
+				}
+			}
 		}
 	})
 

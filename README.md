@@ -1183,7 +1183,9 @@ deletion keeps the cookie and offers a same-origin retry. The former
 `/logout` route is closed.
 
 On the sign-in host, `GET /account/session` shows the confirmation page.
-Its forms post to `/_backbar/sign-out` on that host. An optional `rd` is
+Its forms post to `/_backbar/sign-out` on that host. They include a token
+tied to the current session. The sign-in host checks it when the browser
+cannot confirm the origin. A conflicting origin always fails. An optional `rd` is
 validated like the login page's return address so the person can sign in
 again for the same app.
 

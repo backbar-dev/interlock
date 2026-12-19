@@ -58,8 +58,8 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 //
 // Accepted residual: a browser that sends Origin: null but no Sec-Fetch-Site
 // at all (Safari and iOS WebKit up to 16.3, older WebViews) passes a
-// cross-site top-level POST from a no-referrer page. Sign-out uses the
-// stricter fromOrigin test. Against /request it lands the visitor
+// cross-site top-level POST from a no-referrer page. Sign-out requires positive evidence
+// or a session-bound token on the sign-in host. Against /request it lands the visitor
 // on a code page for the poster's address; /verify-code and /totp cannot
 // complete because the host-only SameSite=Lax state and pending cookies are
 // not sent on a cross-site POST in any browser that enforces SameSite.
@@ -68,23 +68,44 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 // test but sends a browser that is already signed in on instead of refusing
 // it (the Back button after a sign-in).
 func (s *Server) requireSameOrigin(w http.ResponseWriter, r *http.Request) bool {
-	if s.sameOrigin(r) {
+	if postOrigin(r, s.publicOrigin()) != foreignPost {
 		return true
 	}
 	s.refuseCrossOrigin(w, r)
 	return false
 }
 
-// sameOrigin is requireSameOrigin's test, without the refusal.
-func (s *Server) sameOrigin(r *http.Request) bool {
-	if origin := r.Header.Get("Origin"); origin != "" && origin != "null" && !strings.EqualFold(strings.TrimRight(origin, "/"), s.publicOrigin()) {
-		return false
+// A browser can positively identify the posting page, omit both signals,
+// or report a different origin. A conflicting header always wins.
+type originEvidence uint8
+
+const (
+	foreignPost originEvidence = iota
+	unconfirmedPost
+	sameOriginPost
+)
+
+func postOrigin(r *http.Request, want string) originEvidence {
+	if len(r.Header.Values("Origin")) > 1 || len(r.Header.Values("Sec-Fetch-Site")) > 1 {
+		return foreignPost
+	}
+	origin := r.Header.Get("Origin")
+	known := origin != "" && origin != "null"
+	if known && !strings.EqualFold(strings.TrimRight(origin, "/"), want) {
+		return foreignPost
 	}
 	switch r.Header.Get("Sec-Fetch-Site") {
-	case "", "same-origin", "none":
-		return true
+	case "same-origin":
+		return sameOriginPost
+	case "":
+		if known {
+			return sameOriginPost
+		}
+	case "none":
+	default:
+		return foreignPost
 	}
-	return false
+	return unconfirmedPost
 }
 
 // requireSignInOrigin is requireSameOrigin for the sign-in forms (/request,
@@ -108,7 +129,7 @@ func (s *Server) sameOrigin(r *http.Request) bool {
 // signs in through these forms, so a re-sent form in its browser was not
 // its own sign-in.
 func (s *Server) requireSignInOrigin(w http.ResponseWriter, r *http.Request, onward func(*session.Identity) string) bool {
-	if s.sameOrigin(r) {
+	if postOrigin(r, s.publicOrigin()) != foreignPost {
 		return true
 	}
 	if id, ok := s.readSession(r, s.now()); ok && id.Kind != session.KindBreakGlass {
@@ -266,33 +287,33 @@ func (s *Server) loginURL(rd string) string {
 
 const sessionOptionsPath = "/account/session"
 
-// logoutURL is the sign-out confirmation page, carrying rd so that after signing
+// sessionOptionsURL is the sign-out confirmation page, carrying rd so that after signing
 // out the person lands on the login page for the app they were trying to reach.
-func (s *Server) logoutURL(rd string) string {
+func (s *Server) sessionOptionsURL(rd string) string {
 	if rd == "" {
 		return s.cfg.PublicURL + sessionOptionsPath
 	}
 	return s.cfg.PublicURL + sessionOptionsPath + "?rd=" + url.QueryEscape(rd)
 }
 
-// handleLogoutConfirm shows the sign-in host's session options. Opening
+// handleSessionOptions shows the sign-in host's session options. Opening
 // the page changes no session. The form carries a validated return address
 // back to the sign-in page so a visitor can switch accounts.
-func (s *Server) handleLogoutConfirm(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleSessionOptions(w http.ResponseWriter, r *http.Request) {
 	rd := authz.SafeRedirect(r.URL.Query().Get("rd"), s.cfg.Domain, "")
 	id, ok := s.readSession(r, s.now())
 	if !ok {
 		http.Redirect(w, r, s.loginURL(rd), http.StatusFound)
 		return
 	}
-	data := pageData{Redirect: rd}
+	data := pageData{Redirect: rd, CSRF: s.signOutToken(w, r)}
 	if id.Kind == session.KindBreakGlass {
 		data.BreakGlass = true
 		data.Identity = strings.TrimPrefix(id.Email, "breakglass:")
 	} else {
 		data.Identity = id.Email
 	}
-	s.render(w, http.StatusOK, "logout", data)
+	s.render(w, http.StatusOK, "session_options", data)
 }
 
 // The page shown when the gateway could not end the session being signed
@@ -334,8 +355,13 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if ok {
 		if err := s.endOwnSession(r, id); err != nil {
 			slog.Error("sign out", "email", logValue(id.Email), "err", logErr(err))
+			// Keep the submitted form usable without setting any cookies.
+			token := r.PostFormValue("csrf")
+			if !s.sessions.VerifyCSRF(r, token, now) {
+				token = ""
+			}
 			s.render(w, http.StatusServiceUnavailable, "message", pageData{
-				Title: msgSignOutFailedTitle, Message: msgSignOutFailed, Redirect: rd, SignOutAgain: true,
+				Title: msgSignOutFailedTitle, Message: msgSignOutFailed, Redirect: rd, SignOutAgain: true, CSRF: token,
 			})
 			return
 		}
@@ -352,7 +378,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	// browser the next admin must not see it.
 	s.clearNotice(w)
 	if stale {
-		http.Redirect(w, r, s.loginURL(s.logoutURL(rd))+"&why="+whyEverywhere, http.StatusFound)
+		http.Redirect(w, r, s.loginURL(s.sessionOptionsURL(rd))+"&why="+whyEverywhere, http.StatusFound)
 		return
 	}
 	http.Redirect(w, r, s.loginURL(rd), http.StatusFound)

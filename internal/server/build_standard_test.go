@@ -78,7 +78,7 @@ func TestStandardBuildDemoHooksChangeNothing(t *testing.T) {
 	if !srv.demoAccountFor(rec, &st) || st != before || rec.Code != http.StatusOK || rec.Body.Len() != 0 || len(rec.Header()) != 0 {
 		t.Errorf("demoAccountFor changed the sign-in: %+v %d", st, rec.Code)
 	}
-	for _, page := range []string{"code", "logout", "welcome", "login", "message"} {
+	for _, page := range []string{"code", "session_options", "welcome", "login", "message"} {
 		data := pageData{Email: "amy@example.com", Identity: "amy@example.com", SessionsLink: true}
 		if got := srv.demoPage(page, &data); got != page || data.Demo != nil || !data.SessionsLink || data.Email != "amy@example.com" {
 			t.Errorf("demoPage(%q) = %q, %+v", page, got, data)

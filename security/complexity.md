@@ -18,14 +18,14 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/netsplit` | 1 | 130 | 91 |
 | `internal/otp` | 1 | 56 | 36 |
 | `internal/passkey` | 1 | 553 | 355 |
-| `internal/policy` | 1 | 599 | 336 |
+| `internal/policy` | 1 | 601 | 340 |
 | `internal/ratelimit` | 1 | 398 | 254 |
 | `internal/roles` | 2 | 975 | 682 |
 | `internal/secretbox` | 1 | 184 | 113 |
 | `internal/session` | 6 | 956 | 574 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (38 of its 113 files, below) | 38 | 11631 | 7961 |
-| **Total** | **74** | **20246** | **13778** |
+| `internal/server` (38 of its 113 files, below) | 38 | 11658 | 7986 |
+| **Total** | **74** | **20275** | **13807** |
 
 The files of `internal/server` counted:
 
@@ -35,7 +35,7 @@ The files of `internal/server` counted:
 | `admin.go` | 368 | 277 |
 | `admin_step.go` | 285 | 187 |
 | `admin_totp.go` | 408 | 336 |
-| `admission.go` | 247 | 174 |
+| `admission.go` | 248 | 177 |
 | `app_roles.go` | 441 | 298 |
 | `app_roles_signin.go` | 447 | 290 |
 | `breakglass.go` | 280 | 174 |
@@ -44,8 +44,8 @@ The files of `internal/server` counted:
 | `decision_log.go` | 356 | 256 |
 | `dot_segments.go` | 93 | 60 |
 | `fresh_auth.go` | 129 | 56 |
-| `handlers.go` | 579 | 329 |
-| `invite_public.go` | 391 | 305 |
+| `handlers.go` | 605 | 351 |
+| `invite_public.go` | 392 | 306 |
 | `key_rotation.go` | 318 | 226 |
 | `known_device.go` | 111 | 75 |
 | `members_api.go` | 343 | 254 |
@@ -68,7 +68,7 @@ The files of `internal/server` counted:
 | `signin_code.go` | 768 | 449 |
 | `totp_replay.go` | 75 | 46 |
 | `totp_setup.go` | 615 | 460 |
-| `verify.go` | 423 | 222 |
+| `verify.go` | 422 | 221 |
 
 ## Module dependencies
 
@@ -143,7 +143,7 @@ without a method answers every method.
 | public | `POST /totp` | `s.handleTOTP` |
 | public | `POST /totp/setup` | `s.handleTOTPSetup` |
 | public | `POST /totp/setup/confirm` | `s.handleTOTPSetupConfirm` |
-| public | `GET /account/session` | `s.handleLogoutConfirm` |
+| public | `GET /account/session` | `s.handleSessionOptions` |
 | public | `GET /healthz` | `s.handleHealthz` |
 | public | `GET /features` | `s.handleFeatures` |
 | public | `/smoke-session` | `s.handleSmokeSession` |
