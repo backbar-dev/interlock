@@ -38,15 +38,11 @@ var interlockExpected = map[string]interlockPin{
 	"Case16": {Result: "skip", Messages: []string{
 		"skipped: the service declares network-readers",
 	}},
-	"Case17": {Result: "fail", Messages: []string{
-		"the service declares network readers, but its World has no GrantNetwork and AssignNetwork hooks",
-	}},
+	"Case17": {Result: "pass", Messages: []string{}},
 	"Case18": {Result: "fail", Messages: []string{
-		"the service declares network readers, but its World has no GrantNetwork and AssignNetwork hooks",
+		"the service declares cards, but its World has no CardSession hook",
 	}},
-	"Case19": {Result: "fail", Messages: []string{
-		"the service declares network readers, but its World has no GrantNetwork and AssignNetwork hooks",
-	}},
+	"Case19": {Result: "pass", Messages: []string{}},
 	"Case20": {Result: "fail", Messages: []string{
 		"the session value under the name backbar-session: admitted with 200",
 		"the session value under the name backbar-session: the refusal carries Remote-* headers",
@@ -64,6 +60,6 @@ var interlockExpected = map[string]interlockPin{
 		"an account created again for the same address has the old key \"alice@example.test\"",
 	}},
 	"Case26": {Result: "fail", Messages: []string{
-		"the service declares network readers, but its World has no GrantNetwork and AssignNetwork hooks",
+		"the service declares cards, but its World has no CardSession hook",
 	}},
 }

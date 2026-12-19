@@ -442,8 +442,8 @@ func ownAppCard(in Input) bool {
 	return c != nil && c.Active && c.App == in.Guard.App
 }
 
-// byNetwork admits the request with no identity when a network the client
-// is inside holds a role that admits it, and reports whether it did. A
+// byNetwork admits a reader from a network granted to this copy. The
+// earlier manifest uses network role assignments until the switch. A
 // guard the manifest does not allow admits nobody, and is noted as a
 // refusal unless quiet, which the caller sets when it notes the refusal
 // itself.
@@ -461,11 +461,18 @@ func (d *Decision) byNetwork(in Input, quiet bool) bool {
 	if ap.Passkey {
 		return false
 	}
-	held := DeclaredOnly(in.Manifest, d.App, roles.Held(ap, roles.Subject{Addr: in.Reader.Addr}, in.Grants.Assignments, env(in)))
-	if !roles.Admits(ap, held, d.Role) {
-		return false
+	if in.Manifest.NetworkGrants {
+		if d.Role != roles.UserRole || !ap.GrantsAddress(in.Reader.Addr, in.Grants.Networks) {
+			return false
+		}
+	} else {
+		held := DeclaredOnly(in.Manifest, d.App, roles.Held(ap, roles.Subject{Addr: in.Reader.Addr}, in.Grants.Assignments, env(in)))
+		if !roles.Admits(ap, held, d.Role) {
+			return false
+		}
+		d.Roles = held
 	}
-	d.Outcome, d.User, d.Roles, d.Reader = Allow, "", held, ReaderNetwork
+	d.Outcome, d.User, d.Reader = Allow, "", ReaderNetwork
 	d.reason(ReasonNetwork)
 	return true
 }
@@ -513,7 +520,13 @@ func withoutGuests(as []store.RoleAssignment) []store.RoleAssignment {
 }
 
 func env(in Input) roles.Env {
-	return roles.Env{Networks: in.Grants.Networks, Domains: in.Grants.Domains, Now: in.Now}
+	e := roles.Env{Domains: in.Grants.Domains, Now: in.Now}
+	// After the switch an old database assignment can never add a
+	// network's role to a signed-in person or a card.
+	if !in.Manifest.NetworkGrants {
+		e.Networks = in.Grants.Networks
+	}
+	return e
 }
 
 // DeclaredOnly is held without the roles the manifest no longer declares for

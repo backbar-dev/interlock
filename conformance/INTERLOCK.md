@@ -9,7 +9,7 @@ The test pins each result and message in `interlockExpected` in
 `conformance_expected_test.go`. Inspect any change before using
 `-update-conformance` to rewrite the pins, then update this table.
 
-On this draft, 12 of 26 cases pass, 12 fail and 2 skip.
+On this draft, 14 of 26 cases pass, 10 fail and 2 skip.
 
 | Case | Result | Reason |
 |---|---|---|
@@ -29,13 +29,13 @@ On this draft, 12 of 26 cases pass, 12 fail and 2 skip.
 | 14 Non-2xx answers carry cookies | expected failure | The development state cookie lacks the TLS prefix. |
 | 15 `/_backbar/` paths | pass | The gateway owns the reserved paths. |
 | 16 No network extension | skipped | The service declares network readers. |
-| 17 Network not granted | expected failure | The adapter lacks network grant and assignment hooks. |
-| 18 `X-Auth-Require: person` | expected failure | The adapter lacks network grant and assignment hooks. |
-| 19 Client address | expected failure | The adapter lacks network grant and assignment hooks. |
+| 17 Network not granted | pass | A role assignment cannot replace the copy’s grant. |
+| 18 `X-Auth-Require: person` | expected failure | The adapter lacks a card session hook. |
+| 19 Client address | pass | The gateway checks the forwarded address against the granted network. |
 | 20 Domain cookie | expected failure | The development name matches the cookie the case expects to refuse. |
 | 21 Open redirect | expected failure | The adapter lacks the Mint hook. |
 | 22 Sign-out method | pass | GET and cross-origin POST cannot sign out. Same-origin POST can. |
 | 23 Cookie name case | pass | Cookie names are case sensitive. |
 | 24 Reader kind | expected failure | The adapter lacks a card session hook. |
 | 25 Stable key | expected failure | The email address is still used as a key and survives account recreation. |
-| 26 No `X-Auth-Readers` | expected failure | The adapter lacks network grant and assignment hooks. |
+| 26 No `X-Auth-Readers` | expected failure | The adapter lacks a card session hook. |

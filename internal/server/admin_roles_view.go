@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"sort"
 	"strings"
 	"time"
@@ -41,7 +42,7 @@ type accessStep struct {
 // configured network (see networkLabel).
 func (s *Server) accessSteps() []accessStep {
 	net := "Anyone on a named network"
-	if names := s.networkNames(); len(names) > 0 {
+	if names := s.roleNetworks(); len(names) > 0 {
 		net = "Anyone on the " + s.networkLabel(names[0])
 	}
 	return []accessStep{
@@ -52,6 +53,15 @@ func (s *Server) accessSteps() []accessStep {
 		{2, "People", iconPerson, "People on a list or added"},
 		{1, "Cards", iconCard, "Anyone carrying a break-glass card"},
 	}
+}
+
+// roleNetworks lists the networks that can still hold roles. The range
+// list itself remains available to the independent sign-in checks.
+func (s *Server) roleNetworks() []string {
+	if s.appRoles.NetworkGrants {
+		return nil
+	}
+	return s.networkNames()
 }
 
 // networkNames are the networks in NETWORK_RANGES, sorted.
@@ -96,13 +106,14 @@ func parseHolderID(v string) (kind, ref string, ok bool) {
 
 // rolesWorld is everything the app-roles pages read, loaded once per request.
 type rolesWorld struct {
-	m       roles.Manifest
-	as      []store.RoleAssignment
-	groups  map[string]store.Group
-	domains map[string][]string
-	members map[string]int
-	feeds   map[string]bool
-	cards   []store.BreakGlassCode // active cards that name an app role
+	m        roles.Manifest
+	networks map[string][]netip.Prefix
+	as       []store.RoleAssignment
+	groups   map[string]store.Group
+	domains  map[string][]string
+	members  map[string]int
+	feeds    map[string]bool
+	cards    []store.BreakGlassCode // active cards that name an app role
 	// anyCard is whether any card has ever been made, whatever its state.
 	anyCard bool
 	invites []store.Invitation // every invitation, newest sent first
@@ -111,10 +122,24 @@ type rolesWorld struct {
 	standing map[string]listStanding
 }
 
+// A configured file grant can open User paths to a network reader.
+// This is independent of who holds a role and cannot open a passkey app.
+func (w *rolesWorld) hasNetworkReader(a *roles.App) bool {
+	if !w.m.NetworkGrants || a.Passkey {
+		return false
+	}
+	for _, name := range a.Networks {
+		if len(w.networks[name]) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) loadRolesWorld(ctx context.Context) (*rolesWorld, error) {
-	w := &rolesWorld{m: s.appRoles, groups: map[string]store.Group{}, members: map[string]int{}, feeds: map[string]bool{}, now: s.now()}
+	w := &rolesWorld{m: s.appRoles, networks: s.cfg.NetworkRanges, groups: map[string]store.Group{}, members: map[string]int{}, feeds: map[string]bool{}, now: s.now()}
 	var err error
-	if w.as, err = s.store.ListRoleAssignments(ctx, ""); err != nil {
+	if w.as, err = s.roleAssignments(ctx, ""); err != nil {
 		return nil, err
 	}
 	if w.domains, err = s.store.ListGroupDomains(ctx); err != nil {

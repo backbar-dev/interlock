@@ -46,6 +46,19 @@ import (
 //	                                      administrator gives the role
 //	@require<TAB>app<TAB>condition  a condition every admission to the app
 //	                                  must meet (see Conditions)
+//	@network-grant<TAB>app<TAB>networks  the networks granted to the app,
+//	                                     named as in NETWORK_RANGES and
+//	                                     separated by commas; empty for none
+//
+// Machine writes one @network-grant line for each copy (A10.5). Once the
+// manifest holds any @network-grant line, a network admits a reader to an
+// app only when the app's line grants it, whatever roles an administrator
+// has given the network, and an app with no line is granted no network. A
+// grant line that is malformed, names an app the manifest does not
+// declare, or repeats an app's line is a problem that stops the gateway
+// starting, so a manifest meant to limit the networks never grants them
+// all. A manifest with no @network-grant line at all, as this repository's
+// own renderer writes, still uses network assignments in the role store.
 //
 // One more keyword line names no app. It declares which guard contract the
 // Caddy catalogue the manifest was rendered beside keeps: the exact guard,
@@ -116,6 +129,7 @@ const (
 	lineRoleNote = "@role-note"
 	lineContract = "@contract"
 	lineRequire  = "@require"
+	lineGrant    = "@network-grant"
 )
 
 // maxContract is the largest guard contract a manifest may declare, so that
@@ -137,6 +151,9 @@ type App struct {
 	Source    string     // the snippet file, from @source; "" when not given
 	Paths     []Path     // @path and @open lines, in file order
 	CardPages []CardPage // @card-page lines, in file order
+	// Networks are the networks granted to the app by its @network-grant
+	// line, lower-case; nil when it has none.
+	Networks []string
 	// CardRoles are the roles only a break-glass card can hold, from
 	// @card-role lines; never the user role.
 	CardRoles map[string]bool
@@ -175,11 +192,14 @@ type Manifest struct {
 	// Contract is the guard contract the @contract line declares; 0 when
 	// the manifest has none.
 	Contract int
-	// Problems are the @require lines the gateway could not apply in full,
+	// Problems are read errors and rules the gateway could not apply,
 	// one sentence each. A condition can only close a door, so a manifest
 	// with any problem must not be served from: the gateway refuses to
 	// start (loadAppRoles).
 	Problems []string
+	// NetworkGrants is set when any app carries a @network-grant line, and
+	// then each app admits a network only from those it is granted.
+	NetworkGrants bool
 	// RemovedTeamApps are the apps named on a @team or @tenant line, which // retired-term-ok
 	// the manifest is refused for, in file order and each once. The refusal
 	// names what takes effect in each once its line is deleted.
@@ -357,8 +377,11 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	apps := map[string]*App{}
 	hosts := map[string]map[string]struct{}{}
 	var keywords []keywordLine
-	var teamProblems, teamApps []string
+	var problems, teamApps []string
 	sc := bufio.NewScanner(r)
+	// Machine emits all networks for a copy on one line. The decisions
+	// file alone may be 256 KiB. A failed read must stop the start.
+	sc.Buffer(nil, 1<<20)
 	n := 0
 	for sc.Scan() {
 		n++
@@ -366,13 +389,13 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimSpace(line), "#") {
 			continue
 		}
-		if f, ok := requireLine(line); ok {
+		if f, ok := protectedLine(line); ok {
 			keywords = append(keywords, keywordLine{n: n, f: f})
 			continue
 		}
 		if p, ok := removedTeamLine(line, n); ok {
 			logf("app roles: %s", p)
-			teamProblems = append(teamProblems, p)
+			problems = append(problems, p)
 			if toks := strings.Fields(line); len(toks) > 1 && !slices.Contains(teamApps, toks[1]) {
 				teamApps = append(teamApps, toks[1])
 			}
@@ -416,6 +439,7 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	}
 	if err := sc.Err(); err != nil {
 		logf("app roles: %v", err)
+		problems = append(problems, err.Error())
 	}
 	for name, a := range apps {
 		if _, ok := a.Roles[UserRole]; !ok {
@@ -439,15 +463,20 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	// are read last.
 	var cards []keywordLine
 	contract, sawContract := 0, false
-	problems := teamProblems
 	// @require lines first, so that every card line is checked against them.
 	for _, k := range keywords {
 		if k.f[0] == lineRequire {
 			problems = append(problems, parseRequire(apps, k, logf)...)
 		}
 	}
+	grants := false
 	for _, k := range keywords {
 		if k.f[0] == lineRequire {
+			continue
+		}
+		if k.f[0] == lineGrant {
+			grants = true
+			problems = append(problems, parseGrant(apps, k, logf)...)
 			continue
 		}
 		if k.f[0] == lineContract {
@@ -468,7 +497,7 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	for _, k := range cards {
 		parseKeyword(apps, k, logf)
 	}
-	return Manifest{Apps: apps, Contract: contract, Problems: problems, RemovedTeamApps: teamApps}
+	return Manifest{Apps: apps, Contract: contract, Problems: problems, RemovedTeamApps: teamApps, NetworkGrants: grants}
 }
 
 // parseContract reads a @contract line and returns the contract it declares,
@@ -512,14 +541,21 @@ func removedTeamLine(line string, n int) (string, bool) {
 // a verified passkey.
 const CondPasskey = "passkey"
 
-// requireLine reports whether line is a @require line, and returns its
-// fields: the keyword, then the app and the conditions, lower-cased. The
-// line is recognised whatever separates its fields and however the keyword
-// is cased or indented, because a line that is not recognised would leave
-// the app without its condition.
-func requireLine(line string) ([]string, bool) {
+// Recognise both restrictions before parsing ordinary rows. Bad spacing
+// or case on an @network-grant must reach parseGrant as a bad directive,
+// never disappear into the legacy mode. Keep @require's tolerant syntax.
+func protectedLine(line string) ([]string, bool) {
 	toks := strings.Fields(line)
-	if len(toks) == 0 || !strings.EqualFold(toks[0], lineRequire) {
+	if len(toks) == 0 {
+		return nil, false
+	}
+	if strings.EqualFold(toks[0], lineGrant) {
+		if !strings.HasPrefix(line, lineGrant+"\t") {
+			return []string{lineGrant}, true
+		}
+		return strings.Split(line, "\t"), true
+	}
+	if !strings.EqualFold(toks[0], lineRequire) {
 		return nil, false
 	}
 	f := []string{lineRequire}
@@ -527,6 +563,42 @@ func requireLine(line string) ([]string, bool) {
 		f = append(f, strings.ToLower(t))
 	}
 	return f, true
+}
+
+// parseGrant accepts the three fields Machine writes, including an empty
+// third field for a copy granted no networks. Only install a complete list.
+func parseGrant(apps map[string]*App, k keywordLine, logf func(string, ...any)) []string {
+	problem := func(format string, args ...any) []string {
+		msg := fmt.Sprintf("line %d: ", k.n) + fmt.Sprintf(format, args...)
+		logf("app roles: %s", msg)
+		return []string{msg}
+	}
+	if len(k.f) != 3 {
+		return problem("%s wants an app and its networks in tab-separated fields, got %d fields", lineGrant, len(k.f))
+	}
+	name := k.f[1]
+	a := apps[name]
+	if a == nil {
+		return problem("%s names app %q, which declares no roles here", lineGrant, name)
+	}
+	if a.Networks != nil {
+		return problem("%s for %s is declared twice", lineGrant, a.Name)
+	}
+	nets := []string{}
+	if k.f[2] != "" {
+		seen := make(map[string]bool)
+		nets = strings.Split(k.f[2], ",")
+		for _, n := range nets {
+			// A2.6 requires a leading letter or digit, in addition to
+			// ValidName's alphabet and length limit.
+			if !ValidName(n) || n[0] == '-' || n[0] == '_' || seen[n] {
+				return problem("%s for %s has an invalid or repeated network name", lineGrant, name)
+			}
+			seen[n] = true
+		}
+	}
+	a.Networks = nets
+	return nil
 }
 
 // parseRequire applies a @require line and returns what it could not apply,

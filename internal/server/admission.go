@@ -184,8 +184,7 @@ func (s *Server) carryOut(w http.ResponseWriter, r *http.Request, id *session.Id
 	switch d.Outcome {
 	case policy.Allow:
 		if d.Reader == policy.ReaderNetwork {
-			// No identity: the app sees an empty Remote-User and the roles
-			// the network holds.
+			// Only the pre-grant manifest can return legacy network roles.
 			s.admit(w, d.App, "", strings.Join(d.Roles, ","), d.Reader, s.now())
 			return
 		}

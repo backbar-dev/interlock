@@ -110,6 +110,15 @@ func TestRoleGuardLoginHint(t *testing.T) {
 			want: hint{rqr: "1"},
 		},
 		{
+			name: "a domain group and a retired network assignment", app: "canteen", role: "user",
+			setup: func(t *testing.T, srv *Server) {
+				srv.appRoles.NetworkGrants = true
+				assignDomains(t, srv, "canteen", "user", "rdh", "rdh.org.example")
+				mustAssign(t, srv, store.RoleAssignment{App: "canteen", Role: "user", Kind: store.AssignNetwork, Ref: "workshop"})
+			},
+			want: hint{rqd: "rdh.org.example"},
+		},
+		{
 			name: "the user role counts every role in the app", app: "enquiries", role: "user",
 			setup: func(t *testing.T, srv *Server) {
 				assignDomains(t, srv, "enquiries", "admin", "rdh", "rdh.org.example")
