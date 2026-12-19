@@ -346,6 +346,9 @@ func (s *Server) planGrant(g SeedGrant, kinds map[string]string, where string) (
 			return seedGrant{}, fmt.Errorf("%s: %q is a %s group in the file", where, as.Ref, k)
 		}
 	case store.AssignNetwork:
+		if s.appRoles.NetworkGrants {
+			return seedGrant{}, fmt.Errorf("%s: %s", where, msgGiveNotSaved)
+		}
 		if _, ok := s.cfg.NetworkRanges[as.Ref]; !ok {
 			return seedGrant{}, fmt.Errorf("%s: NETWORK_RANGES names no network %q", where, as.Ref)
 		}

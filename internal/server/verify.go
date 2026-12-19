@@ -187,8 +187,7 @@ func (s *Server) verify(w http.ResponseWriter, r *http.Request, now time.Time) (
 	// the role data cannot be relied on (rolesUnavailable: never read, or
 	// past outageCeiling), no network is admitted from memory, and the
 	// request is answered 503, as a session's would be.
-	g := guardOf(r)
-	d := policy.Decide(s.decisionInput(r, nil, false, g.Named && !g.Person && s.rolesUnavailable(r.Context())))
+	d := policy.Decide(s.decisionInput(r, nil, false))
 	if d.Outcome != policy.SignIn {
 		s.carryOut(w, r, nil, d, now)
 		return
@@ -276,8 +275,8 @@ func (s *Server) redirectToDenied(w http.ResponseWriter, r *http.Request) {
 
 // tierRole is the role a session's groups are built from. An administrator
 // who has not passed the second step recently is an ordinary user: every
-// site that admits staff admits them at once, and only the admin pages and
-// admin-only routes send them to the admin door.
+// site can admit them as staff. A health-class site still checks the
+// second factor at admission.
 //
 // A member's groups carry the guest tier token, since a member is someone
 // outside the department, and so are built as an outsider's.

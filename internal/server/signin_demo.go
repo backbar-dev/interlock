@@ -175,7 +175,7 @@ type demoView struct {
 
 // loadDemoTemplates adds the demonstration pages, each on a clone of base.
 func loadDemoTemplates(out pages, base *template.Template) error {
-	for _, name := range []string{"demo_login", "demo_switch", "demo_code", "demo_logout"} {
+	for _, name := range []string{"demo_login", "demo_switch", "demo_code", "demo_session_options"} {
 		t, err := base.Clone()
 		if err != nil {
 			return err
@@ -201,11 +201,11 @@ func (s *Server) demoPage(page string, data *pageData) string {
 	case "code":
 		s.fillInbox(data)
 		return "demo_code"
-	case "logout":
+	case "session_options":
 		if data.Demo == nil {
 			data.Demo = s.view(demoView{Title: msgDemoSignOutTitle, Body: fmt.Sprintf(msgDemoSignOutBody, data.Identity)})
 		}
-		return "demo_logout"
+		return "demo_session_options"
 	case "welcome":
 		// Your sessions is closed: visitors share the accounts.
 		data.SessionsLink = false
@@ -287,8 +287,8 @@ func demoClosed(path string) bool {
 }
 
 // demoFilter answers a closed route as an unknown path, draws the sign-in
-// page with the demonstration's own, guards the code routes' sign-in state,
-// and makes every sign-out a sign-out of this browser alone.
+// page with the demonstration's own and guards the code routes' sign-in
+// state. Sign-out runs before this filter and checks allowSignOutEverywhere.
 func (s *Server) demoFilter(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -300,18 +300,6 @@ func (s *Server) demoFilter(next http.Handler) http.Handler {
 				return
 			}
 			s.handleDemoLogin(w, r)
-		case r.URL.Path == "/logout" && r.Method == http.MethodPost:
-			// Visitors share the accounts, so "Sign out on every device"
-			// would sign out every other visitor: the field is dropped, and
-			// the sign-out ends this browser's session only. limitBodies
-			// has already capped the body.
-			if err := r.ParseForm(); err != nil {
-				http.Error(w, "Bad Request", http.StatusBadRequest)
-				return
-			}
-			r.PostForm.Del("everywhere")
-			r.Form.Del("everywhere")
-			next.ServeHTTP(w, r)
 		case (r.URL.Path == "/verify-code" || r.URL.Path == "/resend-code") && !s.demoStateGuard(w, r):
 		case r.URL.Path == "/resend-code" && r.Method == http.MethodPost:
 			s.handleDemoResend(w, r)

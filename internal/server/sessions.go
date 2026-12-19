@@ -376,11 +376,10 @@ func (s *Server) endOthersAndRotate(w http.ResponseWriter, r *http.Request, id *
 	} else if err == nil {
 		// The request's own session is given a new token, not ended, so
 		// only the others are recorded as ended.
-		s.recordEnded(r.Context(), ended, now)
 		x.ID, err = s.store.CreateSession(r.Context(), x)
 		if err == nil {
 			slices.Sort(ids[1:])
-			if err = s.store.DeleteSessions(r.Context(), ids); err != nil {
+			if err = s.deleteSessions(r.Context(), ids, ended, now); err != nil {
 				if derr := s.store.DeleteSessions(r.Context(), []int64{x.ID}); derr != nil {
 					slog.Error("delete an unused new session", "err", logErr(derr))
 				}
@@ -389,7 +388,6 @@ func (s *Server) endOthersAndRotate(w http.ResponseWriter, r *http.Request, id *
 	}
 	if err == nil {
 		l.add(&x)
-		l.drop(ids)
 	}
 	l.write.Unlock()
 	if err != nil {
@@ -405,7 +403,9 @@ func (l *liveSessions) add(x *store.Session) {
 	l.mu.Unlock()
 }
 
-func (l *liveSessions) drop(ids []int64) {
+// Readers see the live tokens or their end records in a single change.
+// Expiry and rotation remove tokens without marking them as signed out.
+func (l *liveSessions) drop(ids []int64, ended ...store.EndedSession) {
 	l.mu.Lock()
 	for _, id := range ids {
 		if x := l.byID[id]; x != nil {
@@ -420,6 +420,11 @@ func (l *liveSessions) drop(ids []int64) {
 			delete(l.cookieAt, h)
 		}
 		delete(l.addrsOf, id)
+	}
+	for _, x := range ended {
+		if cur, ok := l.ended[string(x.Hash)]; !ok || x.At.After(cur.At) {
+			l.ended[string(x.Hash)] = x
+		}
 	}
 	l.mu.Unlock()
 }

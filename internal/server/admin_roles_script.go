@@ -255,6 +255,9 @@ const rolesScript template.JS = `(function () {
     rows.forEach(function (r, k) {
       var l = r.getAttribute("data-role") === "user" ? all : levels[k];
       if (r.hasAttribute("data-cardrole")) l = Math.max(all, levels[k]);
+      // Apply the file grant after combining role holders. It opens
+      // User paths alone, never another role or a card page.
+      l = Math.max(l, +r.getAttribute("data-network-level"));
       var from = src.querySelector("[data-level='" + l + "'] .reach"), cur = r.querySelector(".reach");
       if (from && cur) cur.replaceWith(from.cloneNode(true));
     });

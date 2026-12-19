@@ -217,8 +217,14 @@ func TestStandingAdmissionRefusesASessionThatSurvived(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv.forgetRoles()
-	if rec := stClinic(amy); rec.Code == http.StatusOK {
-		t.Fatal("a surviving session of a suspended address was admitted")
+	// Stop at the refusal. Following its redirect would give the
+	// sign-in host a second chance to end the suspended session.
+	amy.noHandoff = true
+	if got := srv.liveSessionsNow(stAmy, srv.now()); len(got) != 1 {
+		t.Fatalf("before the guard: %d live sessions, want one", len(got))
+	}
+	if rec := stClinic(amy); rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
+		t.Fatalf("guard: %d, want a redirect to sign in", rec.Code)
 	}
 	if got := srv.liveSessionsNow(stAmy, srv.now()); len(got) != 0 {
 		t.Errorf("the refused session was left in place (%d held)", len(got))

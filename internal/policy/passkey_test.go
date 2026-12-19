@@ -160,3 +160,40 @@ func TestPasskeyLineFailsClosed(t *testing.T) {
 		t.Error("an undeclared app was marked, or AnyPasskey missed vault")
 	}
 }
+
+func TestHealthClassFactorAndRole(t *testing.T) {
+	input := func(kind Kind) Input {
+		in := passkeyInput(t, "canteen", kind, false)
+		in.Manifest.RequireSecondFactorEverywhere(nil)
+		return in
+	}
+	for _, kind := range []Kind{Staff, Member, Guest, Card, Smoke, NoSession} {
+		in := input(kind)
+		if d := Decide(in); d.Outcome == Allow {
+			t.Errorf("%d admitted without a factor", kind)
+		}
+		in.Reader.AdminStep = true
+		if d := Decide(in); (d.Outcome == Allow) != (kind == Staff) {
+			t.Errorf("%d carrying an admin step: %s", kind, d.Outcome)
+		}
+		in.Reader.AdminStep, in.Reader.VerifiedPasskey = false, true
+		if d := Decide(in); (d.Outcome == Allow) != (kind == Staff || kind == Member || kind == Guest) {
+			t.Errorf("%d carrying a verified passkey: %s", kind, d.Outcome)
+		}
+	}
+	for _, kind := range []Kind{Staff, Guest, NoSession} {
+		in := input(kind)
+		in.Reader.VerifiedPasskey = true
+		for _, grant := range []string{store.AssignNetwork, store.AssignGuests} {
+			in.Grants.Assignments = []store.RoleAssignment{{App: "canteen", Role: "user", Kind: grant, Ref: "ward"}}
+			if d := Decide(in); d.Outcome == Allow {
+				t.Errorf("%d admitted by blanket grant %s", kind, grant)
+			}
+		}
+		in.Manifest.NetworkGrants = true
+		in.Manifest.Apps["canteen"].Networks = []string{"ward"}
+		if d := Decide(in); d.Outcome == Allow {
+			t.Errorf("%d admitted by a declared network", kind)
+		}
+	}
+}

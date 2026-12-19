@@ -56,7 +56,7 @@ func prepare(cfg *config.Config, skipped func(string, ...any)) (*prepared, error
 	}
 	p.appRoles, err = loadAppRoles(cfg.AppRolesFile, cfg.Domain, skipped)
 	if err == nil && cfg.DataClass == config.DataClassHealth {
-		p.appRoles.RequirePasskeyEverywhere(skipped)
+		p.appRoles.RequireSecondFactorEverywhere(skipped)
 	}
 	if err != nil {
 		if len(p.appRoles.RemovedTeamApps) > 0 {

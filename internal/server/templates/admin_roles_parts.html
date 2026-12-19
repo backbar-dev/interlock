@@ -310,7 +310,7 @@
   {{range .}}
   {{if not .Editable}}<div class="rrow app"><div class="name">{{apptile .Name .Label}}<b>{{.Label}}</b><span class="host">{{.Host}}</span>{{if .Open}}<span class="bydesign" title="{{.Open}}: {{.OpenTitle}}" tabindex="0">{{template "ico" "bb-sym-lock"}}<span class="bdt">{{.Open}}</span></span>{{end}}</div><a class="edit" href="/admin/apps/{{.Name}}">Edit</a></div>{{end}}
   {{range .Rows}}
-  <div class="rrow{{if .Mark}} {{.Mark}}{{end}}"{{if .Editable}} data-role="{{.Role}}"{{end}}{{if .CardsOnly}} data-cardrole{{end}}>
+  <div class="rrow{{if .Mark}} {{.Mark}}{{end}}"{{if .Editable}} data-role="{{.Role}}"{{end}}{{if .NetworkLevel}} data-network-level="{{.NetworkLevel}}"{{end}}{{if .CardsOnly}} data-cardrole{{end}}>
     <div class="rrole" title="{{.Label}}{{if .Paths}}: {{.Paths}}{{end}}"><b>{{.Label}}</b><span{{if .PathsMono}} class="p"{{end}}>{{.Paths}}</span></div>
     <div class="rwho" data-fit>{{with .CardsOnly}}<span class="cardsonly">{{.}}</span>{{end}}{{range .Tokens}}{{template "token" .}}{{end}}{{if .Tokens}}<button type="button" class="tok more" aria-expanded="false"{{if .More}} title="{{.MoreTitle}}"{{else}} hidden{{end}}>{{.More}}</button>{{end}}{{if and .Nobody (not .Editable) (not .NewCardHref)}}<span class="nobody">{{.NobodyText}}</span>{{end}}{{if .NewCardHref}}<a class="tok add" href="{{.NewCardHref}}">{{template "ico" "bb-sym-add"}}<span class="l">{{.NewCardText}}</span></a>{{end}}{{if .Editable}}<a class="tok add" href="#{{.PickID}}" title="{{.AddTitle}}">{{template "ico" "bb-sym-add"}}<span class="l">{{.AddText}}</span></a>{{end}}</div>
     {{template "reach" .Reach}}

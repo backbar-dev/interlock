@@ -76,9 +76,8 @@ type passkeyCodesView struct {
 	NewCode                   *totpNewCodeView
 }
 
-// verifiedPasskeysOn reports whether the rule is in use: passkeys are on and
-// the manifest marks an app. An app marked while passkeys are off admits
-// nobody, since no session can then have been started with a passkey.
+// verifiedPasskeysOn offers setup for an explicit passkey rule or for
+// the passkey option on a health-class server.
 func (s *Server) verifiedPasskeysOn() bool {
 	return s.cfg.PasskeysEnabled && s.appRoles.AnyPasskey()
 }
