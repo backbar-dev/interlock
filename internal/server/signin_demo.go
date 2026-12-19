@@ -287,8 +287,8 @@ func demoClosed(path string) bool {
 }
 
 // demoFilter answers a closed route as an unknown path, draws the sign-in
-// page with the demonstration's own, guards the code routes' sign-in state,
-// and makes every sign-out a sign-out of this browser alone.
+// page with the demonstration's own and guards the code routes' sign-in
+// state. Sign-out runs before this filter and checks allowSignOutEverywhere.
 func (s *Server) demoFilter(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -300,18 +300,6 @@ func (s *Server) demoFilter(next http.Handler) http.Handler {
 				return
 			}
 			s.handleDemoLogin(w, r)
-		case r.URL.Path == "/logout" && r.Method == http.MethodPost:
-			// Visitors share the accounts, so "Sign out on every device"
-			// would sign out every other visitor: the field is dropped, and
-			// the sign-out ends this browser's session only. limitBodies
-			// has already capped the body.
-			if err := r.ParseForm(); err != nil {
-				http.Error(w, "Bad Request", http.StatusBadRequest)
-				return
-			}
-			r.PostForm.Del("everywhere")
-			r.Form.Del("everywhere")
-			next.ServeHTTP(w, r)
 		case (r.URL.Path == "/verify-code" || r.URL.Path == "/resend-code") && !s.demoStateGuard(w, r):
 		case r.URL.Path == "/resend-code" && r.Method == http.MethodPost:
 			s.handleDemoResend(w, r)

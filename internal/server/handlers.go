@@ -39,9 +39,8 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 // requireSameOrigin refuses a login-flow POST that a browser reports as coming
 // from another origin, and writes the refusal. The sign-in forms carry no CSRF
 // token (there is no session to bind one to), and SameSite=Lax does not help
-// against a sibling host on the same site: the session cookie is shared across
-// *.DOMAIN precisely so that every app can use it, which also means any app on
-// the domain could drive a visitor's browser through /request and /verify-code
+// against a sibling host on the same site. Session cookies are host-only,
+// but a sibling could drive the browser through /request and /verify-code
 // with a code the app's operator requested for an address of their choosing,
 // leaving that browser signed in as someone else. Browsers send Origin on every
 // cross-origin form POST and Sec-Fetch-Site on every request, so a value that
@@ -59,8 +58,8 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 //
 // Accepted residual: a browser that sends Origin: null but no Sec-Fetch-Site
 // at all (Safari and iOS WebKit up to 16.3, older WebViews) passes a
-// cross-site top-level POST from a no-referrer page. Against /logout that
-// forces a sign-out and nothing more; against /request it lands the visitor
+// cross-site top-level POST from a no-referrer page. Sign-out uses the
+// stricter fromOrigin test. Against /request it lands the visitor
 // on a code page for the poster's address; /verify-code and /totp cannot
 // complete because the host-only SameSite=Lax state and pending cookies are
 // not sent on a cross-site POST in any browser that enforces SameSite.
@@ -153,11 +152,16 @@ func originOf(public string) string {
 	if err != nil || config.ValidPublicURL(public) != nil {
 		return ""
 	}
+	return browserOrigin(u)
+}
+
+// browserOrigin formats an already validated URL for the browser.
+func browserOrigin(u *url.URL) string {
 	// A browser's Origin omits the scheme's default port, so an explicit
 	// ":443" or ":80" in AUTH_PUBLIC_URL must not make every sign-in post
 	// look cross-origin.
 	host := u.Host
-	if p := u.Port(); (u.Scheme == "https" && p == "443") || (u.Scheme == "http" && p == "80") {
+	if p := u.Port(); p != "" && browserPort(u) == "" {
 		host = strings.TrimSuffix(u.Host, ":"+p) // keeps an IPv6 literal's brackets
 	}
 	// Lower case, as a browser writes an origin: the passkey check compares
@@ -206,7 +210,7 @@ func (s *Server) servedTarget(rawURL string) (string, bool) {
 	// sign-in host's own port.
 	host := strings.ToLower(u.Hostname())
 	apex := s.cfg.AllowApexRedirect && host == strings.ToLower(strings.TrimPrefix(s.cfg.Domain, "."))
-	if (host != s.authHost() && !s.isAppHost(host) && !apex) || u.Port() != s.authPort() {
+	if (host != s.authHost() && !s.isAppHost(host) && !apex) || browserPort(u) != s.authPort() {
 		return "", false
 	}
 	return target, true
@@ -260,25 +264,20 @@ func (s *Server) loginURL(rd string) string {
 	return s.cfg.PublicURL + "/login?rd=" + url.QueryEscape(rd)
 }
 
+const sessionOptionsPath = "/account/session"
+
 // logoutURL is the sign-out confirmation page, carrying rd so that after signing
 // out the person lands on the login page for the app they were trying to reach.
 func (s *Server) logoutURL(rd string) string {
 	if rd == "" {
-		return s.cfg.PublicURL + "/logout"
+		return s.cfg.PublicURL + sessionOptionsPath
 	}
-	return s.cfg.PublicURL + "/logout?rd=" + url.QueryEscape(rd)
+	return s.cfg.PublicURL + sessionOptionsPath + "?rd=" + url.QueryEscape(rd)
 }
 
-// handleLogoutConfirm renders a sign-out confirmation for GET /logout (a typed
-// or clicked URL). The logout itself is POST-only (handleLogout), so it can't be
-// triggered by a cross-site GET, link, or redirect; this page just gives that
-// POST a button instead of a 404. A request without a session has nothing to
-// confirm, so it's sent to the login page.
-//
-// An app may pass rd, validated like the login page's, so that after signing
-// out the person lands back on that app's login rather than the bare login
-// page: an applicant who wrote from one address and wants to sign in with
-// another goes straight back to where they were.
+// handleLogoutConfirm shows the sign-in host's session options. Opening
+// the page changes no session. The form carries a validated return address
+// back to the sign-in page so a visitor can switch accounts.
 func (s *Server) handleLogoutConfirm(w http.ResponseWriter, r *http.Request) {
 	rd := authz.SafeRedirect(r.URL.Query().Get("rd"), s.cfg.Domain, "")
 	id, ok := s.readSession(r, s.now())
@@ -303,13 +302,9 @@ const (
 	msgSignOutFailed      = "We have not been able to sign you out. Please try again in a moment."
 )
 
-// handleLogout ends the session. POST-only (see handleLogoutConfirm) so a
-// cross-site GET cannot force a logout. The confirmation form re-carries rd,
-// so the login page it lands on knows where to return to.
+// handleLogout handles the sign-in host's own form after requireSignOutPost.
+// Only this host can request sign-out on every device.
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
-	if !s.requireSameOrigin(w, r) {
-		return
-	}
 	rd := authz.SafeRedirect(r.PostFormValue("rd"), s.cfg.Domain, "")
 	// "Sign out on every device" ends every session this person has, here
 	// and on any other device, including one someone else may hold. A
@@ -317,7 +312,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	// out here.
 	now := s.now()
 	id, ok := s.readSession(r, now)
-	everywhere := ok && r.PostFormValue("everywhere") == "1" && id.Kind != session.KindBreakGlass
+	everywhere := allowSignOutEverywhere && ok && r.PostFormValue("everywhere") == "1" && id.Kind != session.KindBreakGlass
 	// Signing out on every device needs a recent sign-in (fresh_auth.go).
 	// Without one, only this browser is signed out, as by "Sign out", and the
 	// sign-in page returns to the sign-out page, where the person can choose
@@ -350,10 +345,8 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	// delete what they kept on this device for the reader (staff pages saved
 	// for offline use, recently viewed). Only the person's own sign-out in
 	// this browser sets it.
-	// TODO: a revoked session (ended by an administrator, by "sign out on
-	// every device" on another device, by removing a passkey or withdrawing a
-	// card) does not set it in this browser: the owner has yet to decide
-	// whether such sessions should be marked.
+	// A browser whose session ended elsewhere learns of it when
+	// it next presents the ended session (signed_out_mark.go).
 	s.sessions.MarkSignedOut(w, now)
 	// A pending admin notice belongs to the person signing out; on a shared
 	// browser the next admin must not see it.

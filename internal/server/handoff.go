@@ -47,8 +47,7 @@ const (
 	// startPath and sessionPath are on each app address.
 	startPath   = backbarPrefix + "/start"
 	sessionPath = backbarPrefix + "/session"
-	// signOutPath, on an app address, ends the session behind every
-	// address (A10.3 step 5).
+	// signOutPath ends this session across all hosts on a same-origin POST.
 	signOutPath = backbarPrefix + "/sign-out"
 )
 
@@ -278,10 +277,8 @@ func (s *Server) backbarPaths(next http.Handler) http.Handler {
 	})
 }
 
-// handleBackbar answers a path under /_backbar by the host it was asked on:
-// the hand-off on the sign-in host, and the start of a hand-off and the
-// issue of its cookie on an app address. Any other path, and any other
-// host, is answered 404.
+// handleBackbar serves hand-off on the sign-in host, start and issue
+// on app hosts, and sign-out on both. Other paths and hosts get a 404.
 func (s *Server) handleBackbar(w http.ResponseWriter, r *http.Request) {
 	host, hostPort, ok := requestHost(r)
 	switch {
@@ -289,6 +286,10 @@ func (s *Server) handleBackbar(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 	case host == s.authHost():
 		switch r.URL.Path {
+		case signOutPath:
+			if s.requireSignOutPost(w, r, s.publicOrigin()) {
+				s.handleLogout(w, r)
+			}
 		case handoffPath:
 			if onlyGet(w, r) {
 				s.handleHandoff(w, r)
@@ -297,7 +298,7 @@ func (s *Server) handleBackbar(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 		}
 	case s.isAppHost(host):
-		origin := s.addressScheme(r) + "://" + hostPort
+		origin := browserOrigin(&url.URL{Scheme: s.addressScheme(r), Host: hostPort})
 		switch r.URL.Path {
 		case startPath:
 			if onlyGet(w, r) {
@@ -308,12 +309,9 @@ func (s *Server) handleBackbar(w http.ResponseWriter, r *http.Request) {
 				s.handleIssue(w, withAddress(r, host), host, origin)
 			}
 		case signOutPath:
-			if r.Method != http.MethodPost {
-				w.Header().Set("Allow", "POST")
-				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-				return
+			if s.requireSignOutPost(w, r, origin) {
+				s.handleAddressSignOut(w, withAddress(r, host))
 			}
-			s.handleAddressSignOut(w, withAddress(r, host), origin)
 		default:
 			http.NotFound(w, r)
 		}
@@ -408,8 +406,9 @@ func returnPath(rd string) string {
 }
 
 // hintParams copies a role guard's sign-in hints (roleLoginHint) from one
-// hop of the hand-off to the next. They change only the sign-in page's
-// wording, and the page reads each through clampHint.
+// hop of the hand-off to the next. The page reads each through clampHint.
+// A domain hint can also decline an address early at /request. The guard
+// still decides whether to admit a signed-in visitor.
 func hintParams(q url.Values) string {
 	out := ""
 	for _, k := range []string{"rqd", "rqr", "rhd"} {
@@ -427,14 +426,19 @@ func hintParams(q url.Values) string {
 // sign-in host holds now.
 func (s *Server) handleStart(w http.ResponseWriter, r *http.Request, host, origin string) {
 	now := s.now()
-	rd := returnPath(r.URL.Query().Get("rd"))
+	raw := r.URL.Query().Get("rd")
+	rd := returnPath(raw)
 	state, err := s.sessions.StartHandoff(w, r, host, rd, now)
 	if err != nil {
 		slog.Error("hand-off state", "err", logErr(err))
 		http.Error(w, "service unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	http.Redirect(w, r, s.handoffURL(origin, state)+hintParams(r.URL.Query()), http.StatusFound)
+	hint := roleGuardHint
+	if rd == raw {
+		hint = s.startHint(r.Context(), host, rd)
+	}
+	http.Redirect(w, r, s.handoffURL(origin, state)+hint, http.StatusFound)
 }
 
 // handoffURL is the sign-in host's side of a hand-off for the app address
@@ -484,14 +488,14 @@ func (s *Server) handoffTarget(raw string) (origin, host, path string, ok bool) 
 		return "", "", "", false
 	}
 	host = strings.ToLower(u.Hostname())
-	if !s.isAppHost(host) || u.Port() != s.authPort() {
+	if !s.isAppHost(host) || browserPort(u) != s.authPort() {
 		return "", "", "", false
 	}
 	path = u.RequestURI()
 	if returnPath(path) != path {
 		return "", "", "", false
 	}
-	return u.Scheme + "://" + strings.ToLower(u.Host), host, path, true
+	return browserOrigin(u), host, path, true
 }
 
 // viaHandoff is where to send a browser just signed in at the sign-in host
@@ -514,7 +518,15 @@ func (s *Server) authPort() string {
 	if err != nil {
 		return ""
 	}
-	return u.Port()
+	return browserPort(u)
+}
+
+func browserPort(u *url.URL) string {
+	p := u.Port()
+	if (u.Scheme == "https" && p == "443") || (u.Scheme == "http" && p == "80") {
+		return ""
+	}
+	return p
 }
 
 // handleHandoff is the sign-in host's side of the hand-off. A browser
@@ -599,9 +611,8 @@ func (s *Server) handleIssue(w http.ResponseWriter, r *http.Request, host, origi
 }
 
 // startURL is where /verify sends a request with no session on an app
-// address: the address's own /_backbar/start, with the path asked for and
-// a role guard's sign-in hints. It is "" when the guard's host is not one of
-// this server's app addresses, which is then sent straight to sign in.
+// address. Only the return path travels to /_backbar/start. On other
+// hosts it returns "", and the guard redirects straight to sign-in.
 func (s *Server) startURL(r *http.Request) string {
 	if _, ok := atAddress(r); !ok {
 		return ""
@@ -621,9 +632,5 @@ func (s *Server) startURL(r *http.Request) string {
 	if uri == "" {
 		uri = "/"
 	}
-	u := s.addressScheme(r) + "://" + hostPort + startPath + "?rd=" + url.QueryEscape(returnPath(uri))
-	if wantsRoles(r) {
-		u += s.roleLoginHint(r)
-	}
-	return u
+	return s.addressScheme(r) + "://" + hostPort + startPath + "?rd=" + url.QueryEscape(returnPath(uri))
 }

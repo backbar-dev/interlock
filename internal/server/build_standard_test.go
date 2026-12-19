@@ -96,7 +96,7 @@ func TestStandardBuildDemoHooksChangeNothing(t *testing.T) {
 	}
 	// Every response is kept out of any frame, as before.
 	c := newClient(t, srv.Handler())
-	for _, p := range []string{"/login", "/sessions", "/logout", "/welcome", "/no-such-path", "/code.js"} {
+	for _, p := range []string{"/login", "/sessions", "/account/session", "/welcome", "/no-such-path", "/code.js"} {
 		rec := c.get(p, nil)
 		if rec.Header().Get("X-Frame-Options") != "DENY" || !strings.Contains(rec.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 			t.Errorf("%s: %q %q", p, rec.Header().Get("X-Frame-Options"), rec.Header().Get("Content-Security-Policy"))

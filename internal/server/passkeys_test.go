@@ -217,7 +217,7 @@ func TestPasskeysOffByDefault(t *testing.T) {
 		t.Fatal("the sign-in page does not load passkey.js when passkeys are on")
 	}
 	// Pages without a ceremony keep the scriptless policy.
-	if strings.Contains(newClient(t, srv.Handler()).get("/logout", nil).Header().Get("Content-Security-Policy"), "script-src") {
+	if strings.Contains(newClient(t, srv.Handler()).get("/account/session", nil).Header().Get("Content-Security-Policy"), "script-src") {
 		t.Fatal("a page with no passkey ceremony allows scripts")
 	}
 }

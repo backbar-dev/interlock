@@ -452,7 +452,7 @@
     </ul>
     <div class="me">
       {{if .AdminEmail}}<span class="av" aria-hidden="true">{{.AdminInitials}}</span>
-      <span class="who"><b title="{{.AdminEmail}}">{{.AdminEmail}}</b><a href="/logout">Sign out</a></span>{{else}}<span class="who"></span>{{end}}
+      <span class="who"><b title="{{.AdminEmail}}">{{.AdminEmail}}</b><a href="/account/session">Sign out</a></span>{{else}}<span class="who"></span>{{end}}
       <a class="gear" href="/admin/settings"{{if eq .Section "settings"}} aria-current="page"{{end}}{{if .ReadersTitle}} title="{{.ReadersTitle}}"{{end}}><svg class="bb-sym bb-sym--20 bb-sym--alone" aria-hidden="true"><use href="#bb-sym-settings"/></svg><span class="vh">Settings</span>{{if .ReadersWaiting}}<span class="navcount"><span class="vh">: </span>{{.ReadersWaiting}}</span>{{end}}</a>
     </div>
   </nav>
