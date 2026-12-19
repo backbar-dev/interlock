@@ -78,9 +78,11 @@ warehouseperson.{$DOMAIN} {
 	file_server
 }
 
-# The two static gates in front of a gateway too old to know them (the oldgw
-# stand-in, which admits everything without Remote-Reader). Neither serves
-# the page.
+# No gate may accept a 200 without a reader or expose its identity headers.
+oldapp.{$DOMAIN} {
+	vars scaffold_gateway oldgw:8080
+	import role "e2e" "manager" whoami:80
+}
 oldstatic.{$DOMAIN} {
 	vars scaffold_gateway oldgw:8080
 	import role_gate "e2e" "manager"

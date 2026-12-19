@@ -1172,11 +1172,22 @@ factor.
 
 ### Signing out
 
-`GET /logout` on the auth host shows a confirmation; `POST /logout` ends the
-session for every app on the domain, on the gateway as well as in the browser. An app's "Sign out" link may add
-`?rd=<https URL on the domain>`; it is validated like the login page's `rd`,
-carried through the confirmation form, and handed to the login page, so the
-person returns to that app's sign-in rather than the bare login page.
+An app posts to `/_backbar/sign-out` on its own host. This ends the current
+session across all hosts. A GET cannot sign anyone out. Preserve the
+form's Origin. Interlock accepts a matching origin and can also check
+`Sec-Fetch-Site: same-origin` if Origin is absent or `null`. The app
+proxy refuses a literal `Origin: null` before it reaches Interlock.
+The app displays the result on its own host. If the app cookie has lapsed,
+the link goes to the sign-in host to check the session there. A failed
+deletion keeps the cookie and offers a same-origin retry. The former
+`/logout` route is closed.
+
+On the sign-in host, `GET /account/session` shows the confirmation page.
+Its forms post to `/_backbar/sign-out` on that host. They include a token
+tied to the current session. The sign-in host checks it when the browser
+cannot confirm the origin. A conflicting origin always fails. An optional `rd` is
+validated like the login page's return address so the person can sign in
+again for the same app.
 
 The confirmation page also offers **"Sign out on every device"**, which ends
 every session the person has, here and elsewhere, including one someone else

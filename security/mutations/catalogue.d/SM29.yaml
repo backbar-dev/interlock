@@ -4,13 +4,12 @@
   control: "An ended session is dropped from memory, so a copy of its cookie admits nothing."
   row: G37
   asvs: V7.4.1
-  file: internal/server/sessions_end.go
+  file: internal/server/signed_out_mark.go
   package: ./internal/server
   tests:
     - TestSignOutEndsTheSessionNotOnlyTheCookie
     - TestSignOutEverywhere
   find: |
-    	l.drop(ids)
-    	return len(ids), nil
+    l.drop(ids, xs...)
   replace: |
-    	return len(ids), nil
+    l.drop(nil, xs...)

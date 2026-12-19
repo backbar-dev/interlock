@@ -5,7 +5,6 @@ package server
 
 import (
 	"net/http"
-	"net/netip"
 	"strings"
 	"time"
 
@@ -43,7 +42,7 @@ const headerReaders = "X-Auth-Readers"
 func readersOf(r *http.Request) map[string]bool {
 	vals := r.Header.Values(headerReaders)
 	if len(vals) == 0 {
-		return map[string]bool{policy.ReaderPerson: true}
+		return nil
 	}
 	out := map[string]bool{}
 	for _, v := range vals {
@@ -84,12 +83,10 @@ func (s *Server) notCardPage(r *http.Request, app string) bool {
 }
 
 // decisionInput gathers what policy.Decide reads for r: id is the session,
-// already renewed when renewed is set, or nil for a request with none, and
-// unavailable is set while the role data cannot be decided from
-// (rolesUnavailable). A request with no session at a guard that names no
-// app, or asks for a person, is sent to sign in whatever the role data
-// holds, so the role data is not read for it.
-func (s *Server) decisionInput(r *http.Request, id *session.Identity, renewed bool, unavailable bool) policy.Input {
+// already renewed when renewed is set, or nil for a request with none.
+// verify checks role data before renewing a session. Without a session
+// only a route that can admit a network needs to look up roles.
+func (s *Server) decisionInput(r *http.Request, id *session.Identity, renewed bool) policy.Input {
 	g := guardOf(r)
 	// A card is held to its app's card pages at every route of an app that
 	// declares any (A10.5). The platform's guards list card only on a
@@ -97,9 +94,12 @@ func (s *Server) decisionInput(r *http.Request, id *session.Identity, renewed bo
 	// an app with no card pages a card reaches what its role reaches.
 	g.NotCardPage = s.declaresCardPages(g.App) && s.notCardPage(r, g.App)
 	rd := policy.Reader{Kind: policy.NoSession, Addr: clientAddr(r)}
-	in := policy.Input{Now: s.now(), RoleDataUnavailable: unavailable, Guard: g, Reader: rd, Manifest: s.appRoles}
-	if id == nil && (!g.Named || g.Person) {
-		return in
+	in := policy.Input{Now: s.now(), Guard: g, Reader: rd, Manifest: s.appRoles}
+	if id == nil {
+		if !g.Named || !g.Admits(policy.ReaderNetwork) {
+			return in
+		}
+		in.RoleDataUnavailable = s.rolesUnavailable(r.Context())
 	}
 	st := s.roleData(r.Context())
 	if id != nil {
@@ -135,7 +135,7 @@ func (s *Server) decisionInput(r *http.Request, id *session.Identity, renewed bo
 	in.Grants = policy.Grants{
 		Assignments: st.assignments,
 		Domains:     st.domains,
-		Networks:    s.grantedNetworks(g.App),
+		Networks:    s.cfg.NetworkRanges,
 		StaffOnly:   st.staffOnly,
 	}
 	return in
@@ -149,7 +149,7 @@ func (s *Server) decisionInput(r *http.Request, id *session.Identity, renewed bo
 // added them to a list: when they have changed, the session is renewed with
 // them and decided a second time.
 func (s *Server) admitSession(w http.ResponseWriter, r *http.Request, id *session.Identity, now time.Time, renewed bool) {
-	d := policy.Decide(s.decisionInput(r, id, renewed, false))
+	d := policy.Decide(s.decisionInput(r, id, renewed))
 	// A guest's or member's groups without the lists that have become staff
 	// only, which the recheck compares.
 	id.Groups = d.Groups
@@ -168,7 +168,7 @@ func (s *Server) admitSession(w http.ResponseWriter, r *http.Request, id *sessio
 			if !s.renewSessionWith(w, r, id, now, groups) {
 				return
 			}
-			d = policy.Decide(s.decisionInput(r, id, true, false))
+			d = policy.Decide(s.decisionInput(r, id, true))
 		}
 	}
 	s.carryOut(w, r, id, d, now)
@@ -184,8 +184,7 @@ func (s *Server) carryOut(w http.ResponseWriter, r *http.Request, id *session.Id
 	switch d.Outcome {
 	case policy.Allow:
 		if d.Reader == policy.ReaderNetwork {
-			// No identity: the app sees an empty Remote-User and the roles
-			// the network holds.
+			// Only the pre-grant manifest can return legacy network roles.
 			s.admit(w, d.App, "", strings.Join(d.Roles, ","), d.Reader, s.now())
 			return
 		}
@@ -245,21 +244,4 @@ func (s *Server) logRefusals(r *http.Request, id *session.Identity, d policy.Dec
 			s.logRefusal(refusedRole, r, "the reader holds no role in the app that admits them", "reader", readerKind(id), "email", id.Email, "app", d.App, "role", d.Role, "host", host)
 		}
 	}
-}
-
-// grantedNetworks is NETWORK_RANGES as far as app is granted them by the
-// manifest's @network-grant lines (A10.5): every network when the manifest
-// carries none, and otherwise only those app's line names, whatever roles
-// an administrator has given the others.
-func (s *Server) grantedNetworks(app string) map[string][]netip.Prefix {
-	if !s.appRoles.NetworkGrants {
-		return s.cfg.NetworkRanges
-	}
-	out := map[string][]netip.Prefix{}
-	for name, ps := range s.cfg.NetworkRanges {
-		if s.appRoles.Granted(app, name) {
-			out[name] = ps
-		}
-	}
-	return out
 }

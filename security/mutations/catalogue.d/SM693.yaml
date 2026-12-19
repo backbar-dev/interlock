@@ -9,7 +9,6 @@
   tests:
     - TestReadersHeaderLimitsANetwork
   find: |
-    		if !g.Named || g.Person || !g.admits(ReaderNetwork) {
+    return g.Readers[kind]
   replace: |
-    		if !g.Named || g.Person {
-
+    return kind == ReaderNetwork || g.Readers[kind]

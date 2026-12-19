@@ -122,8 +122,7 @@ func TestSessionCookieNamesUnderTLS(t *testing.T) {
 	})
 
 	t.Run("signing out ends the session at every address", func(t *testing.T) {
-		confirm := b.get(authHost+"/logout", nil)
-		r := b.submit("/logout", hidden(confirm.body))
+		r := b.signOutHere()
 		if r.status != http.StatusFound {
 			t.Fatalf("sign out: %d", r.status)
 		}

@@ -39,7 +39,7 @@ func TestSignOutMarksTheMomentForTheSites(t *testing.T) {
 		}
 	}
 	before := time.Now().Add(-time.Second).Unix()
-	rec := c.postForm("/logout", url.Values{})
+	rec := c.postForm("/_backbar/sign-out", url.Values{})
 	ck := signedOutCookie(rec)
 	if ck == nil {
 		t.Fatalf("sign-out set no mark: %q", rec.Header().Values("Set-Cookie"))
@@ -119,7 +119,7 @@ func TestEndedSessionIsMarkedOnTheWayToSignIn(t *testing.T) {
 	laptop.handOff(t, anyHost)
 	ended := time.Now().Add(time.Minute).Truncate(time.Second)
 	srv.now = func() time.Time { return ended }
-	phone.postForm("/logout", url.Values{"everywhere": {"1"}})
+	phone.postForm("/_backbar/sign-out", url.Values{"everywhere": {"1"}})
 
 	later := ended.Add(time.Minute)
 	srv.now = func() time.Time { return later }
@@ -278,9 +278,8 @@ func TestWithdrawnAccessIsMarked(t *testing.T) {
 	}
 }
 
-// If an ending is recorded but the session cannot then be deleted, the
-// session goes on and is not marked, even at the sign-in page. Ended later,
-// it is marked at the later time.
+// A failed deletion leaves the session live and unmarked, even at the
+// sign-in page. A later ending sets the mark at that later time.
 func TestFailedEndingIsNotMarked(t *testing.T) {
 	srv, sender := testServer(t)
 	anyGuard(t, srv)

@@ -48,7 +48,7 @@ func TestFormTokenDiesWithItsSession(t *testing.T) {
 	if fresh == tok {
 		t.Fatal("the page gave the old token again")
 	}
-	laptop.postForm("/logout", url.Values{})
+	laptop.postForm("/_backbar/sign-out", url.Values{})
 	loginAs(t, laptop, sender, "amy@example.com", nil)
 	if rec := laptop.postForm("/sessions/end-others", url.Values{"csrf": {fresh}}); rec.Code != http.StatusForbidden {
 		t.Errorf("a token from a session that was signed out: %d, want 403", rec.Code)

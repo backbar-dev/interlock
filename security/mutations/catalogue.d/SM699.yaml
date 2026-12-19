@@ -9,6 +9,6 @@
   tests:
     - TestBadNetworkGrantLinesStopTheStart
   find: |
-    			grants = true
+    grants = true
   replace: |
-    			grants = grants || len(k.f) == 3 && apps[strings.TrimSpace(k.f[1])] != nil
+    grants = grants || len(k.f) == 3 && apps[strings.TrimSpace(k.f[1])] != nil

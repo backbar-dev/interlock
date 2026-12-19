@@ -108,12 +108,7 @@ func (s *Server) handleAdminAppEdit(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var changes []roleChange
-	for _, v := range r.PostForm["c"] {
-		if c, ok := decodeChange(a.Name, v); ok {
-			changes = append(changes, c)
-		}
-	}
+	changes := s.postedRoleChanges(a.Name, r.PostForm["c"])
 	world, err := s.loadRolesWorld(r.Context())
 	if err != nil {
 		s.adminError(w, r)
@@ -126,6 +121,19 @@ func (s *Server) handleAdminAppEdit(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusBadRequest
 	}
 	s.renderApp(w, r, status, a, pendingOf(changes), nil, warning)
+}
+
+// Keep editing and Save must both ignore retired network toggles from
+// a review opened before the server switched to file grants.
+func (s *Server) postedRoleChanges(app string, values []string) []roleChange {
+	var changes []roleChange
+	for _, v := range values {
+		c, ok := decodeChange(app, v)
+		if ok && !(s.appRoles.NetworkGrants && c.A.Kind == store.AssignNetwork) {
+			changes = append(changes, c)
+		}
+	}
+	return changes
 }
 
 // pendingOf is the unsaved state the app page shows for changes: holders
@@ -325,7 +333,7 @@ func (s *Server) validHolder(w *rolesWorld, kind, ref string) bool {
 	switch kind {
 	case store.AssignNetwork:
 		_, ok := s.cfg.NetworkRanges[ref]
-		return ok
+		return ok && !s.appRoles.NetworkGrants
 	case store.AssignGuests:
 		return ref == ""
 	case store.AssignDomainGroup:
@@ -402,6 +410,9 @@ func (s *Server) reviewWarnings(ctx context.Context, w *rolesWorld, a *roles.App
 	// role (roles.Admits): for the user role or a card role, any ordinary
 	// role in the app; for any other role, the role itself.
 	closed := func(n map[string]int, role string) bool {
+		if role == roles.UserRole && w.hasNetworkReader(a) {
+			return false
+		}
 		for _, r := range a.RoleOrder {
 			if n[r] > 0 && roles.Admits(a, []string{r}, role) {
 				return false
@@ -533,12 +544,7 @@ func (s *Server) handleAdminAppSave(w http.ResponseWriter, r *http.Request) {
 		s.adminError(w, r)
 		return
 	}
-	var changes []roleChange
-	for _, v := range r.PostForm["c"] {
-		if c, ok := decodeChange(a.Name, v); ok {
-			changes = append(changes, c)
-		}
-	}
+	changes := s.postedRoleChanges(a.Name, r.PostForm["c"])
 	n, err := s.saveRoleChanges(r, world, a, changes)
 	switch {
 	case staleGroupErr(err):

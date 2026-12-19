@@ -15,6 +15,9 @@ import (
 // administrators and serves neither (build_demo.go).
 const adminPages = true
 
+// A recent personal sign-in can end sessions on other devices.
+const allowSignOutEverywhere = true
+
 // demoField is empty in the standard build, which has no demonstration
 // sign-in.
 type demoField = struct{}
