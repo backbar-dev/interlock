@@ -162,7 +162,11 @@ func TestLoadAppRolesRequiresCompleteGrants(t *testing.T) {
 		ok, grants bool
 	}{
 		{"no line", "", true, false},
+		{"unrelated keyword", "@network-note\tward\tFor staff\n", true, false},
 		{"empty field", "@network-grant\tward\t\n", true, true},
+		{"CRLF", "@network-grant\tward\tcampus\r\n", true, true},
+		{"misspelled", "@network-grants\tward\tcampus\n", false, false},
+		{"byte order mark", "\ufeff@network-grant\tward\tcampus\n", false, false},
 		{"no field", "@network-grant\tward\n", false, false},
 		{"mistabbed", "@network-grant ward campus\n", false, false},
 		{"partial list", "@network-grant\tward\tcampus,,bad!\n", false, false},

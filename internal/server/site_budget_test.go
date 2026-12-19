@@ -378,12 +378,14 @@ func TestSiteBudgetKnownDeviceIsTheBrowserNotTheIP(t *testing.T) {
 	if st, _ := answer(c, "known@example.com", "nope"); st != http.StatusUnauthorized {
 		t.Errorf("an untouched copy of the entry = %d, want 401", st)
 	}
-	// The listed network still works without a cookie.
+	// The listed network still works without a cookie. Finish delivery
+	// from the earlier requests before codeFrom resets the shared inbox.
+	waitForMail(t, srv)
 	h := newClient(t, srv.Handler())
 	tick(2 * time.Second)
 	code = codeFrom(t, h, sender, "nocookie@example.com", orgNetIP)
 	if rec := h.postWith("/verify-code", url.Values{"code": {code}}, fromIP(orgNetIP)); code == "" || rec.Code != http.StatusFound {
-		t.Errorf("the listed network while paused: code %q, %d", code, rec.Code)
+		t.Errorf("the listed network while paused: received code %t, status %d", code != "", rec.Code)
 	}
 }
 

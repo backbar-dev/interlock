@@ -317,9 +317,8 @@ func (s *Server) codeImage(w http.ResponseWriter, r *http.Request) ([]byte, stor
 		http.NotFound(w, r)
 		return nil, store.BreakGlassCode{}, false
 	}
-	// Do not render (QR/PDF) a revoked code: scanning it is denied at /break, and
-	// serving its live token as an image would only hand back a dead credential.
-	if code.Status != store.BreakGlassActive {
+	// Only a usable card can have its code printed.
+	if code.Status != store.BreakGlassActive || s.opensNothing(code) {
 		http.NotFound(w, r)
 		return nil, store.BreakGlassCode{}, false
 	}

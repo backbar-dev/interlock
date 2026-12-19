@@ -386,7 +386,7 @@ func (s *Standin) directory(w http.ResponseWriter, r *http.Request) {
 	token, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	app := ""
 	for name, tok := range s.dirTokens {
-		if bearer && token == tok {
+		if bearer && (token == tok || s.mut["directory-token-prefix"] && token != "" && strings.HasPrefix(tok, token)) {
 			app = name
 		}
 	}
@@ -404,9 +404,18 @@ func (s *Standin) directory(w http.ResponseWriter, r *http.Request) {
 	}
 	approved, listed := s.dirFeeds[app+"\t"+group]
 	if (!listed && !s.mut["directory-any-group"]) || (listed && !approved && !s.mut["directory-no-approval"]) {
+		if s.mut["directory-header"] {
+			w.Header().Add("X-Members", "hidden")
+			for address := range s.dirMembers[group] {
+				w.Header().Add("X-Members", address)
+			}
+		}
 		w.WriteHeader(http.StatusForbidden)
+		if s.mut["directory-refusal-extra"] {
+			_, _ = w.Write([]byte(`{"guests":["guest\u0040outside.test"]}`))
+		}
 		if s.mut["directory-refusal-leak"] {
-			_, _ = w.Write([]byte(`{"members":["guest\u0040example.test"]}`))
+			_, _ = w.Write([]byte(`{"members":["unknown\u0040example.test"]}`))
 		}
 		return
 	}
@@ -424,9 +433,26 @@ func (s *Standin) directory(w http.ResponseWriter, r *http.Request) {
 	if s.mut["directory-wrong-group"] {
 		group = "wrong"
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"group": group, "members": out, "as_of": s.now.UTC().Format(time.RFC3339),
-	})
+	body := map[string]any{"group": group, "members": out, "as_of": s.now.UTC().Format(time.RFC3339)}
+	if s.mut["directory-bad-asof"] {
+		body["as_of"] = "yesterday"
+	}
+	if s.mut["directory-extra-field"] {
+		for address, staff := range s.dirMembers[group] {
+			if !staff {
+				body["guests"] = []string{address}
+			}
+		}
+	}
+	if s.mut["directory-duplicate-key"] {
+		data, _ := json.Marshal(body)
+		_, _ = fmt.Fprintf(w, `{"members":["guest@outside.test"],%s`, data[1:])
+		return
+	}
+	_ = json.NewEncoder(w).Encode(body)
+	if s.mut["directory-extra-json"] {
+		_, _ = w.Write([]byte(`{"guests":["guest@outside.test"]}`))
+	}
 }
 
 func (s *Standin) appAt(addr string) string {
@@ -841,6 +867,9 @@ func (s *Standin) verify(w http.ResponseWriter, r *http.Request, host string) {
 			// A card reaches a route for its own role or for user, with
 			// every method the route allows, and no other route (A3).
 			reaches := role == "" || role == "user" || role == card.role || s.mut["card-any-role"]
+			if s.mut["card-needs-role"] && role == "" {
+				reaches = false
+			}
 			if s.mut["card-get-only"] && r.Header.Get("X-Forwarded-Method") != "GET" {
 				reaches = false
 			}
@@ -849,6 +878,9 @@ func (s *Standin) verify(w http.ResponseWriter, r *http.Request, host string) {
 				h.Set("Remote-User", "card:"+c.Value[:6])
 				h.Set("Remote-Email", "")
 				h.Set("Remote-Roles", card.role)
+				if s.mut["card-adds-user"] {
+					h.Set("Remote-Roles", card.role+",user")
+				}
 				h.Set("Remote-Reader", "card")
 				w.WriteHeader(http.StatusNoContent)
 				return

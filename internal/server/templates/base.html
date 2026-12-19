@@ -279,4 +279,5 @@
 {{define "pow"}}{{with .}}<input type="hidden" name="pow" value="{{.Token}}" data-pow-salt="{{.Salt}}" data-pow-bits="{{.Bits}}">{{end}}{{end}}
 {{define "pow-send"}}{{with .}}<input type="hidden" name="pow" value="{{.Token}}" data-pow-salt="{{.Salt}}" data-pow-bits="{{.Bits}}"{{if .Auto}} data-pow-auto{{end}}>{{end}}{{end}}
 {{define "sign-out-token"}}{{with .CSRF}}<input type="hidden" name="csrf" value="{{.}}">{{end}}{{end}}
-{{define "sign-out-here"}}<form method="post" action="/_backbar/sign-out">{{template "sign-out-token" .}}{{if .Redirect}}<input type="hidden" name="rd" value="{{.Redirect}}">{{end}}<button type="submit">Sign out</button></form>{{end}}
+{{define "sign-out-here"}}<form method="post" action="/_backbar/sign-out">{{template "sign-out-token" .}}{{if .Redirect}}<input type="hidden" name="rd" value="{{.Redirect}}">{{end}}<button type="submit">{{if .SignOutAgain}}Try again{{else}}Sign out{{end}}</button></form>{{end}}
+{{define "sign-out-link"}}<form method="post" action="/_backbar/sign-out" class="inline">{{template "sign-out-token" .}}<button type="submit" class="linkbtn">Sign out</button></form>{{end}}

@@ -110,6 +110,7 @@ const (
 	typState   = "state"
 	typOffer   = "offer"
 	typCSRF    = "csrf"
+	typSignOut = "sign-out"
 	typPKLogin = "pk_login"
 	typPKReg   = "pk_reg"
 )

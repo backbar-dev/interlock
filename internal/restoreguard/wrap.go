@@ -148,7 +148,7 @@ func (r *recording) DeleteTOTPSecret(ctx context.Context, email string) error {
 }
 
 func (r *recording) ConfirmTOTPPending(ctx context.Context, p store.TOTPPending, admins []string, now time.Time) error {
-	return r.authenticatorChange(ctx, p.Email, func() error { return r.Store.ConfirmTOTPPending(ctx, p, admins, now) })
+	return r.authenticatorChange(ctx, p.Account(), func() error { return r.Store.ConfirmTOTPPending(ctx, p, admins, now) })
 }
 
 // RecordReplacedAuthenticator records the change of an address's

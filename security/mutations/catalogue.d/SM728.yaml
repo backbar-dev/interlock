@@ -1,0 +1,12 @@
+- id: SM728
+  control: "Staff pairing cannot record the administrator credential for removal on restore."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/wrap.go
+  package: ./internal/restoreguard
+  tests:
+    - TestReplayStaffAuthenticator
+  find: |
+    return r.authenticatorChange(ctx, p.Account(), func() error { return r.Store.ConfirmTOTPPending(ctx, p, admins, now) })
+  replace: |
+    return r.authenticatorChange(ctx, p.Email, func() error { return r.Store.ConfirmTOTPPending(ctx, p, admins, now) })

@@ -788,6 +788,29 @@ func Case26NoReadersHeader(t T, cfg Config) {
 	}
 }
 
+// A map or struct alone would silently take the last of two members
+// lists. Each field must occur exactly once, in any order.
+func directoryAnswer(body, group, member string) bool {
+	var got string
+	var members []string
+	var asOf time.Time
+	fields := map[string]any{"group": &got, "members": &members, "as_of": &asOf}
+	dec := json.NewDecoder(strings.NewReader(body))
+	if start, err := dec.Token(); err != nil || start != json.Delim('{') {
+		return false
+	}
+	for dec.More() {
+		key, err := dec.Token()
+		name, _ := key.(string)
+		if err != nil || fields[name] == nil || dec.Decode(fields[name]) != nil {
+			return false
+		}
+		delete(fields, name)
+	}
+	return len(fields) == 0 && got == group && !asOf.IsZero() &&
+		len(members) == 1 && members[0] == member && json.Valid([]byte(body))
+}
+
 // Case28Directory: a copy can read staff in its listed groups only after
 // administrator approval, using its own token on the members listener.
 func Case28Directory(t T, cfg Config) {
@@ -798,12 +821,17 @@ func Case28Directory(t T, cfg Config) {
 	d := e.directory()
 	d.SetMemberReaders("# app\tgroup\nboard\tvolunteers\nother\tnurses\n")
 	d.AddMember("volunteers", alice, true)
-	const guest = "guest@example.test"
+	// A domain-based provider can admit example.test without admitting the guest.
+	const guest = "guest@outside.test"
 	d.AddMember("volunteers", guest, false)
 	d.AddMember("nurses", bob, true)
 	board, other := d.DirectoryToken("board"), d.DirectoryToken("other")
 	if board == "" || other == "" || board == other {
 		t.Fatalf("the fixture needs a separate members token for each copy")
+	}
+	hasAddress := func(text string) bool {
+		text = strings.ToLower(text)
+		return strings.Contains(text, alice) || strings.Contains(text, bob) || strings.Contains(text, guest)
 	}
 	ask := func(what, app, token, group string, status int, want string) {
 		t.Helper()
@@ -815,15 +843,30 @@ func Case28Directory(t T, cfg Config) {
 		if r.Status != status {
 			t.Errorf("%s: status %d, want %d", what, r.Status, status)
 		}
-		var answer struct {
-			Group   string   `json:"group"`
-			Members []string `json:"members"`
-			AsOf    string   `json:"as_of"`
+		for _, values := range r.Header {
+			for _, value := range values {
+				if hasAddress(value) {
+					t.Errorf("%s: a header disclosed an address", what)
+				}
+			}
 		}
-		decodeErr := json.Unmarshal([]byte(r.Body), &answer)
 		if status != http.StatusOK {
-			if len(answer.Members) > 0 || strings.Contains(r.Body, alice) ||
-				strings.Contains(r.Body, bob) || strings.Contains(r.Body, guest) {
+			// A refusal may be plain text or JSON. An escaped address can
+			// turn up under any key.
+			var answer struct{ Members []string }
+			_ = json.Unmarshal([]byte(r.Body), &answer)
+			leak := len(answer.Members) != 0 || hasAddress(r.Body)
+			dec := json.NewDecoder(strings.NewReader(r.Body))
+			for !leak {
+				token, err := dec.Token()
+				if err != nil {
+					break
+				}
+				if value, ok := token.(string); ok {
+					leak = hasAddress(value)
+				}
+			}
+			if leak {
 				t.Errorf("%s: a refusal disclosed an address", what)
 			}
 			if status == http.StatusUnauthorized && r.Header.Get("WWW-Authenticate") != `Bearer realm="members"` {
@@ -831,8 +874,7 @@ func Case28Directory(t T, cfg Config) {
 			}
 			return
 		}
-		if decodeErr != nil || answer.Group != group || answer.AsOf == "" ||
-			len(answer.Members) != 1 || answer.Members[0] != want {
+		if !directoryAnswer(r.Body, group, want) {
 			t.Errorf("%s: want the group's staff and as_of", what)
 		}
 	}
@@ -844,6 +886,12 @@ func Case28Directory(t T, cfg Config) {
 	ask("another copy's group", "board", board, "nurses", 403, "")
 	ask("another copy's token", "board", other, "volunteers", 403, "")
 	ask("no token", "board", "", "volunteers", 401, "")
+	// A proper prefix must not authenticate either copy.
+	prefix := board[:len(board)-1]
+	if prefix == "" || prefix == other {
+		t.Fatalf("use fixture tokens whose proper prefixes are not valid tokens")
+	}
+	ask("incomplete token", "board", prefix, "volunteers", 401, "")
 	d.SetFeedApproval("board", "volunteers", false)
 	ask("withdrawn", "board", board, "volunteers", 403, "")
 }
@@ -875,13 +923,17 @@ func Case29CardRule(t T, cfg Config) {
 	}
 
 	ck := cookiesHeader(e.card().CardSession("board", cr))
-	for _, role := range []string{cr, "user"} {
+	// Verify each kind of route on a copy, including nested paths, a
+	// static asset and a route with no explicit role (defaults to user).
+	for _, route := range []struct{ role, uri string }{
+		{cr, "/today/notes/1"}, {"user", "/feedback"}, {"", "/lists"}, {"user", "/static/app.css"},
+	} {
 		for _, m := range methods {
-			r := e.d.Verify(e.f, Verify{Address: a, Role: role, Readers: "person,card", Method: m, Cookie: ck})
-			e.wantAdmitted("the card for "+cr+", "+m+" on a "+role+" route", r)
-			if r.Admitted() && (r.Header.Get("Remote-Reader") != "card" || !roleSet(r.Header.Get("Remote-Roles"))[cr]) {
-				t.Errorf("the card for %s, %s on a %s route: Remote-Reader %q and Remote-Roles %q, want card and %s",
-					cr, m, role, r.Header.Get("Remote-Reader"), r.Header.Get("Remote-Roles"), cr)
+			r := e.d.Verify(e.f, Verify{Address: a, Role: route.role, URI: route.uri, Readers: "person,card", Method: m, Cookie: ck})
+			e.wantAdmitted("the card for "+cr+", "+m+" "+route.uri, r)
+			if r.Admitted() && (r.Header.Get("Remote-Reader") != "card" || r.Header.Get("Remote-Roles") != cr || len(r.Header.Values("Remote-Roles")) != 1) {
+				t.Errorf("%s %s: want reader card and only role %s, got %q and %q",
+					m, route.uri, cr, r.Header.Values("Remote-Reader"), r.Header.Values("Remote-Roles"))
 			}
 		}
 	}

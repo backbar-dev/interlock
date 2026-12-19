@@ -1,0 +1,12 @@
+- id: SM723
+  control: "The sign-out proof matches this host cookie, even within one session."
+  row: G3
+  asvs: V3.5.1
+  file: internal/session/csrf.go
+  package: ./internal/session
+  tests:
+    - TestSignOutFormBinding
+  find: |
+    subtle.ConstantTimeCompare(nonce, p.Nonce) == 1
+  replace: |
+    len(p.Nonce) > 0

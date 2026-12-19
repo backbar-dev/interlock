@@ -156,8 +156,8 @@ func TestPasskeyLineFailsClosed(t *testing.T) {
 	if len(m.Problems) != 3 {
 		t.Errorf("problems %q, want three", m.Problems)
 	}
-	if m.Passkey("nowhere") || !m.AnyPasskey() {
-		t.Error("an undeclared app was marked, or AnyPasskey missed vault")
+	if m.Passkey("nowhere") || !m.AnyRequiresFactor() {
+		t.Error("an undeclared app was marked, or AnyRequiresFactor missed vault")
 	}
 }
 

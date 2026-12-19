@@ -410,6 +410,37 @@ func TestSignOutFromPrivatePage(t *testing.T) {
 	}
 }
 
+func TestSignOutFormTokenIsOnlyForSignOut(t *testing.T) {
+	// The shared demonstration accounts cannot manage other sessions.
+	standardOnly(t)
+	srv, sender := testServer(t)
+	anyGuard(t, srv)
+	c := newClient(t, srv.Handler())
+	loginAs(t, c, sender, "amy@example.com", nil)
+	c.handOff(t, anyHost)
+	loginAs(t, newClient(t, srv.Handler()), sender, "amy@example.com", nil)
+	const confirm = "/sessions?confirm=others"
+	signOut := csrfOf(t, c, sessionOptionsPath)
+	manage := csrfOf(t, c, confirm)
+	if manage == signOut {
+		t.Error("sign-out and session management share a token")
+	}
+	if res := c.postWith("/sessions/end-others", url.Values{"csrf": {signOut}}, map[string]string{"Sec-Fetch-Site": "same-origin"}); res.Code != http.StatusForbidden || liveCount(srv, "amy@example.com") != 2 {
+		t.Errorf("sign-out token on session management returned %d", res.Code)
+	}
+	h := map[string]string{"Origin": "null"}
+	if res := c.postWith(signOutPath, url.Values{"csrf": {manage}}, h); res.Code != http.StatusForbidden || !admittedAt(srv, c, anyHost) {
+		t.Fatalf("management token as sign-out evidence returned %d or ended the session", res.Code)
+	}
+	// Opening either page must leave forms in the other tab usable.
+	if csrfOf(t, c, sessionOptionsPath) != signOut || csrfOf(t, c, confirm) != manage {
+		t.Fatal("switching forms invalidated an open tab")
+	}
+	if res := c.postWith(signOutPath, url.Values{"csrf": {signOut}}, h); res.Code != http.StatusFound || admittedAt(srv, c, anyHost) {
+		t.Fatalf("sign-out returned %d or left the session active", res.Code)
+	}
+}
+
 func TestSignOutTokenRequiresTheCurrentSession(t *testing.T) {
 	srv, sender := testServer(t)
 	h := map[string]string{"Origin": "null"}

@@ -130,3 +130,43 @@ func TestEnsureCSRFMintsAgainWhenTheSessionChanges(t *testing.T) {
 		t.Error("the token minted for B did not verify under B's session")
 	}
 }
+
+func TestSignOutFormBinding(t *testing.T) {
+	m := NewManager(testSecret, time.Hour, 30*time.Minute, "", true)
+	now := time.Unix(1_700_000_000, 0)
+	subject := "first session"
+	m.Subject = func(*http.Request, time.Time) string { return subject }
+	issue := func() (*http.Request, string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		token, err := m.EnsureSignOutCSRF(w, reqWithCookies(), time.Minute, now)
+		if err != nil || token == "" || len(w.Result().Cookies()) != 1 {
+			t.Fatalf("issue sign-out form: %v", err)
+		}
+		return reqWithCookies(w), token
+	}
+	req, token := issue()
+	cookie, err := m.flowCookie(req, CSRFCookie)
+	if err != nil || !m.VerifySignOutCSRF(req, token, now) {
+		t.Fatal("sign-out form rejected")
+	}
+	if m.VerifyCSRF(req, token, now) || m.VerifySignOutCSRF(req, cookie.Value, now) {
+		t.Error("tokens were accepted for another purpose")
+	}
+	other, _ := issue()
+	if m.VerifySignOutCSRF(other, token, now) || m.VerifySignOutCSRF(reqWithCookies(), token, now) {
+		t.Error("accepted without the matching host cookie")
+	}
+	if m.VerifySignOutCSRF(req, token, now.Add(2*time.Minute)) {
+		t.Error("expired sign-out accepted")
+	}
+	subject = "second session"
+	if m.VerifySignOutCSRF(req, token, now) {
+		t.Error("accepted another session's form and cookie")
+	}
+	subject = ""
+	prelogin, proof := issue()
+	if m.VerifySignOutCSRF(prelogin, proof, now) {
+		t.Error("pre-login form accepted")
+	}
+}

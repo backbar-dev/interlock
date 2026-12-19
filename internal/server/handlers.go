@@ -357,7 +357,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 			slog.Error("sign out", "email", logValue(id.Email), "err", logErr(err))
 			// Keep the submitted form usable without setting any cookies.
 			token := r.PostFormValue("csrf")
-			if !s.sessions.VerifyCSRF(r, token, now) {
+			if !s.sessions.VerifySignOutCSRF(r, token, now) {
 				token = ""
 			}
 			s.render(w, http.StatusServiceUnavailable, "message", pageData{

@@ -715,8 +715,14 @@ func TestCardRoleAssignmentsWarnedAtStart(t *testing.T) {
 	}
 	var logs []string
 	srv.warnCardRoleAssignments(ctx, func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) })
-	if len(logs) != 1 || !strings.HasPrefix(logs[0], `WARNING: app roles: warehouse card role "emergency" still has 3 assignments or open invitations`) {
+	if len(logs) != 1 || !strings.HasPrefix(logs[0], `WARNING: app roles: warehouse card role "emergency" still has 3 assignments or open invitations`) || !strings.Contains(logs[0], "open to every ordinary role") {
 		t.Errorf("logs = %q", logs)
+	}
+	srv.appRoles.Apps["warehouse"].Networks = []string{}
+	logs = nil
+	srv.warnCardRoleAssignments(ctx, func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) })
+	if len(logs) != 1 || strings.Contains(logs[0], "open to every ordinary role") {
+		t.Errorf("copy logs = %q", logs)
 	}
 	// Nothing to warn about, nothing logged.
 	srv2, _, _ := cardRolesAdmin(t, "")

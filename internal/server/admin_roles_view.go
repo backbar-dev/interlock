@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -122,18 +123,11 @@ type rolesWorld struct {
 	standing map[string]listStanding
 }
 
-// A configured file grant can open User paths to a network reader.
-// This is independent of who holds a role and cannot replace a second factor.
+// The page asks whether at least one granted network has an address
+// range. Only the admission check matches a particular reader's address.
 func (w *rolesWorld) hasNetworkReader(a *roles.App) bool {
-	if !w.m.NetworkGrants || a.RequiresFactor() {
-		return false
-	}
-	for _, name := range a.Networks {
-		if len(w.networks[name]) > 0 {
-			return true
-		}
-	}
-	return false
+	return w.m.NetworkGrants && a != nil && !a.RequiresFactor() &&
+		slices.ContainsFunc(a.Networks, func(name string) bool { return len(w.networks[name]) > 0 })
 }
 
 func (s *Server) loadRolesWorld(ctx context.Context) (*rolesWorld, error) {

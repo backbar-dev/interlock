@@ -144,19 +144,16 @@ func (s *Server) refuseGroupCard(w http.ResponseWriter, r *http.Request, code st
 	}); err != nil {
 		slog.Error("break-glass record refused event", "label", logValue(code.Label), "err", logErr(err))
 	}
-	slog.Warn("break-glass refused (the card names no app, or a role its app does not let a card hold)", "label", logValue(code.Label), "client", logValue(ip))
+	slog.Warn("break-glass refused (the card opens nothing)", "label", logValue(code.Label), "client", logValue(ip))
 	s.cardNotAvailable(w)
 	return true
 }
 
-// opensNothing reports a card that names no app, or a role its app does not
-// let a card hold (roles.App.CardMayHold): such a card is refused at every
-// scan, and its page offers no replacement. A card whose role the app's
-// manifest no longer lets a card hold opens nothing, so a change to the
-// manifest can narrow a card but never widen it; a User card for an app that
-// has become a Backbar copy is one.
+// A card opens nothing if the app no longer permits its role or requires
+// a person's own proof. Refuse its scans and offer no replacement.
 func (s *Server) opensNothing(c store.BreakGlassCode) bool {
-	return c.App == "" || !s.appRoles.Apps[c.App].CardMayHold(c.Role)
+	a := s.appRoles.Apps[c.App]
+	return c.App == "" || !a.CardMayHold(c.Role) || a.RequiresFactor()
 }
 
 // grantBreakGlass mints an emergency session for an active code: it writes the

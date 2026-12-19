@@ -287,6 +287,63 @@ func TestReplayRemovesOnlyTheReplacedAuthenticator(t *testing.T) {
 	}
 }
 
+// Staff pairing after demotion must never record the administrator's
+// authenticator as replaced. Replay across a backup must remove only
+// the staff authenticator that was subsequently revoked.
+func TestReplayStaffAuthenticator(t *testing.T) {
+	const email = "ada@example.com"
+	ctx := context.Background()
+	e := newEnv(t)
+	e.start()
+	st := e.g.Wrap(e.st)
+	key := store.StaffTOTPKey(email)
+	if err := e.st.SetTOTPSecret(ctx, email, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	now := e.now()
+	p := store.TOTPPending{SessionID: 1, Email: email, Secret: "staff", Source: store.TOTPSourceStaff,
+		CodeHash: "hash", ExpiresAt: now.Add(time.Minute)}
+	if err := st.SaveTOTPSetupCode(ctx, store.TOTPSetupCode{Email: key, CodeHash: p.CodeHash, CreatedAt: now, ExpiresAt: p.ExpiresAt}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveTOTPPending(ctx, p, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ConfirmTOTPPending(ctx, p, nil, now); err != nil {
+		t.Fatal(err)
+	}
+	backup := e.backup()
+	if err := st.DeleteTOTPSecret(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	all, _, err := readLedger(e.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range all {
+		if entry.Kind == KindAuthenticator && entry.Args[0] != key {
+			t.Fatal("staff pairing recorded a change to a different account")
+		}
+	}
+	e.putBack(backup)
+	_, entries := e.start()
+	if rep := e.g.Replay(ctx, entries); rep.Failed != 0 || rep.Authenticators != 1 {
+		t.Fatalf("restoring a staff authenticator: %+v", rep)
+	}
+	if got, ok, err := e.st.GetTOTPSecret(ctx, email); err != nil || !ok || got != "admin" {
+		t.Fatal("replay damaged the administrator credential")
+	}
+	if _, ok, err := e.st.GetTOTPSecret(ctx, key); err != nil || ok {
+		t.Fatal("replay left the revoked staff credential")
+	}
+	if err := e.st.SetTOTPSecret(ctx, key, "newer"); err != nil {
+		t.Fatal(err)
+	}
+	if rep := e.g.Replay(ctx, entries); rep.Failed != 0 || rep.Authenticators != 0 {
+		t.Errorf("replay affected a newer staff authenticator: %+v", rep)
+	}
+}
+
 // TestReplayOfAGuestDeletionKeepsFedLists: the lists the deletion kept, a
 // feed's, are kept by its replay.
 func TestReplayOfAGuestDeletionKeepsFedLists(t *testing.T) {

@@ -73,3 +73,35 @@ func (m *Manager) VerifyCSRF(r *http.Request, submitted string, now time.Time) b
 	}
 	return p.Sub == m.csrfSub(r, now)
 }
+
+// EnsureSignOutCSRF signs the cookie nonce separately for the sign-out form.
+// Reuse the host cookie so opening sign-out leaves other tabs' forms valid.
+// The form never contains the cookie that authorises other actions.
+func (m *Manager) EnsureSignOutCSRF(w http.ResponseWriter, r *http.Request, ttl time.Duration, now time.Time) (string, error) {
+	token, err := m.EnsureCSRF(w, r, ttl, now)
+	if err != nil {
+		return "", err
+	}
+	var p csrfPayload
+	exp, err := m.decodeExp(typCSRF, token, now, &p)
+	if err != nil {
+		return "", err
+	}
+	return m.encode(typSignOut, p.Nonce, exp)
+}
+
+// VerifySignOutCSRF requires a live session, its signed host cookie and
+// the matching sign-out proof. A pre-login form has no session subject.
+func (m *Manager) VerifySignOutCSRF(r *http.Request, submitted string, now time.Time) bool {
+	c, err := m.flowCookie(r, CSRFCookie)
+	if err != nil || submitted == "" {
+		return false
+	}
+	var p csrfPayload
+	var nonce []byte
+	if m.decode(typCSRF, c.Value, now, &p) != nil || p.Sub == "" ||
+		m.decode(typSignOut, submitted, now, &nonce) != nil {
+		return false
+	}
+	return len(nonce) > 0 && subtle.ConstantTimeCompare(nonce, p.Nonce) == 1 && p.Sub == m.csrfSub(r, now)
+}

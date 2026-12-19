@@ -157,8 +157,12 @@ func (s *Server) warnCardRoleAssignments(ctx context.Context, logf func(string, 
 	for _, a := range s.appRoles.Sorted() {
 		for _, r := range a.RoleOrder {
 			if c := n[roleKey(a.Name, r)]; c > 0 {
-				logf("WARNING: app roles: %s card role %q still has %d %s or open %s for people, groups, networks or guests. They give nothing, since only a card can hold a card role, and the app's admin page lists them for removal. If the role was ordinary before, its paths are now open to every ordinary role of the app.",
-					a.Name, r, c, pluralWord(c, "assignment", "assignments"), pluralWord(c, "invitation", "invitations"))
+				suffix := ""
+				if a.AdmitsAnyOrdinaryRole(r) {
+					suffix = " If the role was ordinary before, its paths are now open to every ordinary role of the app."
+				}
+				logf("WARNING: app roles: %s card role %q still has %d %s or open %s for people, groups, networks or guests. They give nothing, since only a card can hold a card role, and the app's admin page lists them for removal.%s",
+					a.Name, r, c, pluralWord(c, "assignment", "assignments"), pluralWord(c, "invitation", "invitations"), suffix)
 			}
 		}
 	}

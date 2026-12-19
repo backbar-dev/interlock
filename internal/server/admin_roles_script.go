@@ -243,7 +243,8 @@ const rolesScript template.JS = `(function () {
       var l = 0;
       r.querySelectorAll(".rwho .tok[data-level]").forEach(function (t) {
         var i = t.querySelector("input.tick");
-        if (i && !i.checked) return;
+        // A checked removal takes the person out. Unticking it restores them.
+        if (i && (t.classList.contains("pdel") ? i.checked : !i.checked)) return;
         l = Math.max(l, +t.getAttribute("data-level"));
       });
       levels[k] = l;

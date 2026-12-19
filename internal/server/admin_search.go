@@ -542,7 +542,7 @@ func (s *Server) searchCards(ctx context.Context, needle string) ([]searchItem, 
 		switch {
 		case c.Status != store.BreakGlassActive:
 			it.Context = msgSearchCardGone
-		case c.App == "":
+		case s.opensNothing(c):
 			it.Context = msgSearchCardNone
 		default:
 			it.Context = fmt.Sprintf(msgSearchCardOpens, s.appLabel(c.App))

@@ -124,6 +124,15 @@ func (p *pending) taking(role, id string) bool {
 	return p != nil && p.take[role][id]
 }
 
+// appReach is the widest reach across all roles, including roles kept for cards.
+func (s *Server) appReach(w *rolesWorld, a *roles.App) reachView {
+	level := 0
+	for _, row := range s.appBlock(w, a, false, nil, nil).Rows {
+		level = max(level, row.Reach.level())
+	}
+	return s.reach(level)
+}
+
 // appBlock builds an app's rows. editable adds the toggles and pickers of the
 // app page; p is its unsaved state.
 func (s *Server) appBlock(w *rolesWorld, a *roles.App, editable bool, f *rowFocus, p *pending) appBlockView {
@@ -147,7 +156,7 @@ func (s *Server) appBlock(w *rolesWorld, a *roles.App, editable bool, f *rowFocu
 
 func (s *Server) roleRow(w *rolesWorld, a *roles.App, role string, editable bool, f *rowFocus, p *pending) roleRowView {
 	if a.CardRole(role) {
-		return s.cardRoleRow(w, a, role, f, editable)
+		return s.cardRoleRow(w, a, role, f, editable, p)
 	}
 	row := roleRowView{Role: role, Label: a.Roles[role], Editable: editable, Widen: a.AdmitsAnyOrdinaryRole(role)}
 	row.Paths, row.PathsMono = pathsText(a, role)
@@ -157,10 +166,24 @@ func (s *Server) roleRow(w *rolesWorld, a *roles.App, role string, editable bool
 	}
 	var hs []held
 	var people []store.RoleAssignment
+	// A pending removal replaces the person's place in the summary.
+	// Undo restores reach only if the assignment is still live.
+	removed := map[string]int{}
+	if p != nil {
+		for _, pa := range p.unpeople {
+			if pa.Role == role {
+				removed[pa.Ref] = 0
+			}
+		}
+	}
 	inRow := map[string]bool{}
 	for _, as := range w.live(a.Name, role) {
 		if as.Kind == store.AssignPerson {
-			people = append(people, as)
+			if _, taking := removed[as.Ref]; taking {
+				removed[as.Ref] = holderLevel[store.AssignPerson]
+			} else {
+				people = append(people, as)
+			}
 			continue
 		}
 		hs = append(hs, held{kind: as.Kind, ref: as.Ref})
@@ -225,11 +248,15 @@ func (s *Server) roleRow(w *rolesWorld, a *roles.App, role string, editable bool
 		row.Tokens = append(row.Tokens, t)
 		level = max(level, holderLevel[store.AssignPerson])
 	}
-	if editable && p != nil {
+	if p != nil {
 		// People about to be given the role, and people about to have it
 		// taken away, each as their own token that can be undone.
 		for _, pa := range p.people {
 			if pa.Role != role {
+				continue
+			}
+			level = max(level, holderLevel[store.AssignPerson])
+			if !editable {
 				continue
 			}
 			t := tokenView{Icon: iconPerson, Label: pa.Ref, Field: "p." + role, Value: pa.Ref + "|" + s.lastDay(pa.Until),
@@ -239,14 +266,13 @@ func (s *Server) roleRow(w *rolesWorld, a *roles.App, role string, editable bool
 				t.Title += ", " + t.Count
 			}
 			row.Tokens = append(row.Tokens, t)
-			level = max(level, holderLevel[store.AssignPerson])
 		}
 		for _, pa := range p.unpeople {
-			if pa.Role != role {
+			if !editable || pa.Role != role {
 				continue
 			}
 			row.Tokens = append(row.Tokens, tokenView{Icon: iconPerson, Label: pa.Ref, Field: "take", Value: role + "|" + pa.Kind + "|" + pa.Ref,
-				Checked: true, Pending: "take", Title: "Take the role from " + pa.Ref})
+				Checked: true, Pending: "take", Title: "Take the role from " + pa.Ref, Level: removed[pa.Ref]})
 		}
 	}
 	if cards := w.cardsFor(a.Name, role); len(cards) > 0 {
@@ -269,7 +295,7 @@ func (s *Server) roleRow(w *rolesWorld, a *roles.App, role string, editable bool
 			if r == roles.UserRole || a.CardRole(r) {
 				continue
 			}
-			if l := s.roleRow(w, a, r, false, nil, nil).Reach.level(); l > 0 {
+			if l := s.roleRow(w, a, r, false, nil, p).Reach.level(); l > 0 {
 				level = max(level, l)
 				others = append(others, a.Roles[r])
 			}
@@ -309,19 +335,15 @@ func (s *Server) roleRow(w *rolesWorld, a *roles.App, role string, editable bool
 
 // cardLink offers only cards that can reach a declared landing page.
 func cardLink(a *roles.App, role string) string {
-	if a.CardMayHold(role) {
-		for _, page := range a.CardPages {
-			if cardReaches(a, role, page.Path) {
-				return "/admin/break/new?app=" + url.QueryEscape(a.Name) + "&role=" + url.QueryEscape(role)
-			}
-		}
+	if hasCardLanding(a, role) {
+		return "/admin/break/new?app=" + url.QueryEscape(a.Name) + "&role=" + url.QueryEscape(role)
 	}
 	return ""
 }
 
 // cardRoleRow counts ordinary holders only for an older app whose
 // admission rule also opens these paths to them.
-func (s *Server) cardRoleRow(w *rolesWorld, a *roles.App, role string, f *rowFocus, editable bool) roleRowView {
+func (s *Server) cardRoleRow(w *rolesWorld, a *roles.App, role string, f *rowFocus, editable bool, p *pending) roleRowView {
 	row := roleRowView{Role: role, Label: a.Roles[role], CardsOnly: msgCardRoleRow, Widen: a.AdmitsAnyOrdinaryRole(role)}
 	row.Paths, row.PathsMono = pathsText(a, role)
 	level := 0
@@ -332,7 +354,7 @@ func (s *Server) cardRoleRow(w *rolesWorld, a *roles.App, role string, f *rowFoc
 	row.Nobody = len(row.Tokens) == 0
 	row.NobodyText = msgCardRoleNoCards
 	if row.Widen {
-		level = max(level, s.roleRow(w, a, roles.UserRole, false, nil, nil).Reach.level())
+		level = max(level, s.roleRow(w, a, roles.UserRole, false, nil, p).Reach.level())
 	}
 	row.Reach = s.reach(level)
 	if editable {

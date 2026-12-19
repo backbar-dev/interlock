@@ -231,7 +231,7 @@ func (s *Server) carryOut(w http.ResponseWriter, r *http.Request, id *session.Id
 	case policy.DeniedPasskey:
 		s.redirectToDeniedPasskey(w, r)
 	case policy.DeniedSecondFactor:
-		if (s.cfg.TOTPEnabled && id.Kind == "" && s.policy.Role(id.Email) == authz.RoleAdmin) || s.staffAtDoor(r.Context(), id) {
+		if s.cfg.TOTPEnabled && s.mayTakeStep(r.Context(), id) {
 			rd := authz.SafeRedirect(s.reconstructOriginalURL(r), s.cfg.Domain, s.cfg.DefaultRedirect)
 			http.Redirect(w, r, s.stepUpURL(rd), http.StatusFound)
 		} else if s.cfg.PasskeysEnabled {

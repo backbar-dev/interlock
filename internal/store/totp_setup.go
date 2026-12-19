@@ -98,6 +98,14 @@ type TOTPPending struct {
 	UsedStep int64
 }
 
+// Account is the key used for both the credential and its restore record.
+func (p TOTPPending) Account() string {
+	if p.Source == TOTPSourceStaff {
+		return StaffTOTPKey(p.Email)
+	}
+	return p.Email
+}
+
 // SaveTOTPSetupCode stores a setup code, replacing any earlier code for the
 // same address, and deletes expired codes.
 func (s *SQLite) SaveTOTPSetupCode(ctx context.Context, c TOTPSetupCode) error {
@@ -233,10 +241,7 @@ func (s *SQLite) ConfirmTOTPPending(ctx context.Context, p TOTPPending, admins [
 	if n, _ := res.RowsAffected(); n != 1 {
 		return ErrTOTPPendingGone
 	}
-	account := p.Email
-	if p.Source == TOTPSourceStaff {
-		account = StaffTOTPKey(p.Email)
-	}
+	account := p.Account()
 	switch p.Source {
 	case TOTPSourceCode, TOTPSourceStaff:
 		res, err := tx.ExecContext(ctx, `DELETE FROM totp_setup_codes WHERE email = ? AND code_hash = ? AND expires_at > ?`, account, p.CodeHash, now.Unix())

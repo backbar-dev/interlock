@@ -158,9 +158,16 @@ func (s *Server) handleAdminTOTP(w http.ResponseWriter, r *http.Request) {
 	s.renderTOTPPage(w, r, http.StatusOK, "", nil)
 }
 
-// handleAdminTOTPCode creates a setup code for another administrator who has
-// no authenticator, and shows it once. Only its hash is stored; a new code
-// replaces the last one for the same address.
+// A form saved before a change of role must not switch credentials.
+func (s *Server) authenticatorTarget(r *http.Request, email string) bool {
+	scope := r.PostFormValue("account")
+	if s.isAdminEmail(email) {
+		return scope == "" || scope == "admin"
+	}
+	return (scope == "" || scope == "staff") && s.staffAuthenticator(r.Context(), email)
+}
+
+// handleAdminTOTPCode replaces any earlier setup code and shows it once.
 func (s *Server) handleAdminTOTPCode(w http.ResponseWriter, r *http.Request) {
 	if !s.checkCSRF(w, r) {
 		return
@@ -168,7 +175,7 @@ func (s *Server) handleAdminTOTPCode(w http.ResponseWriter, r *http.Request) {
 	ctx, now, actor := r.Context(), s.now(), s.adminActor(r)
 	target := normalizeEmail(r.PostFormValue("email"))
 	switch {
-	case !s.isAdminEmail(target) && !s.staffAuthenticator(ctx, target):
+	case !s.authenticatorTarget(r, target):
 		s.renderTOTPPage(w, r, http.StatusBadRequest, msgTOTPCodeNotAdmin, nil)
 		return
 	case target == actor:
@@ -382,9 +389,7 @@ func (s *Server) handleAdminTOTPOwnConfirm(w http.ResponseWriter, r *http.Reques
 	s.redirectDone(w, r, "/admin/totp", notice, "")
 }
 
-// handleAdminTOTPRemove deletes an admin's TOTP secret. With TOTP enabled, that
-// admin then cannot pass the admin step until they set up a new one, with a
-// setup code from another administrator.
+// handleAdminTOTPRemove removes the credential for the person's current role.
 func (s *Server) handleAdminTOTPRemove(w http.ResponseWriter, r *http.Request) {
 	if !s.checkCSRF(w, r) {
 		return
@@ -394,16 +399,25 @@ func (s *Server) handleAdminTOTPRemove(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/totp", http.StatusFound)
 		return
 	}
+	if !s.authenticatorTarget(r, emailAddr) {
+		s.renderTOTPPage(w, r, http.StatusBadRequest, "", nil)
+		return
+	}
+	account := s.stepAccount(emailAddr)
 	// The authenticator may be lost or in someone else's hands: every
 	// session it passed ends first, and the secret is removed only once
 	// they have (revokeAnd).
 	if err := s.revokeAnd(r.Context(), []string{emailAddr}, sessionsForKey(emailAddr), s.now(), func() error {
-		return s.store.DeleteTOTPSecret(r.Context(), emailAddr)
+		return s.store.DeleteTOTPSecret(r.Context(), account)
 	}); err != nil {
 		s.adminError(w, r)
 		return
 	}
 	s.auditAdmin(r, store.AdminActionTOTPRemove, emailAddr, "")
 	s.emailOtherAdmins(s.adminActor(r), fmt.Sprintf(msgTOTPRemoveSubject, emailAddr), []string{fmt.Sprintf(msgTOTPRemoveLine, emailAddr)})
+	if account != emailAddr {
+		http.Redirect(w, r, personHref(emailAddr), http.StatusFound)
+		return
+	}
 	s.redirectDone(w, r, "/admin/totp", "totp-removed", "")
 }

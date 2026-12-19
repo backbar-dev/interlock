@@ -60,6 +60,7 @@ type cardsView struct {
 
 type cardAppGroup struct {
 	Name, Label, Host string
+	CanCreate         bool
 	Rows              []cardRow
 }
 
@@ -148,7 +149,7 @@ func (s *Server) handleAdminBreakList(w http.ResponseWriter, r *http.Request) {
 			if row.Active && c.App == "" {
 				v.LegacyN = msgLegacyNote
 			}
-			if row.Active && c.App != "" {
+			if row.Active && c.App != "" && !s.appRoles.Apps[c.App].RequiresFactor() {
 				v.RoleGoneN = msgCardRoleGoneNote
 			}
 			if c.App == "" {
@@ -162,6 +163,7 @@ func (s *Server) handleAdminBreakList(w http.ResponseWriter, r *http.Request) {
 			g = &cardAppGroup{Name: c.App, Label: c.App}
 			if a, ok := s.appRoles.Apps[c.App]; ok {
 				g.Label = a.Label
+				g.CanCreate = len(newCardRoles(a)) > 0
 				if len(a.Hosts) > 0 {
 					g.Host = a.Hosts[0]
 				}
@@ -260,12 +262,12 @@ func (s *Server) drawDesign(ctx context.Context, d store.CardDesign) breakglass.
 }
 
 // cardAppLabel is the name a card prints after "Opens": its app's label, or
-// "" for a card made for a group, which opens nothing.
+// "" for a card that opens nothing.
 func (s *Server) cardAppLabel(c store.BreakGlassCode) string {
-	if a, ok := s.appRoles.Apps[c.App]; ok {
-		return a.Label
+	if s.opensNothing(c) {
+		return ""
 	}
-	return c.App
+	return s.appRoles.Apps[c.App].Label
 }
 
 // sizeText is "105 × 148 mm".
@@ -317,7 +319,7 @@ func (s *Server) cardDrawing(ctx context.Context, c store.BreakGlassCode, withCo
 		return breakglass.Card{}, err
 	}
 	card := breakglass.Card{Design: s.drawDesign(ctx, d), Location: c.Label, App: s.cardAppLabel(c)}
-	if withCode && c.Status == store.BreakGlassActive {
+	if withCode && c.Status == store.BreakGlassActive && !s.opensNothing(c) {
 		token, err := s.secrets.Open(c.TokenEnc)
 		if err != nil {
 			return breakglass.Card{}, err
@@ -332,7 +334,12 @@ func (s *Server) handleAdminBreakSVG(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	card, err := s.cardDrawing(r.Context(), c, r.URL.Query().Get("thumb") == "")
+	withCode := r.URL.Query().Get("thumb") == ""
+	if withCode && s.opensNothing(c) {
+		http.NotFound(w, r)
+		return
+	}
+	card, err := s.cardDrawing(r.Context(), c, withCode)
 	if err != nil {
 		s.adminError(w, r)
 		return
@@ -345,8 +352,8 @@ func (s *Server) handleAdminBreakPDF(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// A withdrawn card's code is not printed again.
-	if c.Status != store.BreakGlassActive {
+	// Print only a card that can still be used.
+	if c.Status != store.BreakGlassActive || s.opensNothing(c) {
 		http.NotFound(w, r)
 		return
 	}

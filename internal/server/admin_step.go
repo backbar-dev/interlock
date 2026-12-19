@@ -28,7 +28,7 @@ func (s *Server) stepUpSession(r *http.Request) (*session.Identity, bool) {
 }
 
 func (s *Server) mayTakeStep(ctx context.Context, id *session.Identity) bool {
-	return id.Kind == "" && (s.policy.Role(id.Email) == authz.RoleAdmin || s.staffAtDoor(ctx, id))
+	return id != nil && id.Kind == "" && (s.policy.Role(id.Email) == authz.RoleAdmin || s.staffAtDoor(ctx, id))
 }
 
 // adminTierHeld reports whether a session holds the admin tier now: the admin

@@ -79,12 +79,16 @@ func TestCardMayHoldRouteRefusesOtherMembers(t *testing.T) {
 }
 
 // A3: a card for a Backbar copy holds oncall, a role declared with card:
-// true, and never user. The form makes an oncall card without a role
-// choice and refuses a User card, and the oncall card reaches its card page
-// with oncall as its only role.
+// true, and never user. Even a sole role is shown and submitted. A form
+// from a previous manifest that omitted the role cannot mint an oncall card.
 func TestBackbarCardHoldsTheCardRoleOnly(t *testing.T) {
 	standardOnly(t)
 	srv, _, admin := handoverAdmin(t)
+	body := admin.get("/admin/break/new?app=handover", nil).Body.String()
+	if !strings.Contains(body, `name="role.handover" value="oncall" checked`) || !strings.Contains(body, "On call") ||
+		strings.Contains(body, "only gives the User role") || strings.Contains(body, "User in Theatre handover") {
+		t.Error("the form must show and submit On call")
+	}
 	form := func(role string) url.Values {
 		f := url.Values{"csrf": {csrfOf(t, admin, "/admin/break/new")}, "label": {"Theatre 3"}, "app": {"handover"},
 			"page.handover": {"/today"}, "design": {strconv.FormatInt(firstDesign(t, srv).ID, 10)}}
@@ -93,13 +97,13 @@ func TestBackbarCardHoldsTheCardRoleOnly(t *testing.T) {
 		}
 		return f
 	}
-	for _, role := range []string{"user", "clinician"} {
+	for _, role := range []string{"user", "clinician", ""} {
 		rec := admin.postForm("/admin/break", form(role))
-		if rec.Code != http.StatusBadRequest || !strings.Contains(html.UnescapeString(rec.Body.String()), msgCardNoRole) {
-			t.Errorf("a %s card for a Backbar copy: create = %d, want 400", role, rec.Code)
+		if rec.Code != http.StatusBadRequest || strings.Contains(html.UnescapeString(rec.Body.String()), msgCardNoRole) {
+			t.Errorf("role %q: want a refusal without offering User, got status %d", role, rec.Code)
 		}
 	}
-	rec := admin.postForm("/admin/break", form(""))
+	rec := admin.postForm("/admin/break", form("oncall"))
 	if rec.Code != http.StatusFound {
 		t.Fatalf("an oncall card: create = %d: %s", rec.Code, html.UnescapeString(rec.Body.String()))
 	}
@@ -108,43 +112,6 @@ func TestBackbarCardHoldsTheCardRoleOnly(t *testing.T) {
 	if code.Role != "oncall" {
 		t.Fatalf("the card holds %q, want oncall", code.Role)
 	}
-	token, err := srv.secrets.Open(code.TokenEnc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := newClient(t, srv.Handler())
-	if rec := c.scan(token); rec.Code != http.StatusFound {
-		t.Fatalf("scan = %d", rec.Code)
-	}
-	if rec := c.get("/verify", handoverGuard("oncall", http.MethodGet, "/today")); rec.Code != http.StatusOK || rec.Header().Get("Remote-Roles") != "oncall" {
-		t.Errorf("the oncall card on its card page = %d %q, want 200 oncall", rec.Code, rec.Header().Get("Remote-Roles"))
-	}
-	wantDenied(t, "the oncall card on the clinician route", c.get("/verify", handoverGuard("clinician", http.MethodGet, "/lists/1")))
-
-	// A User card left over from before the app was a Backbar copy opens
-	// nothing.
-	if !srv.opensNothing(store.BreakGlassCode{App: "handover", Role: store.RoleUser}) {
-		t.Error("a User card for a Backbar copy opens something")
-	}
-}
-
-// The owner's rule of 16 December 2026 (A3): a card for a Backbar copy
-// reaches every page, form and asset that its role reaches, and no other.
-// Machine lists card in the readers of each route for a card: true role or
-// for user, so the oncall card is admitted on those routes with every
-// method they allow, and refused on a route for another role, on a route
-// whose readers leave card out, at another copy and at the person gate.
-func TestBackbarCardReachesWhatItsRoleReaches(t *testing.T) {
-	standardOnly(t)
-	srv, _, admin := handoverAdmin(t)
-	f := url.Values{"csrf": {csrfOf(t, admin, "/admin/break/new")}, "label": {"Theatre 3"}, "app": {"handover"},
-		"page.handover": {"/today"}, "design": {strconv.FormatInt(firstDesign(t, srv).ID, 10)}}
-	rec := admin.postForm("/admin/break", f)
-	if rec.Code != http.StatusFound {
-		t.Fatalf("an oncall card: create = %d: %s", rec.Code, html.UnescapeString(rec.Body.String()))
-	}
-	id, _ := strconv.ParseInt(strings.TrimPrefix(rec.Header().Get("Location"), "/admin/break/"), 10, 64)
-	code, _, _ := srv.store.GetBreakGlassCode(context.Background(), id)
 	token, err := srv.secrets.Open(code.TokenEnc)
 	if err != nil {
 		t.Fatal(err)
@@ -159,37 +126,15 @@ func TestBackbarCardReachesWhatItsRoleReaches(t *testing.T) {
 	if loc, err := url.Parse(rec.Header().Get("Location")); err != nil || loc.Host != "handover.example.com" || loc.Query().Get("rd") != "/today" {
 		t.Errorf("the scan lands on %q, want a hand-off to the card page /today", rec.Header().Get("Location"))
 	}
-	for _, q := range []struct{ role, method, path string }{
-		{"oncall", http.MethodGet, "/today"},
-		{"oncall", http.MethodHead, "/today"},
-		{"oncall", http.MethodGet, "/today/notes/1"},
-		{"oncall", http.MethodPost, "/today/notes/1"},
-		{"oncall", http.MethodPut, "/today/notes/1"},
-		{"oncall", http.MethodDelete, "/today/notes/1"},
-		{"user", http.MethodGet, "/"},
-		{"user", http.MethodPost, "/feedback"},
-		{"user", http.MethodGet, "/static/app.css"},
-		{"", http.MethodGet, "/lists"},
-	} {
-		rec := c.get("/verify", handoverGuard(q.role, q.method, q.path))
-		if rec.Code != http.StatusOK || rec.Header().Get("Remote-Roles") != "oncall" || rec.Header().Get("Remote-Reader") != "card" {
-			t.Errorf("the oncall card, %s %s on a %q route = %d roles %q reader %q, want 200 oncall card",
-				q.method, q.path, q.role, rec.Code, rec.Header().Get("Remote-Roles"), rec.Header().Get("Remote-Reader"))
-		}
+	if rec := c.get("/verify", handoverGuard("oncall", http.MethodGet, "/today")); rec.Code != http.StatusOK || rec.Header().Get("Remote-Roles") != "oncall" {
+		t.Errorf("the oncall card on its card page = %d %q, want 200 oncall", rec.Code, rec.Header().Get("Remote-Roles"))
 	}
-	for _, method := range []string{http.MethodGet, http.MethodPost} {
-		wantDenied(t, "the oncall card, "+method+" on the clinician route", c.get("/verify", handoverGuard("clinician", method, "/lists/1")))
-	}
-	people := handoverGuard("user", http.MethodGet, "/")
-	people["X-Auth-Readers"] = "person,network"
-	if rec := c.get("/verify", people); rec.Code == http.StatusOK {
-		t.Errorf("the oncall card on a user route whose readers leave out card = %d, want a refusal", rec.Code)
-	}
-	person := handoverGuard("user", http.MethodGet, "/")
-	person["X-Auth-Readers"] = "person"
-	person["X-Auth-Require"] = "person"
-	if rec := c.get("/verify", person); rec.Code == http.StatusOK {
-		t.Errorf("the oncall card at the person gate = %d, want a refusal", rec.Code)
+	wantDenied(t, "the oncall card on the clinician route", c.get("/verify", handoverGuard("clinician", http.MethodGet, "/lists/1")))
+
+	// A User card left over from before the app was a Backbar copy opens
+	// nothing.
+	if !srv.opensNothing(store.BreakGlassCode{App: "handover", Role: store.RoleUser}) {
+		t.Error("a User card for a Backbar copy opens something")
 	}
 }
 

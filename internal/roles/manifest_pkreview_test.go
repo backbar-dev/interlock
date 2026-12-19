@@ -60,7 +60,7 @@ func TestPkReviewPasskeyForAnAppLeftOut(t *testing.T) {
 	if _, ok := m.Apps["vault"]; ok {
 		t.Fatal("an app without a user role was kept")
 	}
-	if m.Passkey("vault") || m.AnyPasskey() {
+	if m.Passkey("vault") || m.AnyRequiresFactor() {
 		t.Error("a left-out app reports the passkey rule")
 	}
 }

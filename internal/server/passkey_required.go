@@ -79,7 +79,7 @@ type passkeyCodesView struct {
 // verifiedPasskeysOn offers setup for an explicit passkey rule or for
 // the passkey option on a health-class server.
 func (s *Server) verifiedPasskeysOn() bool {
-	return s.cfg.PasskeysEnabled && s.appRoles.AnyPasskey()
+	return s.cfg.PasskeysEnabled && s.appRoles.AnyRequiresFactor()
 }
 
 // passkeySetupAttemptKey keys the per-address count of passkey setup codes

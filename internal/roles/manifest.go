@@ -322,8 +322,8 @@ func (m Manifest) RequireSecondFactorEverywhere(logf func(string, ...any)) {
 	}
 }
 
-// AnyPasskey reports whether any app uses the verified passkey setup.
-func (m Manifest) AnyPasskey() bool {
+// AnyRequiresFactor reports whether any app needs a passkey or a health second step.
+func (m Manifest) AnyRequiresFactor() bool {
 	for _, a := range m.Apps {
 		if a.RequiresFactor() {
 			return true
@@ -626,15 +626,19 @@ func removedTeamLine(line string, n int) (string, bool) {
 // a verified passkey.
 const CondPasskey = "passkey"
 
-// Recognise both restrictions before parsing ordinary rows. Bad spacing
-// or case on an @network-grant must reach parseGrant as a bad directive,
-// never disappear into the legacy mode. Keep @require's tolerant syntax.
+// Recognise restrictions even behind a byte order mark or other invisible
+// prefix. Match network grant spellings broadly, then accept only the
+// literal directive. A malformed grant must never select legacy access.
 func protectedLine(line string) ([]string, bool) {
-	toks := strings.Fields(line)
+	start := strings.TrimLeftFunc(line, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r)
+	})
+	toks := strings.Fields(start)
 	if len(toks) == 0 {
 		return nil, false
 	}
-	if strings.EqualFold(toks[0], lineGrant) {
+	word := strings.ToLower(toks[0])
+	if strings.HasPrefix(word, "@network") && strings.Contains(word, "grant") {
 		if !strings.HasPrefix(line, lineGrant+"\t") {
 			return []string{lineGrant}, true
 		}

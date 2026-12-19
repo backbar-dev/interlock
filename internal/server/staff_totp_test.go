@@ -118,6 +118,34 @@ func TestStaffAuthenticatorAtHealthApp(t *testing.T) {
 	if other.cookies[session.SessionCookie] == nil || sessionOf(t, srv, other).StaffStep <= 1 {
 		t.Fatal("no new session")
 	}
+	// Removing the staff credential ends both sessions and permits a
+	// replacement, without touching an earlier administrator credential.
+	adminSecret := provisionTOTP(t, srv, pkrAmy)
+	page := issuer.get(personHref(pkrAmy), nil).Body.String()
+	if !strings.Contains(page, `action="/admin/totp/remove"`) || !strings.Contains(page, `name="account" value="staff"`) {
+		t.Error("no staff removal on the person's page")
+	}
+	remove := func(scope string) int {
+		return issuer.postForm("/admin/totp/remove", url.Values{
+			"email": {pkrAmy}, "csrf": {extractCSRF(t, page)}, "account": {scope},
+		}).Code
+	}
+	if remove("admin") != http.StatusBadRequest || c.get("/verify", header).Code != http.StatusOK {
+		t.Fatal("a stale form affected the current account")
+	}
+	if remove("staff") != http.StatusFound {
+		t.Fatal("staff removal failed")
+	}
+	if _, has := storedSecret(t, srv, store.StaffTOTPKey(pkrAmy)); has {
+		t.Error("removed authenticator still usable")
+	}
+	if secret, has := storedSecret(t, srv, pkrAmy); !has || secret != adminSecret {
+		t.Error("administrator credential changed")
+	}
+	if c.get("/verify", header).Code == http.StatusOK || other.get("/verify", header).Code == http.StatusOK {
+		t.Error("a session survived removal")
+	}
+	createSetupCode(t, issuer, pkrAmy)
 }
 
 func TestStaffAuthenticatorPairingDeadline(t *testing.T) {

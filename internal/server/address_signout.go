@@ -9,11 +9,11 @@ import (
 	"github.com/backbar-dev/interlock/internal/session"
 )
 
-// signOutToken reuses the sign-in host's session-bound form token. Browsers
+// signOutToken gets a session-bound proof just for sign-out. Browsers
 // with no Fetch Metadata can send Origin: null under no-referrer. The app
 // host has no such form token and still requires positive origin evidence.
 func (s *Server) signOutToken(w http.ResponseWriter, r *http.Request) string {
-	token, err := s.sessions.EnsureCSRF(w, r, csrfTTL, s.now())
+	token, err := s.sessions.EnsureSignOutCSRF(w, r, csrfTTL, s.now())
 	if err != nil {
 		slog.Error("sign-out form token", "err", logErr(err))
 		return ""
@@ -33,11 +33,7 @@ func (s *Server) requireSignOutPost(w http.ResponseWriter, r *http.Request, orig
 	}
 	r.Pattern = "POST " + signOutPath
 	if origin == s.publicOrigin() {
-		// A pre-login token has an empty subject. Only a live session
-		// can vouch for a form when the browser omits both signals.
-		now := s.now()
-		if evidence == unconfirmedPost && s.sessions.VerifyCSRF(r, r.PostFormValue("csrf"), now) &&
-			s.sessions.Subject(r, now) != "" {
+		if evidence == unconfirmedPost && s.sessions.VerifySignOutCSRF(r, r.PostFormValue("csrf"), s.now()) {
 			return true
 		}
 		s.refuseCrossOrigin(w, r)

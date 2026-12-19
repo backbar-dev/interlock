@@ -203,6 +203,7 @@ type personView struct {
 	Auth                string
 	NoAuth              bool
 	SetupCode           string
+	RemoveAuth          string
 	ReachHead           string
 	Apps                []personApp
 	Roles               []personRole
@@ -617,6 +618,8 @@ func (s *Server) personPage(r *http.Request, addr string) (*personView, error) {
 			if staff {
 				p.SetupCode = msgTOTPCreateCode
 			}
+		} else if staff {
+			p.RemoveAuth = msgTOTPRemove
 		}
 	}
 
