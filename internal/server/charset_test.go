@@ -41,7 +41,7 @@ func TestTextResponsesNameCharset(t *testing.T) {
 	}
 	check("anonymous", anon, []string{
 		"/healthz", "/login", "/denied", "/welcome", "/code.js", "/pow-worker.js",
-		"/passkey.js", "/totp", "/logout", "/no-such-page", "/admin/search.json?q=x",
+		"/passkey.js", "/totp", "/_backbar/sign-out", "/no-such-page", "/admin/search.json?q=x",
 	})
 	for who, c := range map[string]*client{"anonymous": anon, "admin": admin} {
 		for _, p := range []string{"/logo.img", "/admin/break/preview.svg"} {

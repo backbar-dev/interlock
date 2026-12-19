@@ -321,7 +321,7 @@ func TestSmokeSessionInvisibleToPages(t *testing.T) {
 	a := mintSmoke(t, srv)
 	smoke := smokeClient(t, srv, a)
 	nobody := newClient(t, srv.Handler())
-	for _, path := range []string{"/", "/welcome", signedInPath, "/sessions", "/passkeys", "/account/delete", "/denied", "/denied?rp=1", "/admin/", "/admin/sessions", "/logout", "/totp"} {
+	for _, path := range []string{"/", "/welcome", signedInPath, "/sessions", "/passkeys", "/account/delete", "/denied", "/denied?rp=1", "/admin/", "/admin/sessions", "/account/session", "/totp"} {
 		got, want := smoke.get(path, nil), nobody.get(path, nil)
 		if got.Code != want.Code || got.Header().Get("Location") != want.Header().Get("Location") {
 			t.Errorf("%s with the smoke cookie = %d to %q, without a cookie = %d to %q", path, got.Code, got.Header().Get("Location"), want.Code, want.Header().Get("Location"))

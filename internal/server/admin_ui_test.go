@@ -179,7 +179,7 @@ func TestLogoutClearsNotice(t *testing.T) {
 	srv, sender := testServer(t)
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "admin@example.com", nil)
-	rec := c.postForm("/logout", url.Values{})
+	rec := c.postForm("/_backbar/sign-out", url.Values{})
 	if !strings.Contains(strings.Join(rec.Header().Values("Set-Cookie"), "\n"), "admin_notice=;") {
 		t.Errorf("logout did not clear the notice cookie: %q", rec.Header().Values("Set-Cookie"))
 	}

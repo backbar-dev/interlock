@@ -38,7 +38,8 @@ env:
       # the scan depends on.
       excludePaths:
         # Sign-out: GET shows the confirmation, POST ends the session.
-        - "https://auth\\.e2e\\.test/logout.*"
+        - "https://auth\\.e2e\\.test/account/session.*"
+        - "https://auth\\.e2e\\.test/_backbar/sign-out.*"
         # Ending one of one's own sessions, and signing out everywhere else.
         - "https://auth\\.e2e\\.test/sessions/end-.*"
         # Deleting one's own account (GET is the confirmation page).

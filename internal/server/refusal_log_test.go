@@ -44,7 +44,7 @@ func TestRefusalsAreLogged(t *testing.T) {
 		t.Fatalf("a reader without the role = %d to %q", rec.Code, rec.Header().Get("Location"))
 	}
 	cross := map[string]string{"Origin": "https://evil.example.org", "Sec-Fetch-Site": "cross-site"}
-	if rec := reader.postWith("/logout", url.Values{}, cross); rec.Code != http.StatusForbidden {
+	if rec := reader.postWith("/_backbar/sign-out", url.Values{}, cross); rec.Code != http.StatusForbidden {
 		t.Fatalf("a cross-origin sign-out = %d", rec.Code)
 	}
 	const badToken = "not-the-form-token-0123456789abcdef"
@@ -67,7 +67,7 @@ func TestRefusalsAreLogged(t *testing.T) {
 
 	for kind, want := range map[string][]string{
 		refusedRole:           {`refused (role): the reader holds no role in the app that admits them app=canteen client=10.0.0.1 email=nurse@example.com host=canteen.example.com reader=person role=admin`},
-		refusedOrigin:         {`refused (origin): a post from another origin client=10.0.0.1 origin=https://evil.example.org route=POST /logout sec_fetch_site=cross-site`},
+		refusedOrigin:         {`refused (origin): a post from another origin client=10.0.0.1 origin=https://evil.example.org route=POST /_backbar/sign-out sec_fetch_site=cross-site`},
 		refusedAdminOrigin:    {`refused (admin origin): a post from another origin client=10.0.0.1 origin=https://evil.example.org route=POST /admin/sessions/end`},
 		refusedAdminFormToken: {`refused (admin form token): the form token is missing, expired or not this session's client=10.0.0.1 route=POST /admin/sessions/end`, `route=POST /admin/invitations/{id}/resend`},
 		refusedDots:           {`refused (dot segment): a guard the app roles manifest does not allow app=notebook client=10.0.0.1 host=notebook.example.com problem=the path has a dot segment role=user`},
@@ -95,7 +95,7 @@ func TestRefusalsAreLogged(t *testing.T) {
 // minute, and one address at most refusalLogPerClient of them, so it cannot
 // fill the disk; the next window's first line counts those left out, from
 // when the window began, and so does the flush at shutdown. A flood of one
-// kind silences no other, and a flood of anonymous posts to /logout does
+// kind silences no other, and a flood of anonymous posts to /_backbar/sign-out does
 // not silence an admin page's refusal.
 func TestRefusalLogIsBounded(t *testing.T) {
 	// Standard build only: uses the admin pages, which the demonstration build does not route.
@@ -110,13 +110,13 @@ func TestRefusalLogIsBounded(t *testing.T) {
 		return map[string]string{"Origin": "https://evil.example.org", "Sec-Fetch-Site": "cross-site", "X-Forwarded-For": ip}
 	}
 	for range 3 * refusalLogPerClient {
-		anon.postWith("/logout", url.Values{}, from("198.51.100.1"))
+		anon.postWith("/_backbar/sign-out", url.Values{}, from("198.51.100.1"))
 	}
 	if n := len(refusalLines(t, logs, refusedOrigin)); n != refusalLogPerClient {
 		t.Fatalf("one address: %d lines for %d refusals, want %d", n, 3*refusalLogPerClient, refusalLogPerClient)
 	}
 	for i := range 3 * refusalLogBurst {
-		anon.postWith("/logout", url.Values{}, from(fmt.Sprintf("198.51.100.%d", 10+i)))
+		anon.postWith("/_backbar/sign-out", url.Values{}, from(fmt.Sprintf("198.51.100.%d", 10+i)))
 	}
 	if n := len(refusalLines(t, logs, refusedOrigin)); n != refusalLogBurst {
 		t.Fatalf("many addresses: %d lines in a minute, want %d", n, refusalLogBurst)
@@ -133,14 +133,14 @@ func TestRefusalLogIsBounded(t *testing.T) {
 	}
 	left := 3*refusalLogPerClient + 3*refusalLogBurst - refusalLogBurst
 	clock = clock.Add(refusalLogWindow)
-	anon.postWith("/logout", url.Values{}, from("198.51.100.1"))
+	anon.postWith("/_backbar/sign-out", url.Values{}, from("198.51.100.1"))
 	lines := refusalLines(t, logs, refusedOrigin)
 	want := fmt.Sprintf(" unlogged=%d unlogged_since=2026-12-06T01:02:03Z", left)
 	if len(lines) != refusalLogBurst+1 || !strings.HasSuffix(lines[len(lines)-1], want) {
 		t.Errorf("the next window's first line = %q, want it to end %q", lines[len(lines)-1], want)
 	}
 	for range refusalLogPerClient + 2 {
-		anon.postWith("/logout", url.Values{}, from("198.51.100.1"))
+		anon.postWith("/_backbar/sign-out", url.Values{}, from("198.51.100.1"))
 	}
 	srv.FlushRefusals()
 	want = "WARN refused (origin): more refusals were not logged unlogged=3 unlogged_since=2026-12-06T01:03:03Z"
@@ -161,7 +161,7 @@ func TestRefusalLogStripsLineBreaks(t *testing.T) {
 	logs := proclogtest.Capture(t)
 	anon := newClient(t, srv.Handler())
 	forged := "https://evil.example.org\r\nrefused (forged): admin signed in x\x00"
-	anon.postWith("/logout", url.Values{}, map[string]string{"Origin": forged, "Sec-Fetch-Site": "cross-site\n" + strings.Repeat("x", 500)})
+	anon.postWith("/_backbar/sign-out", url.Values{}, map[string]string{"Origin": forged, "Sec-Fetch-Site": "cross-site\n" + strings.Repeat("x", 500)})
 	lines := refusalLines(t, logs, refusedOrigin)
 	if len(lines) != 1 || len(refusalLines(t, logs, "forged")) != 0 || !strings.Contains(lines[0], ` origin=https://evil.example.org  refused (forged): admin signed in x  `) || strings.Count(logs.String(), "\n") != 1 {
 		t.Fatalf("lines = %q, want one line holding the whole value", strings.Split(logs.String(), "\n"))

@@ -25,7 +25,7 @@
 <form class="secondary" method="post" action="/invite/send"><input type="hidden" name="token" value="{{.Token}}">{{template "pow-send" .PoW}}<button type="submit" class="secondary">{{.NewCode}}</button></form>{{end}}
 {{else}}
 {{if .Token}}<form method="post" action="/invite/send"><input type="hidden" name="token" value="{{.Token}}"><button type="submit">{{.SendCode}}</button></form>{{end}}
-{{if .SignOut}}<form method="post" action="/logout"><button type="submit">{{.Button}}</button></form>
+{{if .SignOut}}<form method="post" action="/_backbar/sign-out"><button type="submit">{{.Button}}</button></form>
 {{else if .Href}}<a class="btn" href="{{.Href}}">{{.Button}}</a>{{end}}
 {{end}}
 {{end}}

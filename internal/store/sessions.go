@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -48,13 +49,11 @@ type SessionStore interface {
 	UpdateSession(ctx context.Context, s Session) error
 	// TouchSession records when a session was last seen.
 	TouchSession(ctx context.Context, id int64, at time.Time) error
-	// DeleteSessions deletes the sessions with these IDs.
-	DeleteSessions(ctx context.Context, ids []int64) error
+	// DeleteSessions deletes these sessions and records any sign-out
+	// marks together. A rotation leaves its own token unmarked.
+	DeleteSessions(ctx context.Context, ids []int64, ended ...EndedSession) error
 	// ListSessions returns every session that has not expired at now.
 	ListSessions(ctx context.Context, now time.Time) ([]Session, error)
-	// RecordEndedSessions records sessions as ended rather than expired
-	// (ended_sessions.go).
-	RecordEndedSessions(ctx context.Context, xs []EndedSession) error
 	// ListEndedSessions returns the records of ended sessions that would
 	// not yet have expired at now, by token hash.
 	ListEndedSessions(ctx context.Context, now time.Time) (map[string]EndedSession, error)
@@ -129,8 +128,8 @@ func (s *SQLite) TouchSession(ctx context.Context, id int64, at time.Time) error
 	return err
 }
 
-// DeleteSessions deletes the sessions with these IDs, in one statement.
-func (s *SQLite) DeleteSessions(ctx context.Context, ids []int64) error {
+// DeleteSessions commits the sign-out marks only if deletion succeeds.
+func (s *SQLite) DeleteSessions(ctx context.Context, ids []int64, ended ...EndedSession) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -138,8 +137,23 @@ func (s *SQLite) DeleteSessions(ctx context.Context, ids []int64) error {
 	for i, id := range ids {
 		args[i] = id
 	}
-	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id IN (?`+strings.Repeat(",?", len(ids)-1)+`)`, args...)
-	return err
+	query := `DELETE FROM sessions WHERE id IN (?` + strings.Repeat(",?", len(ids)-1) + `)`
+	if len(ended) == 0 {
+		_, err := s.db.ExecContext(ctx, query, args...)
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	if err := recordEndings(ctx, tx, ended); err != nil {
+		return fmt.Errorf("%w: %w", ErrEndRecord, err)
+	}
+	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ListSessions returns every session that has not expired at now.

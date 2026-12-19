@@ -147,7 +147,7 @@ func TestEndingASessionNeedsARecentSignIn(t *testing.T) {
 			t.Errorf("a stale Your sessions does not link through sign-in to %s", want)
 		}
 	}
-	if !strings.Contains(page, `href="/logout"`) {
+	if !strings.Contains(page, `href="/account/session"`) {
 		t.Error("a stale Your sessions has lost its sign-out link")
 	}
 	for q, want := range map[string]string{
@@ -212,11 +212,11 @@ func TestSignOutEverywhereNeedsARecentSignIn(t *testing.T) {
 	loginAs(t, desk, sender, "amy@example.com", nil)
 	advance(clock, staleAfter)
 
-	back := "https://auth.example.com/logout?rd=" + url.QueryEscape(closedHostRD)
-	if !strings.Contains(laptop.get("/logout?rd="+url.QueryEscape(closedHostRD), nil).Body.String(), `name="everywhere"`) {
+	back := "https://auth.example.com/account/session?rd=" + url.QueryEscape(closedHostRD)
+	if !strings.Contains(laptop.get("/account/session?rd="+url.QueryEscape(closedHostRD), nil).Body.String(), `name="everywhere"`) {
 		t.Error("a stale sign-out page has no Sign out on every device button")
 	}
-	rec := laptop.postForm("/logout", url.Values{"everywhere": {"1"}, "rd": {closedHostRD}})
+	rec := laptop.postForm("/_backbar/sign-out", url.Values{"everywhere": {"1"}, "rd": {closedHostRD}})
 	if rec.Code != http.StatusFound || rec.Header().Get("Location") != reauthTo(back, whyEverywhere) {
 		t.Errorf("stale sign out on every device = %d to %q, want the sign-in page returning to %s", rec.Code, rec.Header().Get("Location"), back)
 	}
@@ -232,7 +232,7 @@ func TestSignOutEverywhereNeedsARecentSignIn(t *testing.T) {
 	}
 
 	// Signing out this browser alone needs no recent sign-in.
-	if rec := desk.postForm("/logout", url.Values{}); rec.Code != http.StatusFound || strings.Contains(rec.Header().Get("Location"), "rd=") {
+	if rec := desk.postForm("/_backbar/sign-out", url.Values{}); rec.Code != http.StatusFound || strings.Contains(rec.Header().Get("Location"), "rd=") {
 		t.Errorf("stale sign-out = %d to %q", rec.Code, rec.Header().Get("Location"))
 	}
 	if liveCount(srv, "amy@example.com") != 1 {
@@ -243,7 +243,7 @@ func TestSignOutEverywhereNeedsARecentSignIn(t *testing.T) {
 	if rec := signInTowards(t, laptop, sender, "amy@example.com", back); rec.Header().Get("Location") != back {
 		t.Fatalf("re-sign-in went to %q, want %q", rec.Header().Get("Location"), back)
 	}
-	laptop.postForm("/logout", url.Values{"everywhere": {"1"}, "rd": {closedHostRD}})
+	laptop.postForm("/_backbar/sign-out", url.Values{"everywhere": {"1"}, "rd": {closedHostRD}})
 	if n := liveCount(srv, "amy@example.com"); n != 0 {
 		t.Errorf("%d sessions left after signing out on every device", n)
 	}
@@ -269,7 +269,7 @@ func TestStaleSignOutEverywhereSignsOutThisBrowser(t *testing.T) {
 	srv.store = fs
 
 	fs.fail.Store(true)
-	rec := c.postForm("/logout", url.Values{"everywhere": {"1"}})
+	rec := c.postForm("/_backbar/sign-out", url.Values{"everywhere": {"1"}})
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Location") != "" || len(rec.Header().Values("Set-Cookie")) != 0 {
 		t.Errorf("a failed stale press = %d to %q, cookies %q; want 503, the cookie kept", rec.Code, rec.Header().Get("Location"), rec.Header().Values("Set-Cookie"))
 	}
@@ -278,8 +278,8 @@ func TestStaleSignOutEverywhereSignsOutThisBrowser(t *testing.T) {
 	}
 
 	fs.fail.Store(false)
-	rec = c.postForm("/logout", url.Values{"everywhere": {"1"}})
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != reauthTo("https://auth.example.com/logout", whyEverywhere) {
+	rec = c.postForm("/_backbar/sign-out", url.Values{"everywhere": {"1"}})
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != reauthTo("https://auth.example.com/account/session", whyEverywhere) {
 		t.Errorf("a stale press = %d to %q", rec.Code, rec.Header().Get("Location"))
 	}
 	var cleared, marked bool
@@ -321,7 +321,7 @@ func TestStaleRequestsSendNoEmail(t *testing.T) {
 	laptop.postForm("/sessions/end-one", url.Values{"csrf": {csrf}, "id": {strconv.FormatInt(sessionID(t, srv, phone), 10)}})
 	laptop.postForm("/sessions/end-others", url.Values{"csrf": {csrf}})
 	g.postForm(accountDeletePath, url.Values{"csrf": {gcsrf}})
-	laptop.postForm("/logout", url.Values{"everywhere": {"1"}})
+	laptop.postForm("/_backbar/sign-out", url.Values{"everywhere": {"1"}})
 	time.Sleep(300 * time.Millisecond) // notices are sent off the request
 	sender.mu.Lock()
 	n := len(sender.notices)
@@ -465,7 +465,7 @@ func TestGatewayPagesAreOpenWhileGuestsHoldARole(t *testing.T) {
 	srv, sender := guestServer(t) // DEFAULT_REDIRECT is closed to guests
 	testGuardApp(t, srv, "closed")
 	mustAssign(t, srv, store.RoleAssignment{App: "closed", Role: "user", Kind: store.AssignPerson, Ref: "p@elsewhere.org", How: store.AssignedByAdmin})
-	logoutURL := "https://auth.example.com/logout?rd=" + url.QueryEscape(closedHostRD)
+	logoutURL := "https://auth.example.com/account/session?rd=" + url.QueryEscape(closedHostRD)
 	for _, rd := range []string{confirmOthersURL, logoutURL, deleteURL, "https://auth.example.com/passkeys"} {
 		if !requestCodeAt(t, srv, sender, newClient(t, srv.Handler()), strangerAddr, rd) {
 			t.Errorf("a signed-out stranger was sent no code towards %q", rd)
@@ -545,8 +545,8 @@ func TestStaleGuestSignsOutEverywhere(t *testing.T) {
 	loginGuest(t, g, sender, strangerAddr)
 	loginGuest(t, g2, sender, strangerAddr)
 	advance(clock, staleAfter)
-	back := "https://auth.example.com/logout"
-	if rec := g.postForm("/logout", url.Values{"everywhere": {"1"}}); rec.Header().Get("Location") != reauthTo(back, whyEverywhere) {
+	back := "https://auth.example.com/account/session"
+	if rec := g.postForm("/_backbar/sign-out", url.Values{"everywhere": {"1"}}); rec.Header().Get("Location") != reauthTo(back, whyEverywhere) {
 		t.Fatalf("a stale guest's press went to %q", rec.Header().Get("Location"))
 	}
 	if g.cookies[session.SessionCookie] != nil || liveCount(srv, strangerAddr) != 1 {
@@ -565,10 +565,10 @@ func TestStaleGuestSignsOutEverywhere(t *testing.T) {
 	if id := sessionOf(t, srv, g); id.Kind != session.KindGuest {
 		t.Errorf("the guest came back as kind %q", id.Kind)
 	}
-	if !strings.Contains(g.get("/logout", nil).Body.String(), `name="everywhere"`) {
+	if !strings.Contains(g.get("/account/session", nil).Body.String(), `name="everywhere"`) {
 		t.Fatal("the sign-out page offers no Sign out on every device")
 	}
-	g.postForm("/logout", url.Values{"everywhere": {"1"}})
+	g.postForm("/_backbar/sign-out", url.Values{"everywhere": {"1"}})
 	if n := liveCount(srv, strangerAddr); n != 0 {
 		t.Errorf("%d guest sessions left after signing out on every device", n)
 	}
@@ -628,10 +628,10 @@ func TestCardSessionSignsOutAsBefore(t *testing.T) {
 	if strings.Contains(card.get("/login?rd="+url.QueryEscape(confirmOthersURL), nil).Body.String(), `value="breakglass:`) {
 		t.Error("a card's label was filled in as an address")
 	}
-	if page := card.get("/logout", nil).Body.String(); strings.Contains(page, "/login?rd=") || strings.Contains(page, `name="everywhere"`) {
+	if page := card.get("/account/session", nil).Body.String(); strings.Contains(page, "/login?rd=") || strings.Contains(page, `name="everywhere"`) {
 		t.Error("a card's sign-out page offers Sign out on every device")
 	}
-	if rec := card.postForm("/logout", url.Values{"everywhere": {"1"}}); rec.Code != http.StatusFound || strings.Contains(rec.Header().Get("Location"), "rd=") {
+	if rec := card.postForm("/_backbar/sign-out", url.Values{"everywhere": {"1"}}); rec.Code != http.StatusFound || strings.Contains(rec.Header().Get("Location"), "rd=") {
 		t.Errorf("a card's sign-out = %d to %q", rec.Code, rec.Header().Get("Location"))
 	}
 	if liveCount(srv, "breakglass:Warehouse") != 1 {

@@ -6,9 +6,7 @@ package server
 var interlockExpected = map[string]interlockPin{
 	"Case1": {Result: "pass", Messages: []string{}},
 	"Case2": {Result: "pass", Messages: []string{}},
-	"Case3": {Result: "fail", Messages: []string{
-		"the redirect has query \"rd=%2Fdeep%2Fpage%3Fx%3D1&rqr=1\", want only rd",
-	}},
+	"Case3": {Result: "pass", Messages: []string{}},
 	"Case4": {Result: "pass", Messages: []string{}},
 	"Case5": {Result: "fail", Messages: []string{
 		"the renewal is for \"backbar-session\", want __Host-backbar-session",
