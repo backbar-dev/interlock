@@ -24,21 +24,82 @@ func guardOf(r *http.Request) policy.Guard {
 		Host:       forwardedHost(r),
 		DotSegment: hasDotSegment(r.Header.Get("X-Forwarded-Uri")),
 		OlderGuard: r.Header.Get("X-Auth-Policy") != "",
+		Readers:    readersOf(r),
+		// A guard sends one line at most; a second is refused rather than
+		// joined.
+		ReadersRepeated: len(r.Header.Values(headerReaders)) > 1,
 	}
 }
 
+// headerReaders is the kinds of reader a route admits (A10.2), which a
+// guard may send. Every guard deletes a client's copy first.
+const headerReaders = "X-Auth-Readers"
+
+// readersOf reads X-Auth-Readers: the kinds it names among person, network
+// and card. A request without the header admits people only, with no
+// network reader and no card (A10.2, revision 13). Any other word is
+// ignored, so a header that names no known kind admits nobody.
+func readersOf(r *http.Request) map[string]bool {
+	vals := r.Header.Values(headerReaders)
+	if len(vals) == 0 {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, v := range vals {
+		for k := range strings.SplitSeq(v, ",") {
+			switch k = strings.ToLower(strings.TrimSpace(k)); k {
+			case policy.ReaderPerson, policy.ReaderNetwork, policy.ReaderCard:
+				out[k] = true
+			}
+		}
+	}
+	return out
+}
+
+// declaresCardPages reports whether app declares any card page.
+func (s *Server) declaresCardPages(app string) bool {
+	a := s.appRoles.Apps[app]
+	return a != nil && len(a.CardPages) > 0
+}
+
+// notCardPage reports whether the guarded request is anything but a GET of
+// one of app's card pages, the path compared exactly, with case and with
+// no decoding, and the query left aside (A10.5).
+func (s *Server) notCardPage(r *http.Request, app string) bool {
+	if r.Header.Get("X-Forwarded-Method") != http.MethodGet {
+		return true
+	}
+	a := s.appRoles.Apps[app]
+	if a == nil {
+		return true
+	}
+	path, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Uri"), "?")
+	for _, p := range a.CardPages {
+		if p.Path == path {
+			return false
+		}
+	}
+	return true
+}
+
 // decisionInput gathers what policy.Decide reads for r: id is the session,
-// already renewed when renewed is set, or nil for a request with none, and
-// unavailable is set while the role data cannot be decided from
-// (rolesUnavailable). A request with no session at a guard that names no
-// app, or asks for a person, is sent to sign in whatever the role data
-// holds, so the role data is not read for it.
-func (s *Server) decisionInput(r *http.Request, id *session.Identity, renewed bool, unavailable bool) policy.Input {
+// already renewed when renewed is set, or nil for a request with none.
+// verify checks role data before renewing a session. Without a session
+// only a route that can admit a network needs to look up roles.
+func (s *Server) decisionInput(r *http.Request, id *session.Identity, renewed bool) policy.Input {
 	g := guardOf(r)
+	// A card is held to its app's card pages at every route of an app that
+	// declares any (A10.5). The platform's guards list card only on a
+	// card_page route; the catalogue's role gates list every kind, and at
+	// an app with no card pages a card reaches what its role reaches.
+	g.NotCardPage = s.declaresCardPages(g.App) && s.notCardPage(r, g.App)
 	rd := policy.Reader{Kind: policy.NoSession, Addr: clientAddr(r)}
-	in := policy.Input{Now: s.now(), RoleDataUnavailable: unavailable, Guard: g, Reader: rd, Manifest: s.appRoles}
-	if id == nil && (!g.Named || g.Person) {
-		return in
+	in := policy.Input{Now: s.now(), Guard: g, Reader: rd, Manifest: s.appRoles}
+	if id == nil {
+		if !g.Named || !g.Admits(policy.ReaderNetwork) {
+			return in
+		}
+		in.RoleDataUnavailable = s.rolesUnavailable(r.Context())
 	}
 	st := s.roleData(r.Context())
 	if id != nil {
@@ -88,7 +149,7 @@ func (s *Server) decisionInput(r *http.Request, id *session.Identity, renewed bo
 // added them to a list: when they have changed, the session is renewed with
 // them and decided a second time.
 func (s *Server) admitSession(w http.ResponseWriter, r *http.Request, id *session.Identity, now time.Time, renewed bool) {
-	d := policy.Decide(s.decisionInput(r, id, renewed, false))
+	d := policy.Decide(s.decisionInput(r, id, renewed))
 	// A guest's or member's groups without the lists that have become staff
 	// only, which the recheck compares.
 	id.Groups = d.Groups
@@ -107,7 +168,7 @@ func (s *Server) admitSession(w http.ResponseWriter, r *http.Request, id *sessio
 			if !s.renewSessionWith(w, r, id, now, groups) {
 				return
 			}
-			d = policy.Decide(s.decisionInput(r, id, true, false))
+			d = policy.Decide(s.decisionInput(r, id, true))
 		}
 	}
 	s.carryOut(w, r, id, d, now)

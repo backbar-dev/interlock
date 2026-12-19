@@ -10,6 +10,6 @@
     - TestDecideExhaustively
     - TestDecideReferenceTable
   find: |
-    		if !g.Named || g.Person {
+    if g.Person && kind != ReaderPerson {
   replace: |
-    		if !g.Named {
+    if g.Person && kind == ReaderCard {

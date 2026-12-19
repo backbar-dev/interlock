@@ -274,9 +274,9 @@ the browser which kind of reader they let in, in a response header:
 break-glass card answered in an app other than its own), and `card` for a
 break-glass card in its own app. The gateway decides the value and sends it to
 Caddy as `Remote-Reader`; every guard deletes a client's copy of either name.
-The gates send `X-Reader` only when the gateway's value is one of those three,
-so in front of an older gateway it is absent, which a site reads as unknown. A
-static site reads it in its service worker to decide what it may keep on the
+Every gate admits a request only when the gateway's value is one of the kinds
+the gate named, so in front of a gateway too old to send it no gate serves the
+page. A static site reads it in its service worker to decide what it may keep on the
 device. The header names nobody, but it does tell the browser how its request
 was let in: a deliberate, minor disclosure.
 
@@ -807,13 +807,20 @@ headers and Caddy's own `X-Forwarded-For`, `-Proto` and `-Host`.
 
 **Version 6.** This release ships guard contract 6 and needs 6, because the
 gateway no longer reads the earlier shared session cookie. Version 6 changes
-three things. Every guard, after `strip_client_identity`, and `public_route`,
+seven things. Every guard, after `strip_client_identity`, and `public_route`,
 last, send `/_backbar`, and every path under it, to the gateway
 (`backbar_paths`). Every renewal matcher names
 `__Host-backbar-session`, and `backbar-session` without TLS. Both strips also
 remove `__Host-backbar-session` and `__Host-backbar-state`, and their names
 without TLS, so that neither an address's session nor a hand-off's state
-reaches an app.
+reaches an app. The role gate and the person gate also pass the gateway's
+`Remote-Reader` to the app, so that an app can tell a person from a network
+or a card. `strip_client_identity` deletes a client's `X-Auth-Readers` by
+name, as it already did under `X-Auth-*`. The role gates send
+`X-Auth-Readers: person,network,card` and the person gate sends `person`,
+because the gateway reads a request without the header as one for people
+only, with no network reader and no card. Every gate admits a request only
+when the gateway's `Remote-Reader` is one of the kinds the gate named.
 
 #### Rotating the data key
 

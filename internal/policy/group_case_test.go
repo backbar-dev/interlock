@@ -36,7 +36,7 @@ func TestWithoutStaffOnlyFoldsTheSessionsCase(t *testing.T) {
 // admitted as editor.
 func TestMixedCaseStaffOnlyList(t *testing.T) {
 	m := testManifestParsed(t)
-	guard := Guard{Named: true, App: "lab", Role: "editor", Host: "lab.example.com"}
+	guard := Guard{Readers: allKinds, Named: true, App: "lab", Role: "editor", Host: "lab.example.com"}
 	for _, tc := range []struct {
 		name   string
 		reader Reader

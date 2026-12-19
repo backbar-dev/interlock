@@ -48,7 +48,8 @@ func serverWithRoles(t testing.TB, networks, manifest string) (*Server, *capture
 	})
 }
 
-// roleGuard is the headers a role guard on the app's own host sends.
+// roleGuard is what the catalogue's role gate sends for app and role; the
+// test client adds its X-Auth-Readers (asGate).
 func roleGuard(app, role string) map[string]string {
 	h := map[string]string{"X-Auth-App": app, "X-Forwarded-Host": app + ".example.com"}
 	if role != "" {
@@ -56,6 +57,9 @@ func roleGuard(app, role string) map[string]string {
 	}
 	return h
 }
+
+// allReaders is the X-Auth-Readers the catalogue's role gates send.
+const allReaders = "person,network,card"
 
 func mustAssign(t testing.TB, srv *Server, a store.RoleAssignment) {
 	t.Helper()
@@ -260,6 +264,7 @@ func TestNetworkNeedsAForwardedAddress(t *testing.T) {
 		}
 		req.RemoteAddr = "10.1.2.3:5000"
 		rec := httptest.NewRecorder()
+		asGate(req)
 		srv.Handler().ServeHTTP(rec, req)
 		return rec
 	}

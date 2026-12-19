@@ -187,8 +187,7 @@ func (s *Server) verify(w http.ResponseWriter, r *http.Request, now time.Time) (
 	// the role data cannot be relied on (rolesUnavailable: never read, or
 	// past outageCeiling), no network is admitted from memory, and the
 	// request is answered 503, as a session's would be.
-	g := guardOf(r)
-	d := policy.Decide(s.decisionInput(r, nil, false, g.Named && !g.Person && s.rolesUnavailable(r.Context())))
+	d := policy.Decide(s.decisionInput(r, nil, false))
 	if d.Outcome != policy.SignIn {
 		s.carryOut(w, r, nil, d, now)
 		return

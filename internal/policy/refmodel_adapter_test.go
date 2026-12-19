@@ -44,7 +44,7 @@ func toInput(t testing.TB, c Case) policy.Input {
 	g := c.Guard
 	return policy.Input{
 		Now: c.Now, RoleDataUnavailable: c.Unavailable,
-		Guard:    policy.Guard{Named: g.Named, App: g.App, Role: g.Role, Person: g.Person, Host: g.Host, DotSegment: g.DotSegment, OlderGuard: g.OlderGuard},
+		Guard:    policy.Guard{Readers: allKindsExt, Named: g.Named, App: g.App, Role: g.Role, Person: g.Person, Host: g.Host, DotSegment: g.DotSegment, OlderGuard: g.OlderGuard},
 		Reader:   rd,
 		Manifest: manifestFor(t, c.Apps),
 		Grants:   policy.Grants{Assignments: as, Domains: c.Domains, Networks: c.Networks, StaffOnly: refgen.StaffOnlyLists(c.Grants)},

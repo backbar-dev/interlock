@@ -624,6 +624,10 @@ func TestChain(t *testing.T) {
 		if got := h.Get("Remote-User"); got != "alice@example.org" {
 			t.Errorf("app saw Remote-User %q", h["Remote-User"])
 		}
+		// The role gate passes the gateway's reader kind (A10.2).
+		if got := h["Remote-Reader"]; len(got) != 1 || got[0] != "person" {
+			t.Errorf("app saw Remote-Reader %q, want exactly person", got)
+		}
 		// The app receives the gateway's assertion of the same identity, and
 		// never the client's.
 		appGotAssertion(t, "alice at the app, with a forged assertion", h, "e2e-app", "person")
@@ -1072,10 +1076,15 @@ func TestChain(t *testing.T) {
 		if got := h.Get("Remote-Groups"); got != "" {
 			t.Errorf("app saw Remote-Groups %q, want none", got)
 		}
-		for _, k := range []string{"X-Auth-App", "X-Auth-Role", "Remote-Reader", "X-Reader"} {
+		for _, k := range []string{"X-Auth-App", "X-Auth-Role", "X-Reader"} {
 			if v := h.Get(k); v != "" {
 				t.Errorf("the client's %s reached the app: %q", k, v)
 			}
+		}
+		// The gate passes the gateway's own Remote-Reader (guard contract 6),
+		// never the client's.
+		if got := h["Remote-Reader"]; len(got) != 1 || got[0] != "person" {
+			t.Errorf("app saw Remote-Reader %q, want exactly the gateway's [person]", got)
 		}
 		if c := strings.Join(h["Cookie"], ";"); strings.Contains(c, cookieKey) {
 			t.Errorf("the session cookie reached the app: %s", c)
@@ -1102,20 +1111,28 @@ func TestChain(t *testing.T) {
 		if got := alice.get("https://roles."+domain+"/", nil).header.Values("X-Reader"); len(got) != 0 {
 			t.Errorf("the role guard sent X-Reader %q to the browser", got)
 		}
-		// In front of a gateway too old to send Remote-Reader, the role gate
-		// serves the page with no X-Reader, and the person gate never serves
-		// the page: its 2xx matches no handler.
-		page := newBrowser(t).get("https://oldstatic."+domain+"/", nil)
-		if page.status != http.StatusOK || !strings.Contains(page.body, "Caddy") || len(page.header.Values("X-Reader")) != 0 {
-			t.Errorf("role gate before an old gateway: %d, X-Reader %q, body %.80q", page.status, page.header.Values("X-Reader"), page.body)
-		}
-		closed := newBrowser(t).get("https://oldperson."+domain+"/", map[string]string{"Remote-Reader": "person"})
-		if strings.Contains(closed.body, "Caddy") || len(closed.header.Values("X-Reader")) != 0 {
-			t.Errorf("person gate before an old gateway served the page: %d, X-Reader %q, body %.80q", closed.status, closed.header.Values("X-Reader"), closed.body)
-		}
 		// No session: the person gate sends the visitor to sign in.
 		if r := newBrowser(t).get("https://person."+domain+"/", map[string]string{"X-Auth-Require": "nobody"}); !strings.HasPrefix(r.location(), authHost+"/login?") {
 			t.Errorf("the person gate without a session: %d to %q, want sign-in", r.status, r.location())
+		}
+	})
+
+	t.Run("an old gateway cannot open a gate or send identity to the browser", func(t *testing.T) {
+		if os.Getenv("E2E_GATEWAY_VAR") == "" {
+			t.Skip("the catalogue under test names its gateway directly")
+		}
+		// A client-supplied reader cannot rescue an old gateway's 200.
+		// Only the gateway's reply may reach the browser, without identity.
+		for _, site := range []string{"oldapp", "oldstatic", "oldperson"} {
+			r := newBrowser(t).get("https://"+site+"."+domain+"/", map[string]string{"Remote-Reader": "person"})
+			if r.status != http.StatusOK || r.body != "old-gateway" {
+				t.Errorf("%s: expected the old gateway's 200, got %d with body %.80q", site, r.status, r.body)
+			}
+			for key := range r.header {
+				if strings.HasPrefix(strings.ToLower(key), "remote-") || strings.EqualFold(key, "X-Reader") {
+					t.Errorf("%s: gateway header %s reached the browser", site, key)
+				}
+			}
 		}
 	})
 
@@ -1206,8 +1223,15 @@ func TestChain(t *testing.T) {
 			}
 		}
 
-		// Through the static gates: a card is a card to the role gate, and
-		// the person gate refuses it, whatever the client sends.
+		// The warehouse declares card pages, so a card is held to them on
+		// every route, even where the guard names all three readers (A10.5).
+		if r := desk.get("https://warehouse."+domain+"/elsewhere", nil); !strings.HasPrefix(r.location(), authHost+"/denied?") || strings.Contains(r.body, "Hostname:") {
+			t.Errorf("a card with the User role away from the card pages: %d to %q, want no access", r.status, r.location())
+		}
+
+		// Through the static gates: a card is a card to the role gate, at
+		// the front page, which is a card page, and the person gate refuses
+		// it, whatever the client sends.
 		r := desk.get("https://warehousestatic."+domain+"/", map[string]string{"X-Reader": "person"})
 		if got := r.header.Values("X-Reader"); r.status != http.StatusOK || len(got) != 1 || got[0] != "card" {
 			t.Errorf("a card with the User role at the role gate: %d, X-Reader %q, want 200 and exactly [card]", r.status, got)
@@ -1254,6 +1278,17 @@ func TestChain(t *testing.T) {
 		r = alice.get("https://go."+domain+"/somewhere?x=1", forged)
 		if r.status != http.StatusFound || r.location() != "https://example.org/somewhere?x=1" {
 			t.Errorf("redirect for a holder: %d to %q", r.status, r.location())
+		}
+		// A client's X-Auth-Readers is replaced by each gate's own: naming
+		// only card would refuse Alice if it reached the gateway.
+		readers := map[string]string{"X-Auth-Readers": "card"}
+		for _, host := range []string{"roles", "static", "person"} {
+			if r := alice.get("https://"+host+"."+domain+"/", readers); r.status != http.StatusOK {
+				t.Errorf("%s with a client's X-Auth-Readers: %d to %q, want 200", host, r.status, r.location())
+			}
+		}
+		if r := alice.get("https://go."+domain+"/", readers); r.status != http.StatusFound || r.location() != "https://example.org/" {
+			t.Errorf("go with a client's X-Auth-Readers: %d to %q", r.status, r.location())
 		}
 		// A role the guard does not name, sent by the client, opens nothing:
 		// the administrator, who holds no role in the app, is still refused.

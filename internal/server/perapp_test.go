@@ -39,7 +39,7 @@ func testGuardApp(t testing.TB, srv *Server, name string) {
 
 // guardFor is the headers a role guard for app's user role sends.
 func guardFor(app string) map[string]string {
-	return map[string]string{"X-Auth-App": app, "X-Forwarded-Host": app + ".example.com"}
+	return roleGuard(app, "")
 }
 
 // anyGuard is a role guard whose User role is held by guests, so it admits

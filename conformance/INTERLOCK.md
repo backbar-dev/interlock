@@ -36,6 +36,6 @@ On this draft, 12 of 26 cases pass, 12 fail and 2 skip.
 | 21 Open redirect | expected failure | The adapter lacks the Mint hook. |
 | 22 Sign-out method | pass | GET and cross-origin POST cannot sign out. Same-origin POST can. |
 | 23 Cookie name case | pass | Cookie names are case sensitive. |
-| 24 Reader kind | expected failure | The reader restriction is missing and the adapter lacks a card session hook. |
+| 24 Reader kind | expected failure | The adapter lacks a card session hook. |
 | 25 Stable key | expected failure | The email address is still used as a key and survives account recreation. |
 | 26 No `X-Auth-Readers` | expected failure | The adapter lacks network grant and assignment hooks. |

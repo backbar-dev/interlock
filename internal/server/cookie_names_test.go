@@ -41,6 +41,7 @@ func verifyWith(srv *Server, guard map[string]string, cookie string) *httptest.R
 	if cookie != "" {
 		req.Header.Set("Cookie", cookie)
 	}
+	asGate(req)
 	rec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, req)
 	return rec

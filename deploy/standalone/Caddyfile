@@ -51,24 +51,37 @@
 		header_up X-Forwarded-Uri {uri}
 		header_up X-Auth-App "{args[0]}"
 		header_up X-Auth-Role "{args[1]}"
+		header_down -Remote-*
+		header_up X-Auth-Readers "person,network,card"
 		@renewed {
 			status 2xx
 			header Set-Cookie backbar-session=*
 			header Set-Cookie __Host-backbar-session=*
+
+			header Remote-Reader person
+			header Remote-Reader network
+			header Remote-Reader card
 		}
 		handle_response @renewed {
 			request_header Remote-User {http.reverse_proxy.header.Remote-User}
 			request_header Remote-Email {http.reverse_proxy.header.Remote-Email}
 			request_header Remote-Roles {http.reverse_proxy.header.Remote-Roles}
+			request_header Remote-Reader {http.reverse_proxy.header.Remote-Reader}
 			request_header Remote-Assertion {http.reverse_proxy.header.Remote-Assertion}
 			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
 			header +Set-Cookie {http.reverse_proxy.header.Set-Cookie}
 		}
-		@allowed status 2xx
+		@allowed {
+			status 2xx
+			header Remote-Reader person
+			header Remote-Reader network
+			header Remote-Reader card
+		}
 		handle_response @allowed {
 			request_header Remote-User {http.reverse_proxy.header.Remote-User}
 			request_header Remote-Email {http.reverse_proxy.header.Remote-Email}
 			request_header Remote-Roles {http.reverse_proxy.header.Remote-Roles}
+			request_header Remote-Reader {http.reverse_proxy.header.Remote-Reader}
 			request_header Remote-Assertion {http.reverse_proxy.header.Remote-Assertion}
 			request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}
 		}
@@ -281,6 +294,7 @@
 	request_header -X-Auth-Require
 	request_header -X-Auth-App
 	request_header -X-Auth-Role
+	request_header -X-Auth-Readers
 	# Deleted for apps written for an earlier release (see strip_public).
 	request_header -Remote-Team
 	request_header -Remote-Tenant

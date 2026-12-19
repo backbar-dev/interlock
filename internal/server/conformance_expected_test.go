@@ -57,15 +57,6 @@ var interlockExpected = map[string]interlockPin{
 	"Case22": {Result: "pass", Messages: []string{}},
 	"Case23": {Result: "pass", Messages: []string{}},
 	"Case24": {Result: "fail", Messages: []string{
-		"a signed-in person on a route that admits card: admitted with 200",
-		"a signed-in person on a route that admits card: the refusal carries Remote-* headers",
-		"a signed-in person on a route that admits card: want 403 or a denied page, never sign-in, got 200 \"\"",
-		"a signed-in person on a route that admits network,card: admitted with 200",
-		"a signed-in person on a route that admits network,card: the refusal carries Remote-* headers",
-		"a signed-in person on a route that admits network,card: want 403 or a denied page, never sign-in, got 200 \"\"",
-		"a signed-in person on a route that admits network: admitted with 200",
-		"a signed-in person on a route that admits network: the refusal carries Remote-* headers",
-		"a signed-in person on a route that admits network: want 403 or a denied page, never sign-in, got 200 \"\"",
 		"the service declares cards, but its World has no CardSession hook",
 	}},
 	"Case25": {Result: "fail", Messages: []string{

@@ -62,7 +62,7 @@ func stInput(t *testing.T, m roles.Manifest, kind Kind, suspended bool) Input {
 	return Input{
 		Now:      time.Unix(1_800_000_000, 0),
 		Manifest: m,
-		Guard:    Guard{Named: true, App: "clinic", Role: "user", Host: "clinic.example.com"},
+		Guard:    Guard{Readers: allKinds, Named: true, App: "clinic", Role: "user", Host: "clinic.example.com"},
 		Reader: Reader{
 			Kind: kind, Email: stAmy, Groups: "user,ward", Addr: netip.MustParseAddr("10.0.0.1"),
 			VerifiedPasskey: true, Suspended: suspended,
@@ -114,7 +114,7 @@ func TestStandingRefusesEveryPersonKind(t *testing.T) {
 func TestStandingComesBeforeTheGuardChecks(t *testing.T) {
 	m := stManifest(t, "")
 	cases := map[string]func(*Input){
-		"no app named":         func(in *Input) { in.Guard = Guard{Host: "clinic.example.com"} },
+		"no app named":         func(in *Input) { in.Guard = Guard{Readers: allKinds, Host: "clinic.example.com"} },
 		"undeclared app":       func(in *Input) { in.Guard.App = "nowhere" },
 		"undeclared role":      func(in *Input) { in.Guard.Role = "owner" },
 		"host not the app's":   func(in *Input) { in.Guard.Host = "other.example.com" },

@@ -127,16 +127,18 @@ type testGuard struct {
 }
 
 func testGuards() []testGuard {
-	lab := func(role string) Guard { return Guard{Named: true, App: "lab", Role: role, Host: "lab.example.com"} }
+	lab := func(role string) Guard {
+		return Guard{Readers: allKinds, Named: true, App: "lab", Role: role, Host: "lab.example.com"}
+	}
 	var out []testGuard
 	for _, tg := range []testGuard{
-		{"no app", Guard{Host: "lab.example.com"}},
+		{"no app", Guard{Readers: allKinds, Host: "lab.example.com"}},
 		{"User", lab("")},
 		{"another ordinary role", lab("editor")},
 		{"a card role", lab("emergency")},
 		{"an undeclared role", lab("nope")},
-		{"an undeclared app", Guard{Named: true, App: "ghost", Host: "lab.example.com"}},
-		{"the wrong host", Guard{Named: true, App: "lab", Host: "other.example.com"}},
+		{"an undeclared app", Guard{Readers: allKinds, Named: true, App: "ghost", Host: "lab.example.com"}},
+		{"the wrong host", Guard{Readers: allKinds, Named: true, App: "lab", Host: "other.example.com"}},
 		{"a dot segment", func() Guard { g := lab(""); g.DotSegment = true; return g }()},
 		{"X-Auth-Policy", func() Guard { g := lab(""); g.OlderGuard = true; return g }()},
 	} {
@@ -439,12 +441,12 @@ func TestDecideRefusalsInOrder(t *testing.T) {
 		guard  Guard
 		want   []Refusal
 	}{
-		{Reader{Kind: Card, Email: "c", Card: &CardState{App: "other", Role: "user", Active: true}}, Guard{Named: true, App: "lab", Role: "nope", Host: "lab.example.com"},
+		{Reader{Kind: Card, Email: "c", Card: &CardState{App: "other", Role: "user", Active: true}}, Guard{Readers: allKinds, Named: true, App: "lab", Role: "nope", Host: "lab.example.com"},
 			[]Refusal{{RefusedGuard, "not in the app roles manifest"}, {RefusedGuard, "not in the app roles manifest"}}},
-		{Reader{Kind: Staff, Email: "s@staff.example"}, Guard{Host: "lab.example.com"}, []Refusal{{Kind: RefusedNoApp}}},
-		{Reader{Kind: Staff, Email: "s@staff.example"}, Guard{Named: true, App: "lab", Host: "lab.example.com"}, []Refusal{{Kind: RefusedRole}}},
-		{Reader{Kind: NoSession}, Guard{Named: true, App: "lab", Host: "lab.example.com", DotSegment: true}, []Refusal{{RefusedGuard, ProblemDotSegment}}},
-		{Reader{Kind: Card, Email: "c", Card: &CardState{App: "lab", Role: "user", Active: true}}, Guard{Named: true, App: "lab", Host: "lab.example.com", Person: true},
+		{Reader{Kind: Staff, Email: "s@staff.example"}, Guard{Readers: allKinds, Host: "lab.example.com"}, []Refusal{{Kind: RefusedNoApp}}},
+		{Reader{Kind: Staff, Email: "s@staff.example"}, Guard{Readers: allKinds, Named: true, App: "lab", Host: "lab.example.com"}, []Refusal{{Kind: RefusedRole}}},
+		{Reader{Kind: NoSession}, Guard{Readers: allKinds, Named: true, App: "lab", Host: "lab.example.com", DotSegment: true}, []Refusal{{RefusedGuard, ProblemDotSegment}}},
+		{Reader{Kind: Card, Email: "c", Card: &CardState{App: "lab", Role: "user", Active: true}}, Guard{Readers: allKinds, Named: true, App: "lab", Host: "lab.example.com", Person: true},
 			[]Refusal{{Kind: RefusedPersonOnly}}},
 	} {
 		d := Decide(Input{Now: testNow, Guard: tc.guard, Reader: tc.reader, Manifest: m, Grants: grantsFor(0, tc.reader.Email)})
@@ -462,7 +464,7 @@ func TestDecideRefusalsInOrder(t *testing.T) {
 func TestWithdrawnCardIsNeverAdmittedAsACard(t *testing.T) {
 	m := testManifestParsed(t)
 	rd := Reader{Kind: Card, Email: "Lab card 3", Addr: clientAddr, Card: &CardState{App: "lab", Role: "user", Active: false}}
-	guard := Guard{Named: true, App: "lab", Host: "lab.example.com"}
+	guard := Guard{Readers: allKinds, Named: true, App: "lab", Host: "lab.example.com"}
 	d := Decide(Input{Now: testNow, Guard: guard, Reader: rd, Manifest: m, Grants: grantsFor(gNetwork, rd.Email)})
 	if d.Outcome != Allow || d.Reader != ReaderNetwork || d.User != "" {
 		t.Errorf("withdrawn card in a network = %v as %q naming %q, want a network admission naming nobody", d.Outcome, d.Reader, d.User)
@@ -481,11 +483,11 @@ func TestWithdrawnCardIsNeverAdmittedAsACard(t *testing.T) {
 func TestPersonAssignmentAppliesToAGuestSession(t *testing.T) {
 	m := testManifestParsed(t)
 	rd := Reader{Kind: Guest, Email: "gil@outside.example", Groups: "guest", Addr: clientAddr}
-	d := Decide(Input{Now: testNow, Guard: Guard{Named: true, App: "lab", Role: "editor", Host: "lab.example.com"}, Reader: rd, Manifest: m, Grants: grantsFor(gPerson, rd.Email)})
+	d := Decide(Input{Now: testNow, Guard: Guard{Readers: allKinds, Named: true, App: "lab", Role: "editor", Host: "lab.example.com"}, Reader: rd, Manifest: m, Grants: grantsFor(gPerson, rd.Email)})
 	if d.Outcome != Allow || !slices.Equal(d.Roles, []string{"editor"}) {
 		t.Errorf("guest with a person assignment of editor = %v %v, want admitted as editor", d.Outcome, d.Roles)
 	}
-	d = Decide(Input{Now: testNow, Guard: Guard{Named: true, App: "lab", Role: "editor", Host: "lab.example.com"}, Reader: rd, Manifest: m, Grants: grantsFor(gGuests|gNetwork|gList, rd.Email)})
+	d = Decide(Input{Now: testNow, Guard: Guard{Readers: allKinds, Named: true, App: "lab", Role: "editor", Host: "lab.example.com"}, Reader: rd, Manifest: m, Grants: grantsFor(gGuests|gNetwork|gList, rd.Email)})
 	if d.Outcome == Allow {
 		t.Errorf("guest without a person assignment admitted as %v", d.Roles)
 	}

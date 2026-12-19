@@ -29,7 +29,7 @@ func passkeyInput(t *testing.T, app string, kind Kind, verified bool) Input {
 	in := Input{
 		Now:      time.Unix(1_800_000_000, 0),
 		Manifest: passkeyManifest(t),
-		Guard:    Guard{Named: true, App: app, Role: "user", Host: app + ".example.com"},
+		Guard:    Guard{Readers: allKinds, Named: true, App: app, Role: "user", Host: app + ".example.com"},
 		Reader:   Reader{Kind: kind, Addr: netip.MustParseAddr("10.0.0.1"), VerifiedPasskey: verified},
 		Grants: Grants{
 			Networks: map[string][]netip.Prefix{"ward": {netip.MustParsePrefix("10.0.0.0/8")}},
