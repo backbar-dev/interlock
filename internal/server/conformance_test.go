@@ -7,6 +7,7 @@ import (
 	"go/format"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -53,6 +54,25 @@ func (w *interlockWorld) Grant(app, email, role string) {
 	mustAssign(w.t, w.srv, store.RoleAssignment{App: app, Role: role, Kind: store.AssignPerson, Ref: email, How: store.AssignedByAdmin})
 }
 
+// The suite supplies CIDRs. Use the same name for a file grant and
+// a legacy assignment so case 17 can test them independently.
+func (w *interlockWorld) network(cidr string) string {
+	prefix := netip.MustParsePrefix(cidr).Masked()
+	name := fmt.Sprintf("net%x_%d", prefix.Addr().AsSlice(), prefix.Bits())
+	w.srv.cfg.NetworkRanges[name] = []netip.Prefix{prefix}
+	return name
+}
+
+func (w *interlockWorld) AssignNetwork(app, cidr, role string) {
+	mustAssign(w.t, w.srv, store.RoleAssignment{App: app, Role: role, Kind: store.AssignNetwork, Ref: w.network(cidr)})
+	w.srv.forgetRoles()
+}
+
+func (w *interlockWorld) GrantNetwork(app, cidr string) {
+	a := w.srv.appRoles.Apps[app]
+	a.Networks = append(a.Networks, w.network(cidr))
+}
+
 func (w *interlockWorld) Revoke(app, email, role string) {
 	w.t.Helper()
 	if err := removeRoleAssignment(context.Background(), w.srv.store, app, role, store.AssignPerson, email); err != nil {
@@ -87,6 +107,7 @@ func interlockConfig(t *testing.T) conformance.Config {
 				for _, r := range a.Roles {
 					manifest.WriteString(a.Name + "\t" + r + "\t" + strings.ToUpper(r[:1]) + r[1:] + "\t" + a.Address + "\n")
 				}
+				manifest.WriteString("@network-grant\t" + a.Name + "\t\n")
 			}
 			path := filepath.Join(t.TempDir(), "app-roles.tsv")
 			if err := os.WriteFile(path, []byte(manifest.String()), 0o600); err != nil {
@@ -94,6 +115,7 @@ func interlockConfig(t *testing.T) conformance.Config {
 			}
 			srv, _ := testServerNoStaff(t, func(c *config.Config) {
 				c.AppRolesFile = path
+				c.NetworkRanges = make(map[string][]netip.Prefix)
 				c.Domain = f.Domain
 				c.PublicURL = "https://" + f.SignInHost
 				c.CookieDomain = "." + f.Domain

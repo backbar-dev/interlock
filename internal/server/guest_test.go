@@ -359,7 +359,7 @@ func TestDeniedPageForGuest(t *testing.T) {
 	for _, want := range []string{
 		"signed in as a guest with <strong>" + strangerAddr + "</strong>",
 		"approved email address",
-		`href="https://auth.example.com/logout?rd=` + url.QueryEscape(closedHostRD) + `"`,
+		`href="https://auth.example.com/account/session?rd=` + url.QueryEscape(closedHostRD) + `"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("guest denial page missing %q:\n%s", want, body)
@@ -381,13 +381,13 @@ func TestGuestLogoutCarriesRedirect(t *testing.T) {
 	c := newClient(t, srv.Handler())
 	loginGuest(t, c, sender, strangerAddr)
 
-	rec := c.get("/logout?rd="+url.QueryEscape(closedHostRD), nil)
+	rec := c.get("/account/session?rd="+url.QueryEscape(closedHostRD), nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `name="rd" value="`+closedHostRD+`"`) {
-		t.Fatalf("GET /logout?rd for a guest should carry rd: %d", rec.Code)
+		t.Fatalf("GET /account/session?rd for a guest should carry rd: %d", rec.Code)
 	}
-	rec = c.postForm("/logout", url.Values{"rd": {closedHostRD}})
+	rec = c.postForm("/_backbar/sign-out", url.Values{"rd": {closedHostRD}})
 	if loc := rec.Header().Get("Location"); loc != "https://auth.example.com/login?rd="+url.QueryEscape(closedHostRD) {
-		t.Errorf("POST /logout = %q, want the login page with rd", loc)
+		t.Errorf("POST /_backbar/sign-out = %q, want the login page with rd", loc)
 	}
 	if c.cookies[session.SessionCookie] != nil {
 		t.Error("guest session survived sign-out")

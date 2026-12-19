@@ -21,11 +21,11 @@ type deleteFailStore struct {
 	fail atomic.Bool
 }
 
-func (f *deleteFailStore) DeleteSessions(ctx context.Context, ids []int64) error {
+func (f *deleteFailStore) DeleteSessions(ctx context.Context, ids []int64, ended ...store.EndedSession) error {
 	if f.fail.Load() {
 		return errUnreachable
 	}
-	return f.Store.DeleteSessions(ctx, ids)
+	return f.Store.DeleteSessions(ctx, ids, ended...)
 }
 
 // storedSessions counts the person's rows in the database itself.
@@ -65,7 +65,7 @@ func TestSignOutFailureKeepsThePersonSignedIn(t *testing.T) {
 
 	fs.fail.Store(true)
 	for i := range 2 { // a double submit while it fails changes nothing either
-		rec := c.postForm("/logout", url.Values{"rd": {signOutRD}})
+		rec := c.postForm("/_backbar/sign-out", url.Values{"rd": {signOutRD}})
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Fatalf("submit %d: a failed sign-out answered %d, want 503", i+1, rec.Code)
 		}
@@ -79,7 +79,7 @@ func TestSignOutFailureKeepsThePersonSignedIn(t *testing.T) {
 		for _, want := range []string{
 			"<h1>We have not signed you out</h1>",
 			"We have not been able to sign you out. Please try again in a moment.",
-			`<form method="post" action="/logout"><input type="hidden" name="rd" value="` + signOutRD + `"><button type="submit">Try again</button></form>`,
+			`<form method="post" action="/_backbar/sign-out"><input type="hidden" name="rd" value="` + signOutRD + `"><button type="submit">Try again</button></form>`,
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("submit %d: the page lacks %q:\n%s", i+1, want, body)
@@ -101,7 +101,7 @@ func TestSignOutFailureKeepsThePersonSignedIn(t *testing.T) {
 
 	// The retry posts the page's own form: rd, as the ordinary sign-out does.
 	fs.fail.Store(false)
-	rec := c.postForm("/logout", url.Values{"rd": {signOutRD}})
+	rec := c.postForm("/_backbar/sign-out", url.Values{"rd": {signOutRD}})
 	if loc := rec.Header().Get("Location"); rec.Code != http.StatusFound || loc != "https://auth.example.com/login?rd=https%3A%2F%2Fapp.example.com%2F" {
 		t.Errorf("the retry = %d to %q, want the sign-in page with rd", rec.Code, loc)
 	}
@@ -123,7 +123,7 @@ func TestSignOutFailureKeepsThePersonSignedIn(t *testing.T) {
 	// The same button pressed again, with the old cookie: harmless, and the
 	// other device stays signed in.
 	again := clientWith(t, srv, ck)
-	if rec := again.postForm("/logout", url.Values{"rd": {signOutRD}}); rec.Code != http.StatusFound {
+	if rec := again.postForm("/_backbar/sign-out", url.Values{"rd": {signOutRD}}); rec.Code != http.StatusFound {
 		t.Errorf("a second submit answered %d, want the ordinary 302", rec.Code)
 	}
 	if rec := other.get("/verify", guard); rec.Code != http.StatusOK {
@@ -147,5 +147,26 @@ func TestRefusalStillClearsTheCookieWhenTheDeleteFails(t *testing.T) {
 		if rec.Code != http.StatusFound {
 			t.Errorf("request %d: a session of an unknown kind answered %d, want a redirect to sign in", i+1, rec.Code)
 		}
+	}
+}
+
+type failEndingRecord struct{ store.Store }
+
+func (s failEndingRecord) DeleteSessions(ctx context.Context, ids []int64, ended ...store.EndedSession) error {
+	if len(ended) > 0 {
+		return store.ErrEndRecord
+	}
+	return s.Store.DeleteSessions(ctx, ids)
+}
+
+func TestAddressSignOutSurvivesMissingRecord(t *testing.T) {
+	srv, c := signedInAtTwo(t)
+	srv.store = failEndingRecord{srv.store}
+	checkAddressResult(t, postSignOut(c, "any.example.com", map[string]string{"Origin": "https://any.example.com"}))
+	if admittedAt(srv, c, "other.example.com") || storedSessions(t, srv, "amy@example.com") != 0 {
+		t.Fatal("an unavailable sign-out mark blocked revocation")
+	}
+	if markOn(t, postSignOut(c, "other.example.com", map[string]string{"Origin": "https://other.example.com"})) < 0 {
+		t.Error("the gateway lost the in-memory ending")
 	}
 }

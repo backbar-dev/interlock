@@ -205,7 +205,7 @@ func (s *Server) handlePasskeyRegister(w http.ResponseWriter, r *http.Request) {
 	s.rememberPasskeyHere(w, r, cred.ID)
 	s.recordAuth(r, id.Email, store.AuthEventPasskeyAdd, store.AuthOutcomeOK)
 	s.notifyPasskeyAdded(r, id.Email, now)
-	s.render(w, http.StatusOK, "passkey_added", pageData{Identity: id.Email, Redirect: s.loginRedirect(rd), Passkey: &passkeyPage{Next: s.passkeysURL(), Computer: ch.Computer, Text: pkText}})
+	s.render(w, http.StatusOK, "passkey_added", pageData{CSRF: s.signOutToken(w, r), Identity: id.Email, Redirect: s.loginRedirect(rd), Passkey: &passkeyPage{Next: s.passkeysURL(), Computer: ch.Computer, Text: pkText}})
 }
 
 func (s *Server) passkeyNotAdded(w http.ResponseWriter, r *http.Request, email, rd string) {

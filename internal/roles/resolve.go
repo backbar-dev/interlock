@@ -226,6 +226,20 @@ func current(a store.RoleAssignment, now time.Time) bool {
 	return a.Until.IsZero() || now.Before(a.Until)
 }
 
+// GrantsAddress reports whether a copy has a file grant covering addr.
+// Missing copies and unconfigured networks give no access.
+func (a *App) GrantsAddress(addr netip.Addr, networks map[string][]netip.Prefix) bool {
+	if a == nil {
+		return false
+	}
+	for _, name := range a.Networks {
+		if inNetwork(addr, networks[name]) {
+			return true
+		}
+	}
+	return false
+}
+
 func inNetwork(addr netip.Addr, prefixes []netip.Prefix) bool {
 	if !addr.IsValid() {
 		return false

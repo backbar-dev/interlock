@@ -258,9 +258,9 @@ func FuzzParseManifest(f *testing.F) {
 // role.
 func TestHealthClassKeepsTheCardRoles(t *testing.T) {
 	a, _ := cardApp(t)
-	Manifest{Apps: map[string]*App{a.Name: a}}.RequirePasskeyEverywhere(nil)
-	if !a.Passkey || len(a.CardPages) != 0 {
-		t.Errorf("passkey %v, card pages %v; want a passkey and no card pages", a.Passkey, a.CardPages)
+	Manifest{Apps: map[string]*App{a.Name: a}}.RequireSecondFactorEverywhere(nil)
+	if !a.SecondFactor || len(a.CardPages) != 0 {
+		t.Errorf("second factor %v, card pages %v; want the second factor and no card pages", a.SecondFactor, a.CardPages)
 	}
 	if !a.CardRole("emergency") || !a.CardRole("drills") {
 		t.Errorf("card roles = %v, want both kept", a.CardRoles)

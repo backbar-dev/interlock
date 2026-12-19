@@ -46,7 +46,7 @@ func (s *Server) adminDest(rd string) string {
 // handleStepUp is the admin door: the second step an administrator takes
 // before the admin pages or an admin-only route, with a passkey that can
 // stand in for it or with the authenticator code. Signing in never asks for
-// it, so the organisation's sites open on the first factor alone.
+// it. A health-class app can ask for it at admission (A10.4).
 //
 // An administrator with no authenticator is asked here for a setup code that
 // another administrator created, or the first-administrator code, never for

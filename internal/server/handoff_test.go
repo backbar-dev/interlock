@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/backbar-dev/interlock/internal/session"
+	"github.com/backbar-dev/interlock/internal/store"
 )
 
 // get sends one GET to an absolute URL with the client's cookies for its
@@ -142,9 +143,11 @@ func TestHandoffRefusesAnAddressElsewhere(t *testing.T) {
 // role guard's hints, and from there back through a fresh hand-off.
 func TestHandoffSendsAStrangerToSignIn(t *testing.T) {
 	srv, _ := testServer(t)
-	anyGuard(t, srv)
+	g := anyGuard(t, srv)
+	g["X-Forwarded-Uri"] = "/notes"
 	c := newClient(t, srv.Handler())
-	start := c.getURL("https://any.example.com" + startPath + "?rd=%2Fnotes&rqr=1")
+	guard := c.get("/verify", g)
+	start := c.getURL(guard.Header().Get("Location"))
 	h := c.getURL(start.Header().Get("Location"))
 	loc, err := url.Parse(h.Header().Get("Location"))
 	if err != nil || h.Code != http.StatusFound || loc.Path != "/login" {
@@ -210,7 +213,64 @@ func TestVerifyStartsAHandoff(t *testing.T) {
 	g := anyGuard(t, srv)
 	g["X-Forwarded-Uri"] = "/notes/3?a=b"
 	rec := newClient(t, srv.Handler()).get("/verify", g)
-	if want := "https://any.example.com" + startPath + "?rd=" + url.QueryEscape("/notes/3?a=b") + "&rqr=1"; rec.Code != http.StatusFound || rec.Header().Get("Location") != want {
+	if want := "https://any.example.com" + startPath + "?rd=" + url.QueryEscape("/notes/3?a=b"); rec.Code != http.StatusFound || rec.Header().Get("Location") != want {
 		t.Errorf("/verify: %d to %q, want %q", rec.Code, rec.Header().Get("Location"), want)
 	}
+	if len(rec.Header().Values("Set-Cookie")) != 0 {
+		t.Fatal("/verify wrote a cookie before the start")
+	}
+}
+
+// Visits by another browser at the same address must never affect a hint.
+// An app may list only its card pages, so an unrecorded guard can need
+// either role. Even a request for the same path cannot supply a role.
+func TestHandoffRoleHints(t *testing.T) {
+	server := func(manifest string) *Server {
+		t.Helper()
+		srv, _ := serverWithRoles(t, "", manifest)
+		assignDomains(t, srv, "enquiries", "admin", "staff", "staff.example")
+		mustAssign(t, srv, store.RoleAssignment{App: "enquiries", Role: "user", Kind: store.AssignGuests})
+		return srv
+	}
+	srv := server(testAppRoles)
+	start := func(path, want string) {
+		t.Helper()
+		origin := "https://enquiries.example.com"
+		raw := origin + startPath + "?rd=" + url.QueryEscape(path) + "&rqd=wrong.example&rqr=0&rhd=wrong.example"
+		res := newClient(t, srv.Handler()).get(raw, roleGuard("enquiries", "admin"))
+		u, err := url.Parse(res.Header().Get("Location"))
+		if err != nil || res.Code != http.StatusFound || u.Path != handoffPath || u.Query().Get("rd") != origin || !session.ValidStateHash(u.Query().Get("state")) {
+			t.Fatalf("start %q failed", path)
+		}
+		if got := hintParams(u.Query()); got != want {
+			t.Errorf("start %q: hint %q, want %q", path, got, want)
+		}
+	}
+	const path = "/inbox?view=mine"
+	start(path, "&rqr=1")
+	for _, role := range []string{"user", "admin"} {
+		g := roleGuard("enquiries", role)
+		g["X-Forwarded-Uri"] = path
+		rec := newClient(t, srv.Handler()).get("/verify", g)
+		if want := "https://enquiries.example.com" + startPath + "?rd=" + url.QueryEscape(path); rec.Code != 302 || rec.Header().Get("Location") != want {
+			t.Fatalf("%s guard: %d to %q", role, rec.Code, rec.Header().Get("Location"))
+		}
+		start(path, "&rqr=1")
+	}
+	// The declaration supplies the hint, even on a fresh browser.
+	const routes = testAppRoles +
+		"@path\tenquiries\t/admin/*\tuser\n@open\tenquiries\t/public\twelcome\n" +
+		"@path\tenquiries\t*\tadmin\n"
+	srv = server(routes)
+	start(path, "&rqd=staff.example")
+	for _, path := range []string{"/admin/x?a=1", "/ADMIN/x", "/ad%6Din/x", "/q/../admin/x", "/q//admin/x", "/public", "//invalid.example"} {
+		start(path, "&rqr=1")
+	}
+	srv = server(strings.Replace(routes, "/admin/*", "/Admin/*", 1))
+	start("/admin/x", "&rqr=1")
+	// A legacy proxy can read this as a glob and serve the guest route.
+	srv = server(strings.Replace(routes, "/admin/*", "/room[12]", 1))
+	start("/room1", "&rqr=1")
+	srv = server(strings.ReplaceAll(routes, "canteen.{$DOMAIN}", "enquiries.{$DOMAIN}"))
+	start(path, "&rqr=1")
 }

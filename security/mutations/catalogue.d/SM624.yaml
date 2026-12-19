@@ -7,12 +7,12 @@
   tests:
     - TestPkReview2GuestsGrantDoesNotOpenGuestSignInAtAPasskeyApp
   find: |
-    	if s.appRoles.Passkey(app) {
+    if s.appRoles.Apps[app].RequiresFactor() {
     		return false
     	}
     	held := roles.Held(
   replace: |
-    	if false {
+    if false {
     		return false
     	}
     	held := roles.Held(

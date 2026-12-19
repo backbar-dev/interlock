@@ -9,6 +9,6 @@
   tests:
     - TestReadersWithoutNetworkGiveAPersonNoNetworkRole
   find: |
-    	if in.Guard.Person || in.Manifest.Passkey(in.Guard.App) || !in.Guard.admits(ReaderNetwork) {
+    if in.Manifest.Apps[in.Guard.App].RequiresFactor() || !in.Guard.Admits(ReaderNetwork) {
   replace: |
-    	if in.Guard.Person || in.Manifest.Passkey(in.Guard.App) {
+    if in.Manifest.Apps[in.Guard.App].RequiresFactor() {

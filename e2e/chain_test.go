@@ -226,6 +226,19 @@ func hidden(page string) url.Values {
 	return v
 }
 
+// signOutHere submits only the first form. The second form carries
+// everywhere=1 and would hide a failure to end this one session.
+func (b *browser) signOutHere() reply {
+	b.t.Helper()
+	confirm := b.get(authHost+"/account/session", nil)
+	first, _, found := strings.Cut(confirm.body, "</form>")
+	form := hidden(first)
+	if confirm.status != http.StatusOK || !found || !strings.Contains(first, `method="post" action="/_backbar/sign-out"`) || form.Has("everywhere") {
+		b.t.Fatal("no single-session sign-out form")
+	}
+	return b.submit("/_backbar/sign-out", form)
+}
+
 // appSees parses the echo app's reply into the request headers the app was
 // given.
 func appSees(t *testing.T, r reply) http.Header {
@@ -424,7 +437,17 @@ func TestChain(t *testing.T) {
 	alice := newBrowser(t) // a member of staff at example.org
 
 	t.Run("an unauthenticated request is sent to sign in, with its destination", func(t *testing.T) {
-		r := newBrowser(t).get("https://app."+domain+"/secret?q=1", nil)
+		b := newBrowser(t)
+		b.stepHandoff = true
+		r := b.get("https://app."+domain+"/secret?q=1", nil)
+		first := "https://app." + domain + "/_backbar/start?rd=" + url.QueryEscape("/secret?q=1")
+		// This fixture adds its own cookie to every response (e2e/Caddyfile).
+		cookies := r.header.Values("Set-Cookie")
+		if r.status != http.StatusFound || r.location() != first || len(cookies) != 1 || cookies[0] != "app_own=set-by-app; Path=/" {
+			t.Fatalf("guard: %d to %q with %d cookies, want %q and only the app cookie", r.status, r.location(), len(cookies), first)
+		}
+		b.stepHandoff = false
+		r = b.get(r.location(), nil)
 		// The sign-in returns to the address's hand-off, whose state cookie
 		// holds the path (A10.3).
 		want := signInVia("https://app." + domain)
@@ -643,7 +666,7 @@ func TestChain(t *testing.T) {
 		if csp := r.header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.HasSuffix(csp, "; script-src "+authHost+"/passkey.js") || strings.Count(csp, "script-src") != 1 || strings.Contains(csp, "script-src 'self'") {
 			t.Errorf("sign-in page Content-Security-Policy = %q", csp)
 		}
-		if csp := newBrowser(t).get(authHost+"/logout", nil).header.Get("Content-Security-Policy"); strings.Contains(csp, "script-src") {
+		if csp := newBrowser(t).get(authHost+"/account/session", nil).header.Get("Content-Security-Policy"); strings.Contains(csp, "script-src") {
 			t.Errorf("a page with no passkey ceremony allows scripts: %q", csp)
 		}
 	})
@@ -1088,20 +1111,28 @@ func TestChain(t *testing.T) {
 		if got := alice.get("https://roles."+domain+"/", nil).header.Values("X-Reader"); len(got) != 0 {
 			t.Errorf("the role guard sent X-Reader %q to the browser", got)
 		}
-		// In front of a gateway too old to send Remote-Reader, neither gate
-		// serves the page: a 2xx without a reader the gate named matches no
-		// handler (guard contract 6).
-		page := newBrowser(t).get("https://oldstatic."+domain+"/", map[string]string{"Remote-Reader": "person"})
-		if strings.Contains(page.body, "Caddy") || len(page.header.Values("X-Reader")) != 0 {
-			t.Errorf("role gate before an old gateway served the page: %d, X-Reader %q, body %.80q", page.status, page.header.Values("X-Reader"), page.body)
-		}
-		closed := newBrowser(t).get("https://oldperson."+domain+"/", map[string]string{"Remote-Reader": "person"})
-		if strings.Contains(closed.body, "Caddy") || len(closed.header.Values("X-Reader")) != 0 {
-			t.Errorf("person gate before an old gateway served the page: %d, X-Reader %q, body %.80q", closed.status, closed.header.Values("X-Reader"), closed.body)
-		}
 		// No session: the person gate sends the visitor to sign in.
 		if r := newBrowser(t).get("https://person."+domain+"/", map[string]string{"X-Auth-Require": "nobody"}); !strings.HasPrefix(r.location(), authHost+"/login?") {
 			t.Errorf("the person gate without a session: %d to %q, want sign-in", r.status, r.location())
+		}
+	})
+
+	t.Run("an old gateway cannot open a gate or send identity to the browser", func(t *testing.T) {
+		if os.Getenv("E2E_GATEWAY_VAR") == "" {
+			t.Skip("the catalogue under test names its gateway directly")
+		}
+		// A client-supplied reader cannot rescue an old gateway's 200.
+		// Only the gateway's reply may reach the browser, without identity.
+		for _, site := range []string{"oldapp", "oldstatic", "oldperson"} {
+			r := newBrowser(t).get("https://"+site+"."+domain+"/", map[string]string{"Remote-Reader": "person"})
+			if r.status != http.StatusOK || r.body != "old-gateway" {
+				t.Errorf("%s: expected the old gateway's 200, got %d with body %.80q", site, r.status, r.body)
+			}
+			for key := range r.header {
+				if strings.HasPrefix(strings.ToLower(key), "remote-") || strings.EqualFold(key, "X-Reader") {
+					t.Errorf("%s: gateway header %s reached the browser", site, key)
+				}
+			}
 		}
 	})
 
@@ -1193,7 +1224,7 @@ func TestChain(t *testing.T) {
 		}
 
 		// The warehouse declares card pages, so a card is held to them on
-		// every route, even where the guard names no readers (A10.5).
+		// every route, even where the guard names all three readers (A10.5).
 		if r := desk.get("https://warehouse."+domain+"/elsewhere", nil); !strings.HasPrefix(r.location(), authHost+"/denied?") || strings.Contains(r.body, "Hostname:") {
 			t.Errorf("a card with the User role away from the card pages: %d to %q, want no access", r.status, r.location())
 		}
@@ -1456,12 +1487,14 @@ func TestChain(t *testing.T) {
 		}
 		appSees(t, b.get("https://open."+domain+"/", nil))
 		r := b.do(http.MethodPost, signOut, url.Values{}, map[string]string{"Origin": "https://app." + domain, "Sec-Fetch-Site": "same-origin"})
-		if r.status != http.StatusSeeOther {
-			t.Fatalf("sign-out from the app's page: %d", r.status)
+		if r.status != http.StatusOK || r.location() != "" || !strings.Contains(r.body, "The session has ended.") ||
+			!strings.Contains(r.body, `href="`+authHost+`/login"`) {
+			t.Fatalf("sign-out from the app's page: %d to %q", r.status, r.location())
 		}
 		for _, host := range []string{"app", "open"} {
-			if r := b.get("https://"+host+"."+domain+"/", nil); r.status == http.StatusOK && strings.Contains(r.body, "Remote-User: carol") {
-				t.Errorf("%s still admits carol after the sign-out", host)
+			origin := "https://" + host + "." + domain
+			if r := b.get(origin+"/", nil); r.status != http.StatusFound || !strings.HasPrefix(r.location(), signInVia(origin)) {
+				t.Errorf("%s after sign-out: %d to %q", host, r.status, r.location())
 			}
 		}
 	})
@@ -1518,8 +1551,7 @@ func TestChain(t *testing.T) {
 	})
 
 	t.Run("signing out ends the session for every app", func(t *testing.T) {
-		confirm := alice.get(authHost+"/logout", nil)
-		r := alice.submit("/logout", hidden(confirm.body))
+		r := alice.signOutHere()
 		if r.status != http.StatusFound {
 			t.Fatalf("sign out: %d", r.status)
 		}

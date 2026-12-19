@@ -9,6 +9,6 @@
   tests:
     - TestBadNetworkGrantLinesStopTheStart
   find: |
-    		return problem("%s names app %q, which declares no roles here", lineGrant, name)
+    return problem("%s names app %q, which declares no roles here", lineGrant, name)
   replace: |
-    		return nil
+    return nil

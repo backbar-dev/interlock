@@ -304,8 +304,7 @@ type Config struct {
 	// DataClass is the most sensitive information this server holds
 	// (DATA_CLASS: none, the default, personal or health), which Machine
 	// writes from the server's data.class. On a health-class server every
-	// app admits only a sign-in made with an approved passkey, the second
-	// factor (A10.4), so PASSKEYS_ENABLED must be on.
+	// app requires a second factor (A10.4).
 	DataClass string
 
 	// Break-the-glass QR codes.
@@ -435,8 +434,8 @@ func LoadLogging(logf func(string, ...any)) (*Config, error) {
 	switch c.DataClass = strings.ToLower(strings.TrimSpace(getenv("DATA_CLASS", DataClassNone))); c.DataClass {
 	case DataClassNone, DataClassPersonal:
 	case DataClassHealth:
-		if !c.PasskeysEnabled {
-			return nil, fmt.Errorf("DATA_CLASS=health needs PASSKEYS_ENABLED=true: on a health-class server every app admits only a sign-in made with an approved passkey")
+		if !c.PasskeysEnabled && !c.TOTPEnabled {
+			return nil, fmt.Errorf("DATA_CLASS=health needs PASSKEYS_ENABLED=true or TOTP_ENABLED=true")
 		}
 	default:
 		return nil, fmt.Errorf("DATA_CLASS must be none, personal or health")

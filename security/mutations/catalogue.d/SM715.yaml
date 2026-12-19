@@ -1,0 +1,12 @@
+- id: SM715
+  control: "A network cannot supply the required role on a health-class server."
+  row: G105
+  asvs: V8.2.1
+  file: internal/policy/policy.go
+  package: ./internal/policy
+  tests:
+    - TestHealthClassFactorAndRole
+  find: |
+    if in.Manifest.Apps[in.Guard.App].RequiresFactor() || !in.Guard.Admits(ReaderNetwork) {
+  replace: |
+    if in.Manifest.Passkey(in.Guard.App) || !in.Guard.Admits(ReaderNetwork) {

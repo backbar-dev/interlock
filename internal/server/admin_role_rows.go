@@ -16,15 +16,17 @@ import (
 
 // roleRowView is one row: an app role, who holds it, and its widest access.
 type roleRowView struct {
-	Role, Label string
-	Paths       string
-	PathsMono   bool
-	Tokens      []tokenView
-	Nobody      bool
-	NobodyText  string
-	Reach       reachView
-	Mark        string // "hit" or "dim" while an address or holder is checked
-	Editable    bool
+	Role, Label  string
+	Paths        string
+	PathsMono    bool
+	Tokens       []tokenView
+	Nobody       bool
+	NobodyText   string
+	Reach        reachView
+	NetworkLevel int    // file reach, independent of editable roles
+	heldLevel    int    // excludes file reach, which never opens a card role
+	Mark         string // "hit" or "dim" while an address or holder is checked
+	Editable     bool
 	// More and MoreTitle are the "+N more" token of a capped row, and the
 	// holders it stands for.
 	More, MoreTitle string
@@ -284,12 +286,15 @@ func (s *Server) roleRow(w *rolesWorld, a *roles.App, role string, editable bool
 				others = append(others, a.Roles[r])
 			}
 		}
-		if row.Nobody && len(others) > 0 {
+		if w.hasNetworkReader(a) {
+			row.NetworkLevel = holderLevel[store.AssignNetwork]
+		} else if row.Nobody && len(others) > 0 {
 			sort.Strings(others)
 			row.NobodyText = fmt.Sprintf(msgOnlyOtherRoles, joinAnd(others))
 		}
 	}
-	row.Reach = s.reach(level)
+	row.heldLevel = level
+	row.Reach = s.reach(max(level, row.NetworkLevel))
 	if !editable {
 		capTokens(&row)
 	}
@@ -329,7 +334,7 @@ func (s *Server) cardRoleRow(w *rolesWorld, a *roles.App, role string, f *rowFoc
 	}
 	row.Nobody = len(row.Tokens) == 0
 	row.NobodyText = msgCardRoleNoCards
-	level = max(level, s.roleRow(w, a, roles.UserRole, false, nil, nil).Reach.level())
+	level = max(level, s.roleRow(w, a, roles.UserRole, false, nil, nil).heldLevel)
 	row.Reach = s.reach(level)
 	if link {
 		row.NewCardHref = "/admin/break/new?app=" + url.QueryEscape(a.Name) + "&role=" + url.QueryEscape(role)
@@ -386,8 +391,8 @@ func (s *Server) picker(w *rolesWorld, a *roles.App, role string, inRow map[stri
 	// role only, and not at all for an app that requires a passkey, where
 	// neither grant counts.
 	settings := pickerSection{Heading: "Settings"}
-	if role == roles.UserRole && !a.Passkey {
-		for _, n := range s.networkNames() {
+	if role == roles.UserRole && !a.RequiresFactor() {
+		for _, n := range s.roleNetworks() {
 			settings.Options = append(settings.Options, s.pickerOption(w, role, store.AssignNetwork, n, inRow))
 		}
 		settings.Options = append(settings.Options, s.pickerOption(w, role, store.AssignGuests, "", inRow))
