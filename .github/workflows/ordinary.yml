@@ -244,7 +244,7 @@ jobs:
           context: .
           load: true
           build-args: GATEWAY_BUILD=standard
-          tags: vps-scaffold-auth:ci
+          tags: interlock:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -254,7 +254,7 @@ jobs:
         # beside any https public URL that a real server could hold.
         run: |
           set -e
-          docker run -d --name vps-scaffold-auth-smoke -p 127.0.0.1:8899:8080 -e SESSION_SECRET="$(openssl rand -hex 32)" -e DATA_ENCRYPTION_KEY="$(openssl rand -hex 32)" -e DOMAIN=example.test -e AUTH_PUBLIC_URL=https://auth.example.test -e ADMIN_EMAILS=admin@example.test -v "$PWD/deploy/app-roles.sample.tsv:/etc/vps-auth/app-roles.tsv:ro" -e APP_ROLES_FILE=/etc/vps-auth/app-roles.tsv -e EMAIL_BACKEND=log -e COOKIE_INSECURE=true -e TOTP_ENABLED=true vps-scaffold-auth:ci
+          docker run -d --name interlock-smoke -p 127.0.0.1:8899:8080 -e SESSION_SECRET="$(openssl rand -hex 32)" -e DATA_ENCRYPTION_KEY="$(openssl rand -hex 32)" -e DOMAIN=example.test -e AUTH_PUBLIC_URL=https://auth.example.test -e ADMIN_EMAILS=admin@example.test -v "$PWD/deploy/app-roles.sample.tsv:/etc/vps-auth/app-roles.tsv:ro" -e APP_ROLES_FILE=/etc/vps-auth/app-roles.tsv -e EMAIL_BACKEND=log -e COOKIE_INSECURE=true -e TOTP_ENABLED=true interlock:ci
           code=000
           for i in $(seq 1 40); do
             code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8899/healthz || true)
@@ -263,9 +263,9 @@ jobs:
           done
           echo "GET /healthz -> $code (after ${i}s)"
           if [ "$code" != "200" ]; then
-            docker logs vps-scaffold-auth-smoke 2>&1 | tail -n 50 || true
+            docker logs interlock-smoke 2>&1 | tail -n 50 || true
           fi
-          docker rm -f vps-scaffold-auth-smoke >/dev/null 2>&1 || true
+          docker rm -f interlock-smoke >/dev/null 2>&1 || true
           if [ "$code" != "200" ]; then
             echo "::error::boot smoke failed — image does not serve /healthz"
             exit 1
