@@ -533,15 +533,7 @@ auth.{$DOMAIN} {
 # X-Forwarded-For, -Proto and -Host are the ones reverse_proxy writes. Without
 # it, a client could ask a public app that accepts h2c for an HTTP/2 tunnel,
 # and send requests for the guarded paths inside it, where no guard runs.
-#
-#   handle @public {
-#       route {
-#           import public_route
-#           reverse_proxy app:3000 {
-#               import strip_public
-#           }
-#       }
-#   }
+# The README shows a public route that imports public_route, with the full example.
 (public_route) {
 	@backbar_upgrade_ok expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
 	@backbar_upgrade_other {

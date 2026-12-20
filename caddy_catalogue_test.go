@@ -303,9 +303,11 @@ func TestGuardsStripOtherProductsHeadersAndConnection(t *testing.T) {
 // that imports strip_public, sits in a block that imports public_route
 // before it, so that a public route refuses other upgrades and drops a
 // client's Connection and X-Forwarded-* headers as a guard does. Commented
-// recipes are read with their comment marks removed.
+// recipes are read with their comment marks removed. The catalogue itself
+// holds no commented recipe, since its comments hold no braces; the README
+// carries that example.
 func TestEveryPublicReverseProxyImportsPublicRoute(t *testing.T) {
-	for _, path := range []string{"deploy/auth.caddy", "deploy/standalone/Caddyfile", "e2e/Caddyfile", "README.md"} {
+	for _, path := range []string{"deploy/standalone/Caddyfile", "e2e/Caddyfile", "README.md"} {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -365,6 +367,22 @@ func TestEveryPublicReverseProxyImportsPublicRoute(t *testing.T) {
 		}
 		if found == 0 {
 			t.Errorf("%s: no public reverse_proxy found; the test reads nothing", path)
+		}
+	}
+}
+
+// No comment in the shipped catalogue holds a brace. A server's route
+// renderer counts braces and reads a commented handle as a site, so a brace in
+// a comment stops the route bundle from rendering. Worked examples belong in
+// the README.
+func TestCatalogueCommentsHoldNoBraces(t *testing.T) {
+	b, err := os.ReadFile("deploy/auth.caddy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n, l := range strings.Split(string(b), "\n") {
+		if i := strings.Index(l, "#"); i >= 0 && strings.ContainsAny(l[i:], "{}") {
+			t.Errorf("deploy/auth.caddy:%d: brace inside a comment: %s", n+1, l)
 		}
 	}
 }
