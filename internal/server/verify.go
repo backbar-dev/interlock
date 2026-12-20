@@ -110,6 +110,9 @@ func (s *Server) currentGroups(r *http.Request, id *session.Identity) (groups st
 // decision is logged (decision_log.go).
 func (s *Server) handleVerify(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
+	// Every guard runs on an app address, so the session cookie is that
+	// address's own (handoff.go).
+	r = withAddress(r, forwardedHost(r))
 	if s.decisions == nil {
 		s.verify(w, r, now)
 		return
@@ -122,13 +125,7 @@ func (s *Server) handleVerify(w http.ResponseWriter, r *http.Request) {
 // verify decides a /verify request and returns its subject: the session's
 // address, or a card's label, or "" for a request with no session.
 func (s *Server) verify(w http.ResponseWriter, r *http.Request, now time.Time) (subject string) {
-	x, token, legacy, err := s.resolveSession(r, now)
-	if err != nil {
-		// An old cookie could not be converted because the database could
-		// not be reached: the person is asked to try again, not signed out.
-		s.renderUnavailable(w, s.reconstructOriginalURL(r))
-		return
-	}
+	x, _ := s.resolveSession(r, now)
 	if x != nil {
 		id := identityOf(x)
 		noteReader(w, id)
@@ -144,11 +141,6 @@ func (s *Server) verify(w http.ResponseWriter, r *http.Request, now time.Time) (
 			s.markIfEnded(w, r, now)
 			s.redirectToLogin(w, r)
 			return
-		}
-		// An old cookie has just become a session: the browser is given the
-		// new cookie now (renewal below would send it too).
-		if legacy {
-			s.sessions.SetSession(w, token, x.Expires, now)
 		}
 		// Before the domain groups have ever been read, the gateway cannot
 		// tell staff from strangers: it answers 503 and keeps the session,
@@ -167,7 +159,7 @@ func (s *Server) verify(w http.ResponseWriter, r *http.Request, now time.Time) (
 		// has lapsed or been withdrawn (see tierStale), and at once when the
 		// policy no longer admits its person (see policyWithdrawn), which the
 		// renewal then refuses.
-		if s.sessions.NeedsRenew(id, now) || s.groupsStale(id) || s.tierStale(id) || s.policyWithdrawn(id) {
+		if s.sessions.NeedsRenew(id, now) || s.cookieDue(r, id, now) || s.groupsStale(id) || s.tierStale(id) || s.policyWithdrawn(id) {
 			if !s.renewSession(w, r, id, now) {
 				return
 			}
@@ -183,24 +175,19 @@ func (s *Server) verify(w http.ResponseWriter, r *http.Request, now time.Time) (
 	}
 
 	// A single session cookie that is present but names no session (expired,
-	// ended, or minted by an earlier build) is cleared on the way to login. Otherwise it
-	// lingers, and an app route that treats "has a session cookie" as "signed
-	// in" (one app sends such visitors from / to a gated page) keeps
-	// bouncing a returning visitor to login instead of showing them the
-	// landing page. The clearing Set-Cookie rides on this 302, which the Caddy
-	// gate copies to the browser unchanged. Two cookies by the name read (one
-	// planted by a sibling host) are left alone: the clear carries the shared
-	// Domain, so it would delete the visitor's real cookie and leave the
-	// planted one, turning a one-app nuisance into a sign-out everywhere.
-	// While the old name is read, the clear expires both names.
+	// ended, or minted by an earlier build) is cleared on the way to sign
+	// in. Otherwise it lingers, and an app route that treats "has a session
+	// cookie" as "signed in" keeps bouncing a returning visitor. The
+	// clearing Set-Cookie rides on this 302, which the Caddy gate copies to
+	// the browser unchanged. Two cookies by the name are left alone: the
+	// browser holds one it should not, and a clear could not say which.
 	// A guard that names an app may admit a request with no session from a
 	// network its role is given to.
 	// A guard that asks for a person is never answered by a network. While
 	// the role data cannot be relied on (rolesUnavailable: never read, or
 	// past outageCeiling), no network is admitted from memory, and the
 	// request is answered 503, as a session's would be.
-	g := guardOf(r)
-	d := policy.Decide(s.decisionInput(r, nil, false, g.Named && !g.Person && s.rolesUnavailable(r.Context())))
+	d := policy.Decide(s.decisionInput(r, nil, false))
 	if d.Outcome != policy.SignIn {
 		s.carryOut(w, r, nil, d, now)
 		return
@@ -233,10 +220,16 @@ func requiresPerson(r *http.Request) bool {
 	return r.Header.Get(headerRequire) == "person"
 }
 
-// redirectToLogin sends an unauthenticated request to the login page,
-// preserving the originally-requested URL as a validated redirect target.
+// redirectToLogin sends an unauthenticated request to sign in: on one of
+// this server's app addresses, to that address's /_backbar/start, which
+// begins the hand-off (handoff.go); otherwise to the login page, preserving
+// the originally-requested URL as a validated redirect target.
 func (s *Server) redirectToLogin(w http.ResponseWriter, r *http.Request) {
 	noteReason(w, reasonSignIn)
+	if u := s.startURL(r); u != "" {
+		http.Redirect(w, r, u, http.StatusFound)
+		return
+	}
 	orig := s.reconstructOriginalURL(r)
 	rd := authz.SafeRedirect(orig, s.cfg.Domain, s.cfg.DefaultRedirect)
 	loginURL := s.cfg.PublicURL + "/login?rd=" + url.QueryEscape(rd)
@@ -282,8 +275,8 @@ func (s *Server) redirectToDenied(w http.ResponseWriter, r *http.Request) {
 
 // tierRole is the role a session's groups are built from. An administrator
 // who has not passed the second step recently is an ordinary user: every
-// site that admits staff admits them at once, and only the admin pages and
-// admin-only routes send them to the admin door.
+// site can admit them as staff. A health-class site still checks the
+// second factor at admission.
 //
 // A member's groups carry the guest tier token, since a member is someone
 // outside the department, and so are built as an outsider's.

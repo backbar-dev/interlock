@@ -1,6 +1,7 @@
 package conformance
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -277,12 +278,17 @@ func Case9SignOutEverywhere(t T, cfg Config) {
 	}
 }
 
-// Case10Limits: the idle and absolute limits hold.
+// Case10Limits: the idle and absolute limits hold. A kept session outlasts
+// sign_in.idle without use and ends at sign_in.absolute, and its cookie's
+// Max-Age is the time left until that expiry. On a health-class server, a
+// submitted choice to stay signed in leaves the idle limit in force (A10.4).
 func Case10Limits(t T, cfg Config) {
 	e := newEnv(t, cfg)
 	a := e.board().Address
 	idle, abs := e.f.Idle, e.f.Absolute
 	v := Verify{Address: a, Role: "user"}
+
+	keptSession(t, e, idle, abs)
 
 	b := e.person("L-idle", alice, a)
 	e.advance(idle - margin)
@@ -313,6 +319,58 @@ func Case10Limits(t T, cfg Config) {
 			t.Fatalf("the session was still admitted after twice sign_in.absolute")
 		}
 	}
+}
+
+// keptSession is case 10's part for "Keep me signed in". The session is
+// kept at the board, then given to the other address. Its cookie must
+// expire at the same time on both hosts.
+func keptSession(t T, e *env, idle, abs time.Duration) {
+	t.Helper()
+	a, o := e.board().Address, e.other().Address
+	v := Verify{Address: a, Role: "user"}
+	b := e.browser()
+	r := b.SignInKept("L-keep", alice, a)
+	if e.f.Health {
+		e.advance(idle + margin)
+		e.wantRefused("on a health-class server, a sign-in that asked to be kept, after sign_in.idle with no use", b.Verify(v))
+		return
+	}
+	keptMaxAge(t, e, r, "at sign-in", abs)
+	// Stay idle past the idle limit if the absolute limit allows it.
+	elapsed := idle + margin
+	if elapsed >= abs {
+		elapsed = abs / 2
+	}
+	e.advance(elapsed)
+	e.wantAdmitted("a kept session after "+elapsed.String()+" with no use", b.Verify(v))
+	r = b.SignInKept("L-keep", alice, o)
+	keptMaxAge(t, e, r, "at a second address", abs-elapsed)
+	e.advance(abs - elapsed + margin)
+	e.wantRefused("a kept session past sign_in.absolute", b.Verify(v))
+	e.wantRefused("a kept session past sign_in.absolute, at the second address", b.Verify(Verify{Address: o, Role: "user"}))
+}
+
+// keptMaxAge checks that a kept session's cookie, issued in r, has a
+// Max-Age of the time left until sign_in.absolute. A service signed in by a
+// SignIn hook gives no answer to read.
+func keptMaxAge(t T, e *env, r *Resp, when string, left time.Duration) {
+	t.Helper()
+	if r == nil {
+		t.Logf("the service signs in by a hook, so the kept cookie's Max-Age %s is not read", when)
+		return
+	}
+	for _, l := range r.SetCookies {
+		c := parseLine(l)
+		if c.Name != sessionName || c.clears() {
+			continue
+		}
+		got, _ := strconv.Atoi(c.Attrs["max-age"])
+		if d := time.Duration(got) * time.Second; d > left || d < left-2*margin {
+			t.Errorf("a kept session's cookie %s has Max-Age %q, want %d, the time left until sign_in.absolute", when, c.Attrs["max-age"], int(left.Seconds()))
+		}
+		return
+	}
+	t.Errorf("a kept sign-in %s set no session cookie", when)
 }
 
 // Case11RoleRemoved: a removed role is refused within the bound.
@@ -495,7 +553,7 @@ func Case18RequirePerson(t T, cfg Config) {
 		e.wantStranger("a granted network with X-Auth-Require: person", e.d.Verify(e.f, v), v)
 	}
 	if e.feats["cards"] {
-		cs := e.card().CardSession("board", "user")
+		cs := e.card().CardSession("board", e.cardRole())
 		v := Verify{Address: a, Role: "user", Readers: "person,card", Cookie: cookiesHeader(cs)}
 		e.wantAdmitted("a card without the require header, as the control", e.d.Verify(e.f, v))
 		v.Require = "person"
@@ -651,7 +709,7 @@ func Case24ReaderKind(t T, cfg Config) {
 		}
 	}
 	if e.feats["cards"] {
-		cs := e.card().CardSession("board", "user")
+		cs := e.card().CardSession("board", e.cardRole())
 		for _, readers := range []string{"person", "network", "person,network"} {
 			r := e.d.Verify(e.f, Verify{Address: a, Role: "user", Readers: readers, Cookie: cookiesHeader(cs)})
 			e.wantRefused("a card on a route that admits "+readers, r)
@@ -724,8 +782,169 @@ func Case26NoReadersHeader(t T, cfg Config) {
 		e.wantStranger("a network with no X-Auth-Readers", e.d.Verify(e.f, v), v)
 	}
 	if e.feats["cards"] {
-		cs := e.card().CardSession("board", "user")
+		cs := e.card().CardSession("board", e.cardRole())
 		e.wantAdmitted("a card with the header, as the control", e.d.Verify(e.f, Verify{Address: a, Role: "user", Readers: "person,card", Cookie: cookiesHeader(cs)}))
 		e.wantRefused("a card with no X-Auth-Readers", e.d.Verify(e.f, Verify{Address: a, Role: "user", NoReaders: true, Cookie: cookiesHeader(cs)}))
+	}
+}
+
+// A map or struct alone would silently take the last of two members
+// lists. Each field must occur exactly once, in any order.
+func directoryAnswer(body, group, member string) bool {
+	var got string
+	var members []string
+	var asOf time.Time
+	fields := map[string]any{"group": &got, "members": &members, "as_of": &asOf}
+	dec := json.NewDecoder(strings.NewReader(body))
+	if start, err := dec.Token(); err != nil || start != json.Delim('{') {
+		return false
+	}
+	for dec.More() {
+		key, err := dec.Token()
+		name, _ := key.(string)
+		if err != nil || fields[name] == nil || dec.Decode(fields[name]) != nil {
+			return false
+		}
+		delete(fields, name)
+	}
+	return len(fields) == 0 && got == group && !asOf.IsZero() &&
+		len(members) == 1 && members[0] == member && json.Valid([]byte(body))
+}
+
+// Case28Directory: a copy can read staff in its listed groups only after
+// administrator approval, using its own token on the members listener.
+func Case28Directory(t T, cfg Config) {
+	e := newEnv(t, cfg)
+	if !e.feats["directory"] {
+		t.Skipf("the service does not declare the directory")
+	}
+	d := e.directory()
+	d.SetMemberReaders("# app\tgroup\nboard\tvolunteers\nother\tnurses\n")
+	d.AddMember("volunteers", alice, true)
+	// A domain-based provider can admit example.test without admitting the guest.
+	const guest = "guest@outside.test"
+	d.AddMember("volunteers", guest, false)
+	d.AddMember("nurses", bob, true)
+	board, other := d.DirectoryToken("board"), d.DirectoryToken("other")
+	if board == "" || other == "" || board == other {
+		t.Fatalf("the fixture needs a separate members token for each copy")
+	}
+	hasAddress := func(text string) bool {
+		text = strings.ToLower(text)
+		return strings.Contains(text, alice) || strings.Contains(text, bob) || strings.Contains(text, guest)
+	}
+	ask := func(what, app, token, group string, status int, want string) {
+		t.Helper()
+		h := http.Header{}
+		if token != "" {
+			h.Set("Authorization", "Bearer "+token)
+		}
+		r := e.d.request(d.MembersURL(app), "GET", "auth-members:8081", "/v1/groups/"+group+"/members", h)
+		if r.Status != status {
+			t.Errorf("%s: status %d, want %d", what, r.Status, status)
+		}
+		for _, values := range r.Header {
+			for _, value := range values {
+				if hasAddress(value) {
+					t.Errorf("%s: a header disclosed an address", what)
+				}
+			}
+		}
+		if status != http.StatusOK {
+			// A refusal may be plain text or JSON. An escaped address can
+			// turn up under any key.
+			var answer struct{ Members []string }
+			_ = json.Unmarshal([]byte(r.Body), &answer)
+			leak := len(answer.Members) != 0 || hasAddress(r.Body)
+			dec := json.NewDecoder(strings.NewReader(r.Body))
+			for !leak {
+				token, err := dec.Token()
+				if err != nil {
+					break
+				}
+				if value, ok := token.(string); ok {
+					leak = hasAddress(value)
+				}
+			}
+			if leak {
+				t.Errorf("%s: a refusal disclosed an address", what)
+			}
+			if status == http.StatusUnauthorized && r.Header.Get("WWW-Authenticate") != `Bearer realm="members"` {
+				t.Errorf("%s: missing members challenge", what)
+			}
+			return
+		}
+		if !directoryAnswer(r.Body, group, want) {
+			t.Errorf("%s: want the group's staff and as_of", what)
+		}
+	}
+	d.SetFeedApproval("other", "nurses", true)
+	ask("other's approved feed", "other", other, "nurses", 200, bob)
+	ask("listed but unapproved", "board", board, "volunteers", 403, "")
+	d.SetFeedApproval("board", "volunteers", true)
+	ask("approved", "board", board, "volunteers", 200, alice)
+	ask("another copy's group", "board", board, "nurses", 403, "")
+	ask("another copy's token", "board", other, "volunteers", 403, "")
+	ask("no token", "board", "", "volunteers", 401, "")
+	// A proper prefix must not authenticate either copy.
+	prefix := board[:len(board)-1]
+	if prefix == "" || prefix == other {
+		t.Fatalf("use fixture tokens whose proper prefixes are not valid tokens")
+	}
+	ask("incomplete token", "board", prefix, "volunteers", 401, "")
+	d.SetFeedApproval("board", "volunteers", false)
+	ask("withdrawn", "board", board, "volunteers", 403, "")
+}
+
+// Case29CardRule: on a service that offers cards, a route for the fixture's
+// card role admits a person who holds that role and refuses a person who
+// holds only user or another role. A card holds one card role, never user,
+// and reaches every route that admits its role or user and lists card in its
+// readers, with every method the route allows, and no other route (A3,
+// owner, 16 December 2026). The service makes no card for user.
+func Case29CardRule(t T, cfg Config) {
+	e := newEnv(t, cfg)
+	if !e.feats["cards"] {
+		t.Skipf("the service does not declare cards")
+	}
+	a := e.board().Address
+	cr := e.cardRole()
+	const carol = "carol@example.test"
+	e.grant(carol, "board", "user", cr)
+	methods := []string{"GET", "HEAD", "POST", "PUT", "DELETE"}
+
+	c := e.person("L1", carol, a)
+	for _, m := range methods {
+		e.wantAdmitted("carol, who holds "+cr+", "+m+" on its route", c.Verify(Verify{Address: a, Role: cr, Readers: "person,card", Method: m}))
+	}
+	for _, p := range []struct{ login, email, holds string }{{"L2", bob, "only user"}, {"L3", alice, "user and admin"}} {
+		r := e.person(p.login, p.email, a).Verify(Verify{Address: a, Role: cr, Readers: "person,card"})
+		e.wantRefused("a person who holds "+p.holds+", on the "+cr+" route", r)
+	}
+
+	ck := cookiesHeader(e.card().CardSession("board", cr))
+	// Verify each kind of route on a copy, including nested paths, a
+	// static asset and a route with no explicit role (defaults to user).
+	for _, route := range []struct{ role, uri string }{
+		{cr, "/today/notes/1"}, {"user", "/feedback"}, {"", "/lists"}, {"user", "/static/app.css"},
+	} {
+		for _, m := range methods {
+			r := e.d.Verify(e.f, Verify{Address: a, Role: route.role, URI: route.uri, Readers: "person,card", Method: m, Cookie: ck})
+			e.wantAdmitted("the card for "+cr+", "+m+" "+route.uri, r)
+			if r.Admitted() && (r.Header.Get("Remote-Reader") != "card" || r.Header.Get("Remote-Roles") != cr || len(r.Header.Values("Remote-Roles")) != 1) {
+				t.Errorf("%s %s: want reader card and only role %s, got %q and %q",
+					m, route.uri, cr, r.Header.Values("Remote-Reader"), r.Header.Values("Remote-Roles"))
+			}
+		}
+	}
+	for _, m := range []string{"GET", "POST"} {
+		e.wantRefused("the card for "+cr+", "+m+" on the admin route", e.d.Verify(e.f, Verify{Address: a, Role: "admin", Readers: "person,card", Method: m, Cookie: ck}))
+		e.wantRefused("the card for "+cr+", "+m+" at another copy", e.d.Verify(e.f, Verify{Address: e.other().Address, Role: "user", Readers: "person,card", Method: m, Cookie: ck}))
+	}
+
+	if us := e.card().CardSession("board", "user"); us != nil {
+		for _, role := range []string{"user", cr} {
+			e.wantRefused("a card made for user, on a "+role+" route", e.d.Verify(e.f, Verify{Address: a, Role: role, Readers: "person,card", Cookie: cookiesHeader(us)}))
+		}
 	}
 }

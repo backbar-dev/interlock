@@ -1,0 +1,12 @@
+- id: SM724
+  control: "Pre-login forms are no evidence for signing out."
+  row: G3
+  asvs: V3.5.1
+  file: internal/session/csrf.go
+  package: ./internal/session
+  tests:
+    - TestSignOutFormBinding
+  find: |
+    m.decode(typCSRF, c.Value, now, &p) != nil || p.Sub == ""
+  replace: |
+    m.decode(typCSRF, c.Value, now, &p) != nil

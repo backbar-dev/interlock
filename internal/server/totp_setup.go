@@ -37,6 +37,7 @@ import (
 	"time"
 
 	"github.com/backbar-dev/interlock/internal/authz"
+	"github.com/backbar-dev/interlock/internal/config"
 	"github.com/backbar-dev/interlock/internal/email"
 	"github.com/backbar-dev/interlock/internal/otp"
 	"github.com/backbar-dev/interlock/internal/session"
@@ -135,18 +136,23 @@ func (s *Server) logFirstCode(ctx context.Context) {
 }
 
 // matchSetupCode checks a typed code against the address's setup code and,
-// while it is honoured, TOTP_SETUP_CODE. Each comparison is of hashes, in
+// only for admins, TOTP_SETUP_CODE. Each comparison is of hashes, in
 // constant time; both are made whichever matches.
 func (s *Server) matchSetupCode(ctx context.Context, emailAddr, typed string, now time.Time) (source, codeHash string, ok bool, err error) {
-	c, found, err := s.store.GetTOTPSetupCode(ctx, emailAddr)
+	account := s.stepAccount(emailAddr)
+	c, found, err := s.store.GetTOTPSetupCode(ctx, account)
 	if err != nil {
 		return "", "", false, err
+	}
+	issued := found && now.Before(c.ExpiresAt) && otp.Equal(c.CodeHash, otp.Hash(totp.NormalizeSetupCode(typed)))
+	if account != emailAddr {
+		// A staff member can never claim first-admin bootstrap.
+		return store.TOTPSourceStaff, c.CodeHash, issued, nil
 	}
 	fh, honoured, err := s.firstCodeHonoured(ctx)
 	if err != nil {
 		return "", "", false, err
 	}
-	issued := found && now.Before(c.ExpiresAt) && otp.Equal(c.CodeHash, otp.Hash(totp.NormalizeSetupCode(typed)))
 	first := honoured && otp.Equal(fh, otp.Hash(strings.TrimSpace(typed)))
 	switch {
 	case issued:
@@ -179,6 +185,26 @@ func (s *Server) pendingFor(ctx context.Context, id *session.Identity, now time.
 		return p, false, true, nil
 	}
 	return p, true, false, nil
+}
+
+// A pending secret belongs both to the session and to the kind of
+// access the code was issued for. Stop showing a staff secret if the
+// issuer has replaced its code or if either deadline has passed.
+func (s *Server) pendingAtDoor(ctx context.Context, id *session.Identity, now time.Time) (store.TOTPPending, bool, bool, error) {
+	account := s.stepAccount(id.Email)
+	if account == id.Email {
+		return s.pendingFor(ctx, id, now, store.TOTPSourceCode, store.TOTPSourceFirst)
+	}
+	p, live, expired, err := s.pendingFor(ctx, id, now, store.TOTPSourceStaff)
+	if !live || err != nil {
+		return p, live, expired, err
+	}
+	code, found, err := s.store.GetTOTPSetupCode(ctx, account)
+	current := found && now.Before(code.ExpiresAt) && code.CodeHash == p.CodeHash
+	if current && code.ExpiresAt.Before(p.ExpiresAt) {
+		p.ExpiresAt = code.ExpiresAt
+	}
+	return p, current, !current, err
 }
 
 // newPending makes a new secret for the session and keeps it, sealed, until
@@ -241,9 +267,15 @@ const (
 	codeBusy
 	codeUnavailable
 	codeLocked
+	codeLockedToday
 	codeWrong
 	codeReused
 )
+
+// maxDailyWrongTOTP is the day's cap on wrong authenticator codes for one
+// address, the same as the emailed codes' (config.OTPMaxDailyWrong). The
+// wrong code that reaches it tells the administrators, once.
+const maxDailyWrongTOTP = config.OTPMaxDailyWrong
 
 // totpAheadSteps is how far (ten steps, five minutes) a stored step may be
 // beyond the latest step a code can have now before checkTOTPCode takes it
@@ -271,6 +303,11 @@ const totpAheadSteps = 10
 // than totpAheadSteps beyond the latest step a code can have now is taken to
 // have been written while the clock ran ahead, and is overwritten (logged at
 // WARN), rather than refusing every code until the clock catches up.
+//
+// Wrong codes are also counted for the address by the day, in the database
+// (maxDailyWrongTOTP). Once the day's cap is reached, no code is checked
+// until the next day (codeLockedToday); a count that cannot be read or
+// written fails closed.
 func (s *Server) checkTOTPCode(r *http.Request, emailAddr, code string, secret func() (totpKey, bool), pending *int64, now time.Time) codeCheck {
 	ip := clientIP(r)
 	if !s.wrongCodes.Allow(limitKey(ip)) {
@@ -285,10 +322,30 @@ func (s *Server) checkTOTPCode(r *http.Request, emailAddr, code string, secret f
 		s.recordAuth(r, emailAddr, store.AuthEventTOTP, store.AuthOutcomeLockedOut)
 		return codeLocked
 	}
+	// The day's cap on wrong codes for the address, kept in the database,
+	// bounds a guesser who waits out each 15-minute window (finding 6 of the
+	// source review of 15 December 2026). An unknown count is taken as the
+	// cap reached.
+	day := s.codeDay(now)
+	if wrong, err := s.store.WrongTOTPCodesToday(r.Context(), emailAddr, day); err != nil || wrong >= maxDailyWrongTOTP {
+		if err != nil {
+			slog.Error("wrong authenticator code count (treating as at the daily cap)", "email", logValue(emailAddr), "err", logErr(err))
+		}
+		s.recordAuth(r, emailAddr, store.AuthEventTOTP, store.AuthOutcomeLockedOut)
+		return codeLockedToday
+	}
 	key, ok := secret()
 	step, valid := totp.ValidateStep(code, key.plain)
 	if !ok || !valid {
 		s.recordAuth(r, emailAddr, store.AuthEventTOTP, store.AuthOutcomeWrongCode)
+		// A wrong code that cannot be counted is answered as unavailable,
+		// so that a store that fails to write never leaves the day's cap open.
+		if wrong, err := s.store.AddWrongTOTPCode(r.Context(), emailAddr, day); err != nil {
+			slog.Error("count wrong authenticator code", "email", logValue(emailAddr), "err", logErr(err))
+			return codeUnavailable
+		} else if wrong == maxDailyWrongTOTP {
+			s.alertAboutCodes(emailAddr, s.wrongTOTPAlert(emailAddr), now)
+		}
 		return codeWrong
 	}
 	if s.totpReplay.used(emailAddr, code) {
@@ -297,7 +354,7 @@ func (s *Server) checkTOTPCode(r *http.Request, emailAddr, code string, secret f
 	}
 	if pending != nil {
 		*pending = step
-	} else if fresh, ahead, err := s.store.UseTOTPStep(r.Context(), emailAddr, key.sealed, step, totp.MaxStep()+totpAheadSteps); err != nil {
+	} else if fresh, ahead, err := s.store.UseTOTPStep(r.Context(), key.account, key.sealed, step, totp.MaxStep()+totpAheadSteps); err != nil {
 		slog.Error("record totp step", "email", logValue(emailAddr), "err", logErr(err))
 		return codeUnavailable
 	} else if !fresh {
@@ -315,8 +372,25 @@ func (s *Server) checkTOTPCode(r *http.Request, emailAddr, code string, secret f
 	return codeOK
 }
 
+// wrongTOTPAlert is the alert for an address's daily cap on wrong
+// authenticator codes: an administrator's admin step, or a staff member's
+// second step of signing in.
+func (s *Server) wrongTOTPAlert(emailAddr string) codeAlert {
+	if s.policy.Role(emailAddr) == authz.RoleAdmin {
+		return codeAlertDailyWrongTOTP
+	}
+	return codeAlertDailyWrongStaffTOTP
+}
+
+func dailyLimitMessage(staff bool) string {
+	if staff {
+		return msgStaffLockedToday
+	}
+	return msgTOTPLockedToday
+}
+
 // confirmMessage words a refused first code from a new authenticator.
-func confirmMessage(c codeCheck) (string, int) {
+func confirmMessage(c codeCheck, staff bool) (string, int) {
 	switch c {
 	case codeBusy:
 		return msgSetupTooMany, http.StatusTooManyRequests
@@ -324,23 +398,15 @@ func confirmMessage(c codeCheck) (string, int) {
 		return msgSetupUnavailable, http.StatusServiceUnavailable
 	case codeLocked:
 		return fmt.Sprintf(msgSetupConfirmLocked, renewWithin(totpLockoutWindow)), http.StatusTooManyRequests
+	case codeLockedToday:
+		return dailyLimitMessage(staff), http.StatusTooManyRequests
 	case codeReused:
 		return msgSetupConfirmReused, http.StatusUnauthorized
 	}
 	return msgSetupConfirmWrong, http.StatusUnauthorized
 }
 
-// grantAdminStep gives the session the admin tier under a new token
-// (startSession replaces the old one), keeping its sign-in time and passkey.
-// SID names the session being replaced: if it has been ended meanwhile, no
-// new session starts and errGrantGone is returned.
-func (s *Server) grantAdminStep(w http.ResponseWriter, r *http.Request, id *session.Identity, now time.Time) error {
-	next := session.Identity{Email: id.Email, TOTP: true, Step: now.Unix(), PK: id.PK, PKV: id.PKV, Auth: id.Auth, SID: id.SID}
-	next.Groups = s.computeGroups(r.Context(), id.Email, authz.RoleAdmin)
-	return s.startSession(w, r, next, s.sessions.SessionTTL(id), now)
-}
-
-// renderSetup draws the admin door for an administrator with no
+// renderSetup draws the setup form for a person with no
 // authenticator: the setup code form, or the pending secret and the form for
 // its first code.
 func (s *Server) renderSetup(w http.ResponseWriter, r *http.Request, id *session.Identity, rd string, status int, msg string) {
@@ -348,7 +414,7 @@ func (s *Server) renderSetup(w http.ResponseWriter, r *http.Request, id *session
 	fail := func() {
 		s.render(w, http.StatusInternalServerError, "message", pageData{Title: "Something went wrong", Redirect: rd})
 	}
-	p, live, expired, err := s.pendingFor(ctx, id, now, store.TOTPSourceCode, store.TOTPSourceFirst)
+	p, live, expired, err := s.pendingAtDoor(ctx, id, now)
 	if err != nil {
 		fail()
 		return
@@ -370,6 +436,12 @@ func (s *Server) renderSetup(w http.ResponseWriter, r *http.Request, id *session
 		Title: msgSetupTitle, Sub: msgSetupSub, NoCode: msgSetupNoCode,
 		CodeLabel: msgSetupCodeLabel, Continue: msgSetupContinue,
 	}
+	if !s.isAdminEmail(id.Email) {
+		v.Sub, v.NoCode = "", msgStaffSetupNoCode
+		if msg == msgSetupKeyExpired || msg == msgSetupCodeGone {
+			msg = msgStaffSetupExpired
+		}
+	}
 	if live {
 		qr, key, _, err := s.pendingQR(p)
 		if err != nil {
@@ -380,13 +452,15 @@ func (s *Server) renderSetup(w http.ResponseWriter, r *http.Request, id *session
 		v.Pending, v.QR, v.Key = true, qr, key
 		v.Title, v.Sub, v.KeyLabel = msgSetupAddTitle, msgSetupAddSub, msgSetupKeyLabel
 		v.Note = fmt.Sprintf(msgSetupPendingNote, renewWithin(totpPendingTTL))
+		if p.Source == store.TOTPSourceStaff {
+			v.Note = fmt.Sprintf(msgStaffSetupDeadline, p.ExpiresAt.In(s.loc).Format("2 January 2006 at 3:04:05 pm MST"))
+		}
 		v.ConfirmLabel, v.ConfirmButton = msgSetupConfirmLabel, msgSetupConfirmButton
 	}
 	s.render(w, status, "totp_setup", pageData{Redirect: rd, CSRF: csrf, Error: msg, Identity: id.Email, Setup: v})
 }
 
-// doorPost opens a post to the admin door's setup forms: the same origin, a
-// normal sign-in of a current administrator, and the form token. It writes
+// doorPost checks the origin, current eligibility and the form token. It writes
 // the response and returns ok=false when the post goes no further.
 func (s *Server) doorPost(w http.ResponseWriter, r *http.Request, now time.Time) (*session.Identity, string, bool) {
 	if !s.requireSameOrigin(w, r) {
@@ -398,8 +472,8 @@ func (s *Server) doorPost(w http.ResponseWriter, r *http.Request, now time.Time)
 		http.Redirect(w, r, s.loginURL(s.stepUpURL(rd)), http.StatusFound)
 		return nil, "", false
 	}
-	if s.adminTierHeld(id) {
-		http.Redirect(w, r, s.adminDest(rd), http.StatusFound)
+	if s.stepHeld(r.Context(), id) {
+		http.Redirect(w, r, s.stepDest(id, rd), http.StatusFound)
 		return nil, "", false
 	}
 	if !s.sessions.VerifyCSRF(r, r.PostFormValue("csrf"), now) {
@@ -407,7 +481,7 @@ func (s *Server) doorPost(w http.ResponseWriter, r *http.Request, now time.Time)
 		return nil, "", false
 	}
 	// An administrator who has an authenticator uses it at the door.
-	_, has, err := s.store.GetTOTPSecret(r.Context(), id.Email)
+	_, has, err := s.store.GetTOTPSecret(r.Context(), s.stepAccount(id.Email))
 	if err != nil {
 		s.render(w, http.StatusInternalServerError, "message", pageData{Title: "Something went wrong", Redirect: rd})
 		return nil, "", false
@@ -481,7 +555,7 @@ func (s *Server) handleTOTPSetupConfirm(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	ctx := r.Context()
-	p, live, _, err := s.pendingFor(ctx, id, now, store.TOTPSourceCode, store.TOTPSourceFirst)
+	p, live, _, err := s.pendingAtDoor(ctx, id, now)
 	if err != nil {
 		s.renderSetup(w, r, id, rd, http.StatusServiceUnavailable, msgSetupUnavailable)
 		return
@@ -497,16 +571,18 @@ func (s *Server) handleTOTPSetupConfirm(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if c := s.checkTOTPCode(r, id.Email, strings.TrimSpace(r.PostFormValue("code")), func() (totpKey, bool) { return totpKey{plain: secret}, true }, &p.UsedStep, now); c != codeOK {
-		msg, status := confirmMessage(c)
+		msg, status := confirmMessage(c, p.Source == store.TOTPSourceStaff)
 		s.renderSetup(w, r, id, rd, status, msg)
 		return
 	}
 	var issuer string
-	if p.Source == store.TOTPSourceCode {
-		if c, ok, err := s.store.GetTOTPSetupCode(ctx, id.Email); err == nil && ok && c.CodeHash == p.CodeHash {
+	if p.Source != store.TOTPSourceFirst {
+		if c, ok, err := s.store.GetTOTPSetupCode(ctx, s.stepAccount(id.Email)); err == nil && ok && c.CodeHash == p.CodeHash {
 			issuer = c.CreatedBy
 		}
 	}
+	// The attempt and issuer lookups may span a setup deadline.
+	now = s.now()
 	if err := s.store.ConfirmTOTPPending(ctx, p, s.cfg.AdminEmails, now); err != nil {
 		switch {
 		case errors.Is(err, store.ErrTOTPPendingGone):
@@ -524,30 +600,21 @@ func (s *Server) handleTOTPSetupConfirm(w http.ResponseWriter, r *http.Request) 
 		}
 		return
 	}
-	if _, err := s.spendFirstCode(ctx); err != nil {
-		slog.Error("spend TOTP_SETUP_CODE", "err", logErr(err))
+	staff := p.Source == store.TOTPSourceStaff
+	if !staff {
+		if _, err := s.spendFirstCode(ctx); err != nil {
+			slog.Error("spend TOTP_SETUP_CODE", "err", logErr(err))
+		}
 	}
 	detail, line := msgTOTPAuditFromFirst, fmt.Sprintf(msgTOTPEnrolLineFirst, id.Email)
-	if p.Source == store.TOTPSourceCode {
+	if p.Source != store.TOTPSourceFirst {
 		detail, line = fmt.Sprintf(msgTOTPAuditFromCode, issuer), fmt.Sprintf(msgTOTPEnrolLineCode, id.Email, issuer)
 	}
 	s.recordAdminEvent(r, id.Email, store.AdminActionTOTPEnrol, id.Email, detail)
 	s.emailOtherAdmins(id.Email, fmt.Sprintf(msgTOTPEnrolSubject, id.Email), []string{line})
 	s.notifyAuthenticatorSetUp(id.Email, now)
 
-	if err := s.grantAdminStep(w, r, id, now); errors.Is(err, errGrantGone) || errors.Is(err, errSuspended) {
-		s.sessions.ClearSession(w)
-		http.Redirect(w, r, s.loginURL(s.stepUpURL(rd)), http.StatusFound)
-		return
-	} else if err != nil {
-		s.render(w, http.StatusInternalServerError, "message", pageData{Title: "Something went wrong", Redirect: rd})
-		return
-	}
-	dest := s.adminDest(rd)
-	if s.shouldOfferAdminPasskey(r, id.Email) && s.offerAdminPasskey(w, r, id.Email, dest) {
-		return
-	}
-	http.Redirect(w, r, dest, http.StatusFound)
+	s.finishStep(w, r, id, rd, now, staff)
 }
 
 // recordAdminEvent records an administrative action by actor. auditAdmin
@@ -577,5 +644,8 @@ func (s *Server) notifyAuthenticatorSetUp(to string, now time.Time) {
 
 func (s *Server) authenticatorSetUpEmail(to string, now time.Time) email.Message {
 	first := fmt.Sprintf(msgTOTPMailFirst, s.relyingParty().ID, s.noticeStamp(now))
+	if !s.isAdminEmail(to) {
+		return s.personalNotice(to, msgTOTPMailSubject, first, msgTOTPMailOK, msgStaffMailNotYou, msgOwnTitle, s.cfg.PublicURL+ownSessionsPath, now)
+	}
 	return s.personalNotice(to, msgTOTPMailSubject, first, msgTOTPMailOK, msgTOTPMailNotYou, msgTOTPMailLink, s.cfg.PublicURL+"/admin/totp", now)
 }

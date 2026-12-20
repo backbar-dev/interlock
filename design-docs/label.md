@@ -37,7 +37,7 @@ The gateway does not import Label. Only the command `cmd/labelcopy` imports it, 
 
 ## The copy
 
-`go run ./cmd/labelcopy` reads the module and writes the files, unchanged, under `internal/server/static/label`. The files include the symbol sheet and the pack's icon, which the gateway embeds and does not serve as files of the copy. It also writes `VENDOR.md` there, which gives the release and the SHA-256 of each file. The licence of each font sits beside it.
+`go run ./cmd/labelcopy` reads the module and writes the files under `internal/server/static/label`. It keeps only the `@font-face` rules for the three copied fonts so every URL in the sheet is served and allowed by the page policy. The files include the symbol sheet and the pack's icon, which the gateway embeds and does not serve as files of the copy. It also writes `VENDOR.md` there, which gives the release and the SHA-256 of each file. The licence of each font sits beside it.
 
 `scripts/regen.sh` runs the command, and the test `TestCopyMatchesLabel` in `cmd/labelcopy` fails when a file in the copy differs from the module. The test also fails when the copy holds a file that the command does not write.
 

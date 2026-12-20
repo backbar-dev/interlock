@@ -228,10 +228,8 @@ secrets and the running gateway.
   After such an exposure, every authenticator must be set up again and every
   card replaced ([key management](policies/key-management.md)).
 - `SESSION_SECRET` keys the emailed codes' HMAC, so with a copy of the
-  database it allows a live code to be found offline. Until the old session
-  format is retired, it can also sign an old-format session cookie that the
-  gateway would convert into a session (G38). SECURITY.md says what to do if
-  it leaks.
+  database it allows a live code to be found offline. SECURITY.md says what
+  to do if it leaks.
 - Memory is not encrypted: V11.7.1 (excepted). Passkey public keys are stored
   without a MAC: V6.7.1 (reviewed).
 - Addresses are stored and logged in the clear, by design.

@@ -14,62 +14,62 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/assertion` | 3 | 590 | 401 |
 | `internal/authz` | 1 | 314 | 211 |
 | `internal/breakglass` | 9 | 1947 | 1464 |
-| `internal/config` | 7 | 1591 | 1070 |
+| `internal/config` | 7 | 1636 | 1096 |
 | `internal/netsplit` | 1 | 130 | 91 |
 | `internal/otp` | 1 | 56 | 36 |
 | `internal/passkey` | 1 | 553 | 355 |
-| `internal/policy` | 1 | 554 | 318 |
+| `internal/policy` | 1 | 635 | 363 |
 | `internal/ratelimit` | 1 | 398 | 254 |
-| `internal/roles` | 2 | 975 | 682 |
+| `internal/roles` | 2 | 1180 | 818 |
 | `internal/secretbox` | 1 | 184 | 113 |
-| `internal/session` | 5 | 900 | 514 |
+| `internal/session` | 6 | 992 | 601 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (39 of its 109 files, below) | 39 | 11722 | 7991 |
-| **Total** | **74** | **20205** | **13708** |
+| `internal/server` (39 of its 115 files, below) | 39 | 11902 | 8176 |
+| **Total** | **75** | **20808** | **14187** |
 
 The files of `internal/server` counted:
 
 | File | Lines | Code lines |
 |---|---:|---:|
 | `account_delete.go` | 230 | 166 |
-| `admin.go` | 368 | 277 |
-| `admin_step.go` | 286 | 187 |
-| `admin_totp.go` | 406 | 334 |
-| `admission.go` | 187 | 134 |
-| `app_roles.go` | 439 | 298 |
-| `app_roles_signin.go` | 398 | 255 |
-| `breakglass.go` | 280 | 174 |
+| `admin.go` | 367 | 277 |
+| `admin_step.go` | 301 | 203 |
+| `admin_totp.go` | 435 | 360 |
+| `admission.go` | 281 | 195 |
+| `app_roles.go` | 461 | 314 |
+| `app_roles_signin.go` | 447 | 290 |
+| `breakglass.go` | 278 | 175 |
 | `card_scan.go` | 581 | 447 |
 | `code_entry.go` | 99 | 67 |
-| `decision_log.go` | 354 | 254 |
+| `decision_log.go` | 356 | 256 |
 | `dot_segments.go` | 93 | 60 |
 | `fresh_auth.go` | 129 | 56 |
-| `handlers.go` | 555 | 311 |
-| `invite_public.go` | 391 | 305 |
+| `handlers.go` | 605 | 351 |
+| `invite_public.go` | 392 | 306 |
 | `key_rotation.go` | 318 | 226 |
 | `known_device.go` | 111 | 75 |
 | `members_api.go` | 343 | 254 |
 | `new_browser.go` | 93 | 56 |
 | `own_sessions.go` | 387 | 311 |
 | `passkeys.go` | 487 | 259 |
-| `passkeys_register.go` | 333 | 261 |
+| `passkeys_register.go` | 339 | 266 |
 | `passkeys_signin.go` | 346 | 265 |
 | `pow.go` | 245 | 164 |
-| `refusal_log.go` | 193 | 129 |
+| `refusal_log.go` | 195 | 131 |
 | `render_slots.go` | 144 | 92 |
 | `route_access.go` | 147 | 114 |
 | `sealed_reseal.go` | 68 | 47 |
 | `seen_browser.go` | 117 | 70 |
-| `server.go` | 420 | 290 |
-| `session_legacy.go` | 248 | 136 |
-| `sessions.go` | 470 | 332 |
-| `sessions_end.go` | 346 | 255 |
-| `signed_identity.go` | 167 | 114 |
-| `signed_out_mark.go` | 90 | 56 |
-| `signin_code.go` | 768 | 449 |
+| `server.go` | 430 | 296 |
+| `sessions.go` | 481 | 333 |
+| `sessions_end.go` | 347 | 254 |
+| `signed_identity.go` | 164 | 113 |
+| `signed_out_mark.go` | 88 | 57 |
+| `signin_code.go` | 769 | 449 |
+| `staff_totp.go` | 80 | 63 |
 | `totp_replay.go` | 75 | 46 |
-| `totp_setup.go` | 581 | 441 |
-| `verify.go` | 429 | 224 |
+| `totp_setup.go` | 651 | 491 |
+| `verify.go` | 422 | 221 |
 
 ## Module dependencies
 
@@ -144,9 +144,9 @@ without a method answers every method.
 | public | `POST /totp` | `s.handleTOTP` |
 | public | `POST /totp/setup` | `s.handleTOTPSetup` |
 | public | `POST /totp/setup/confirm` | `s.handleTOTPSetupConfirm` |
-| public | `GET /logout` | `s.handleLogoutConfirm` |
-| public | `POST /logout` | `s.handleLogout` |
+| public | `GET /account/session` | `s.handleSessionOptions` |
 | public | `GET /healthz` | `s.handleHealthz` |
+| public | `GET /features` | `s.handleFeatures` |
 | public | `/smoke-session` | `s.handleSmokeSession` |
 | public | `GET /denied` | `s.handleDenied` |
 | public | `GET /welcome` | `s.handleWelcome` |
@@ -269,7 +269,7 @@ those two functions that calls either is a way in, and is listed here.
 | `grantBreakGlass` | `breakglass.go` | `startSession` |
 | `handlePasskeyLogin` | `passkeys_signin.go` | `completeLogin` |
 | `handleVerifyCode` | `signin_code.go` | `completeLogin` |
-| `grantAdminStep` | `totp_setup.go` | `startSession` |
+| `grantStep` | `staff_totp.go` | `startSession` |
 
 4 places start a session.
 
@@ -278,7 +278,7 @@ those two functions that calls either is a way in, and is listed here.
 The environment variables `internal/config` reads, found by its calls to `getenv`, `getbool`, `getint`,
 `getdur`, `gethexkey` and `getrate`, its rate-limit table, and `os.Getenv` and `os.LookupEnv`.
 
-62 settings are read by name, and 3 more are named after an app or a group.
+61 settings are read by name, and 3 more are named after an app or a group.
 
 | Setting |
 |---|
@@ -297,6 +297,7 @@ The environment variables `internal/config` reads, found by its calls to `getenv
 | `BREAKGLASS_WEBHOOK_TIMEOUT` |
 | `COOKIE_DOMAIN` |
 | `COOKIE_INSECURE` |
+| `DATA_CLASS` |
 | `DATA_ENCRYPTION_KEY` |
 | `DATA_ENCRYPTION_KEY_PREVIOUS` |
 | `DEFAULT_REDIRECT` |
@@ -332,8 +333,6 @@ The environment variables `internal/config` reads, found by its calls to `getenv
 | `RESTORE_GUARD_DIR` |
 | `ROUTE_ACCESS_FILE` |
 | `SESSION_MAX_AGE` |
-| `SESSION_REMEMBER_TTL` |
-| `SESSION_RENEW_AFTER` |
 | `SESSION_SECRET` |
 | `SESSION_TTL` |
 | `SMTP_HOST` |
@@ -351,4 +350,4 @@ The environment variables `internal/config` reads, found by its calls to `getenv
 | `MEMBER_READER_TOKEN_<NAME>_NEXT` | `MemberReaderNextTokenEnv` |
 | `MEMBER_READER_TOKEN_<NAME>` | `MemberReaderTokenEnv` |
 
-The gateway also reads 16 retired settings, only to warn that they are still set: `ALLOW_ADMIN_WITHOUT_TOTP`, `AUDIT_RETENTION`, `BREAKGLASS_NOTIFY_EMAILS`, `BREAKGLASS_REDIRECT`, `BREAKGLASS_REFUSED_GROUPS`, `BREAKGLASS_WEBHOOK_URL`, `GROUP_FEED_INTERVAL`, `MEMBERS_LISTEN_ADDR`, `MEMBER_READERS`, `OTP_MAX_DAILY_WRONG`, `OTP_MAX_DAILY_WRONG_SITE`, `OTP_POW_BITS`, `OTP_RESEND_COOLDOWN`, `RATELIMIT_BREAKGLASS_PER_IP`, `RATELIMIT_PER_EMAIL_DAILY`, `RATELIMIT_WRONG_CODES_PER_IP`.
+The gateway also reads 18 retired settings, only to warn that they are still set: `ALLOW_ADMIN_WITHOUT_TOTP`, `AUDIT_RETENTION`, `BREAKGLASS_NOTIFY_EMAILS`, `BREAKGLASS_REDIRECT`, `BREAKGLASS_REFUSED_GROUPS`, `BREAKGLASS_WEBHOOK_URL`, `GROUP_FEED_INTERVAL`, `MEMBERS_LISTEN_ADDR`, `MEMBER_READERS`, `OTP_MAX_DAILY_WRONG`, `OTP_MAX_DAILY_WRONG_SITE`, `OTP_POW_BITS`, `OTP_RESEND_COOLDOWN`, `RATELIMIT_BREAKGLASS_PER_IP`, `RATELIMIT_PER_EMAIL_DAILY`, `RATELIMIT_WRONG_CODES_PER_IP`, `SESSION_REMEMBER_TTL`, `SESSION_RENEW_AFTER`.

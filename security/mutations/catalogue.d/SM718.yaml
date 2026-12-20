@@ -1,0 +1,12 @@
+- id: SM718
+  control: "The overview excludes obsolete cards."
+  row: G50
+  asvs: V8.2.1
+  file: internal/server/admin_roles_view.go
+  package: ./internal/server
+  tests:
+    - TestCardRowsMatchCopyAfterSwitch
+  find: |
+    if c.Status == store.BreakGlassActive && !s.opensNothing(c) {
+  replace: |
+    if c.Status == store.BreakGlassActive && c.App != "" {

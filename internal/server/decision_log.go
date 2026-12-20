@@ -13,6 +13,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -82,11 +83,12 @@ const (
 // decision is one /verify decision as the writer needs it. The subject and
 // the client's headers are hashed and parsed by the writer, off /verify.
 type decision struct {
-	at                       time.Time
-	allow                    bool
-	app, role, reader        string
-	subject, reason          string
-	forwardedFor, remoteAddr string
+	at                time.Time
+	allow             bool
+	app, role, reader string
+	subject, reason   string
+	forwardedFor      []string
+	remoteAddr        string
 }
 
 // decisionLog writes decisions from a bounded buffer on a goroutine of its
@@ -341,7 +343,7 @@ func (s *Server) logDecision(w *decisionWriter, r *http.Request, subject string,
 	s.decisions.add(decision{
 		at: at, allow: allow, app: app, role: role, reader: reader,
 		subject: subject, reason: reason,
-		forwardedFor: r.Header.Get("X-Forwarded-For"), remoteAddr: r.RemoteAddr,
+		forwardedFor: slices.Clone(r.Header.Values("X-Forwarded-For")), remoteAddr: r.RemoteAddr,
 	})
 }
 

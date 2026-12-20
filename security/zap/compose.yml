@@ -7,5 +7,3 @@ services:
   auth:
     environment:
       - SESSION_TTL=2h
-      - SESSION_RENEW_AFTER=1h
-      - SESSION_REMEMBER_TTL=2h

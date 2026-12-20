@@ -39,7 +39,7 @@ func testGuardApp(t testing.TB, srv *Server, name string) {
 
 // guardFor is the headers a role guard for app's user role sends.
 func guardFor(app string) map[string]string {
-	return map[string]string{"X-Auth-App": app, "X-Forwarded-Host": app + ".example.com"}
+	return roleGuard(app, "")
 }
 
 // anyGuard is a role guard whose User role is held by guests, so it admits
@@ -188,7 +188,10 @@ func TestGuardWithNoAppFailsClosed(t *testing.T) {
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "user@example.com", nil)
 
-	for _, h := range []map[string]string{nil, {"X-Auth-Policy": "any"}, {"X-Auth-Policy": "domains=example.com"}} {
+	// On an app's address, so that the browser is handed a session there.
+	anyGuard(t, srv)
+	for _, h := range []map[string]string{{}, {"X-Auth-Policy": "any"}, {"X-Auth-Policy": "domains=example.com"}} {
+		h["X-Forwarded-Host"] = "any.example.com"
 		wantDenied(t, fmt.Sprintf("a guard with no app, %v", h), c.get("/verify", h))
 	}
 	if rec := c.get("/verify", anyGuard(t, srv)); rec.Code != http.StatusOK {
@@ -200,7 +203,7 @@ func TestGuardWithNoAppFailsClosed(t *testing.T) {
 	forged := anyGuard(t, srv)
 	forged["X-Auth-Policy"] = "groups=admin"
 	wantDenied(t, "an app beside a policy", c.get("/verify", forged))
-	if rec := newClient(t, srv.Handler()).get("/verify", forged); rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login?") {
+	if rec := newClient(t, srv.Handler()).get("/verify", forged); rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Errorf("an app beside a policy, no session = %d %q, want sign in", rec.Code, rec.Header().Get("Location"))
 	}
 }
@@ -236,11 +239,12 @@ func TestGroupGateAdmitsNewMemberWithoutRelogin(t *testing.T) {
 	if !strings.Contains(sessionOf(t, srv, c).Groups, "planka-users") {
 		t.Errorf("groups = %q, want planka-users", sessionOf(t, srv, c).Groups)
 	}
-	if !strings.Contains(rec.Header().Get("Set-Cookie"), session.SessionCookie+"=") {
-		t.Error("renewed session cookie not issued")
+	// The session is renewed with the group, but the cookie is sent again
+	// only at half of SESSION_TTL (A10.3), so this answer carries none.
+	if strings.Contains(rec.Header().Get("Set-Cookie"), session.SessionCookie+"=") {
+		t.Error("a renewal for the groups sent the cookie before it was due")
 	}
-	// The renewed cookie now carries the group, so the next request passes
-	// without another lookup.
+	// The session now carries the group, so the next request passes.
 	if rec := c.get("/verify", groupGuard(t, srv, "planka-users")); rec.Code != http.StatusOK {
 		t.Fatalf("next request = %d, want 200", rec.Code)
 	}
@@ -278,7 +282,7 @@ func TestGroupRecheckClearsRevokedPrincipal(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := c.get("/verify", groupGuard(t, srv, "team"))
-	if rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login") {
+	if rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Fatalf("revoked principal = %d %q, want a redirect to sign in", rec.Code, rec.Header().Get("Location"))
 	}
 	if !strings.Contains(rec.Header().Get("Set-Cookie"), "Max-Age=0") {

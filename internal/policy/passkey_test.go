@@ -29,7 +29,7 @@ func passkeyInput(t *testing.T, app string, kind Kind, verified bool) Input {
 	in := Input{
 		Now:      time.Unix(1_800_000_000, 0),
 		Manifest: passkeyManifest(t),
-		Guard:    Guard{Named: true, App: app, Role: "user", Host: app + ".example.com"},
+		Guard:    Guard{Readers: allKinds, Named: true, App: app, Role: "user", Host: app + ".example.com"},
 		Reader:   Reader{Kind: kind, Addr: netip.MustParseAddr("10.0.0.1"), VerifiedPasskey: verified},
 		Grants: Grants{
 			Networks: map[string][]netip.Prefix{"ward": {netip.MustParsePrefix("10.0.0.0/8")}},
@@ -156,7 +156,44 @@ func TestPasskeyLineFailsClosed(t *testing.T) {
 	if len(m.Problems) != 3 {
 		t.Errorf("problems %q, want three", m.Problems)
 	}
-	if m.Passkey("nowhere") || !m.AnyPasskey() {
-		t.Error("an undeclared app was marked, or AnyPasskey missed vault")
+	if m.Passkey("nowhere") || !m.AnyRequiresFactor() {
+		t.Error("an undeclared app was marked, or AnyRequiresFactor missed vault")
+	}
+}
+
+func TestHealthClassFactorAndRole(t *testing.T) {
+	input := func(kind Kind) Input {
+		in := passkeyInput(t, "canteen", kind, false)
+		in.Manifest.RequireSecondFactorEverywhere(nil)
+		return in
+	}
+	for _, kind := range []Kind{Staff, Member, Guest, Card, Smoke, NoSession} {
+		in := input(kind)
+		if d := Decide(in); d.Outcome == Allow {
+			t.Errorf("%d admitted without a factor", kind)
+		}
+		in.Reader.AdminStep = true
+		if d := Decide(in); (d.Outcome == Allow) != (kind == Staff) {
+			t.Errorf("%d carrying an admin step: %s", kind, d.Outcome)
+		}
+		in.Reader.AdminStep, in.Reader.VerifiedPasskey = false, true
+		if d := Decide(in); (d.Outcome == Allow) != (kind == Staff || kind == Member || kind == Guest) {
+			t.Errorf("%d carrying a verified passkey: %s", kind, d.Outcome)
+		}
+	}
+	for _, kind := range []Kind{Staff, Guest, NoSession} {
+		in := input(kind)
+		in.Reader.VerifiedPasskey = true
+		for _, grant := range []string{store.AssignNetwork, store.AssignGuests} {
+			in.Grants.Assignments = []store.RoleAssignment{{App: "canteen", Role: "user", Kind: grant, Ref: "ward"}}
+			if d := Decide(in); d.Outcome == Allow {
+				t.Errorf("%d admitted by blanket grant %s", kind, grant)
+			}
+		}
+		in.Manifest.NetworkGrants = true
+		in.Manifest.Apps["canteen"].Networks = []string{"ward"}
+		if d := Decide(in); d.Outcome == Allow {
+			t.Errorf("%d admitted by a declared network", kind)
+		}
 	}
 }

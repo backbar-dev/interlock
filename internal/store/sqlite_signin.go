@@ -99,6 +99,36 @@ func (s *SQLite) WrongCodesToday(ctx context.Context, email, day string) (int, e
 	return n, err
 }
 
+// AddWrongTOTPCode counts one wrong authenticator code for email on day, in
+// code_wrong_days under TOTPWrongKey, and returns the day's count after it.
+// Rows of earlier days are deleted as for the emailed codes.
+func (s *SQLite) AddWrongTOTPCode(ctx context.Context, email, day string) (int, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	key := TOTPWrongKey(email)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO code_wrong_days (email, day, wrong) VALUES (?, ?, 1)
+		ON CONFLICT(email, day) DO UPDATE SET wrong = wrong + 1`, key, day); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM code_wrong_days WHERE day < ?`, day); err != nil {
+		return 0, err
+	}
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT wrong FROM code_wrong_days WHERE email = ? AND day = ?`, key, day).Scan(&n); err != nil {
+		return 0, err
+	}
+	return n, tx.Commit()
+}
+
+// WrongTOTPCodesToday returns how many wrong authenticator codes have been
+// counted for email on day.
+func (s *SQLite) WrongTOTPCodesToday(ctx context.Context, email, day string) (int, error) {
+	return s.WrongCodesToday(ctx, TOTPWrongKey(email), day)
+}
+
 // ConsumeCode performs the verify-and-consume in a single transaction. The
 // wrong-guess cap is scoped to clientIP: hitting it returns ConsumeTooManyAttempts
 // for that IP only and leaves the code intact, so an attacker who set the target

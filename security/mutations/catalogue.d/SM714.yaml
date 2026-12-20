@@ -1,0 +1,12 @@
+- id: SM714
+  control: "An administrator’s second step cannot replace an explicitly required passkey."
+  row: G105
+  asvs: V6.3.3
+  file: internal/policy/policy.go
+  package: ./internal/server
+  tests:
+    - TestHealthClassAcceptsEitherFactor
+  find: |
+    if in.Manifest.Passkey(d.App) && !(personKind(rd.Kind) && rd.VerifiedPasskey) {
+  replace: |
+    if in.Manifest.Passkey(d.App) && !rd.hasSecondFactor() {

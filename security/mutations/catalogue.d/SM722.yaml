@@ -1,0 +1,12 @@
+- id: SM722
+  control: "A setup code from an administrator is required before staff pairing."
+  row: G105
+  asvs: V6.3.3
+  file: internal/server/totp_setup.go
+  package: ./internal/server
+  tests:
+    - TestStaffAuthenticatorSeparation
+  find: |
+    return store.TOTPSourceStaff, c.CodeHash, issued, nil
+  replace: |
+    return store.TOTPSourceStaff, c.CodeHash, issued || !found, nil

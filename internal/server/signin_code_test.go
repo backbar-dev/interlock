@@ -22,6 +22,7 @@ func TestFullLoginCycle(t *testing.T) {
 	// Standard build only: signs in through /request, which the demonstration build closes.
 	standardOnly(t)
 	srv, sender := testServer(t)
+	testGuardApp(t, srv, "app")
 	c := newClient(t, srv.Handler())
 
 	// 1. request a code
@@ -42,7 +43,7 @@ func TestFullLoginCycle(t *testing.T) {
 	if rec.Code != http.StatusFound {
 		t.Fatalf("/verify-code status = %d, want 302", rec.Code)
 	}
-	if loc := rec.Header().Get("Location"); loc != "https://app.example.com/secret" {
+	if loc := rec.Header().Get("Location"); loc != srv.viaHandoff("https://app.example.com/secret") {
 		t.Fatalf("post-login redirect = %q", loc)
 	}
 
@@ -350,6 +351,7 @@ func TestVerifyCodeDoubleSubmitForwardsToApp(t *testing.T) {
 	// Standard build only: signs in through /request, which the demonstration build closes.
 	standardOnly(t)
 	srv, sender := testServer(t)
+	testGuardApp(t, srv, "app")
 	c := newClient(t, srv.Handler())
 	c.postForm("/request", url.Values{
 		"email": {"user@example.com"},
@@ -379,7 +381,7 @@ func TestVerifyCodeDoubleSubmitForwardsToApp(t *testing.T) {
 	if rec.Code != http.StatusFound {
 		t.Fatalf("double-submit /verify-code = %d, want 302", rec.Code)
 	}
-	if loc := rec.Header().Get("Location"); loc != "https://app.example.com/secret" {
+	if loc := rec.Header().Get("Location"); loc != srv.viaHandoff("https://app.example.com/secret") {
 		t.Fatalf("double-submit redirect = %q, want the app (not a /login bounce)", loc)
 	}
 }
@@ -392,6 +394,7 @@ func TestVerifyCodePostedRedirectBeatsClobberedState(t *testing.T) {
 	// Standard build only: signs in through /request, which the demonstration build closes.
 	standardOnly(t)
 	srv, sender := testServer(t)
+	testGuardApp(t, srv, "app")
 	c := newClient(t, srv.Handler())
 
 	// Tab A: arrives from the app, rd intact.
@@ -415,7 +418,7 @@ func TestVerifyCodePostedRedirectBeatsClobberedState(t *testing.T) {
 	if rec.Code != http.StatusFound {
 		t.Fatalf("/verify-code = %d, want 302", rec.Code)
 	}
-	if loc := rec.Header().Get("Location"); loc != "https://app.example.com/secret" {
+	if loc := rec.Header().Get("Location"); loc != srv.viaHandoff("https://app.example.com/secret") {
 		t.Fatalf("post-login redirect = %q, want tab A's destination (cookie clobber won)", loc)
 	}
 }
@@ -426,6 +429,7 @@ func TestVerifyCodeRejectsForeignPostedRedirect(t *testing.T) {
 	// Standard build only: signs in through /request, which the demonstration build closes.
 	standardOnly(t)
 	srv, sender := testServer(t)
+	testGuardApp(t, srv, "app")
 	c := newClient(t, srv.Handler())
 	c.postForm("/request", url.Values{
 		"email": {"user@example.com"},
@@ -435,7 +439,7 @@ func TestVerifyCodeRejectsForeignPostedRedirect(t *testing.T) {
 		"code": {sender.code()},
 		"rd":   {"https://evil.com/phish"},
 	})
-	if loc := rec.Header().Get("Location"); loc != "https://app.example.com/secret" {
+	if loc := rec.Header().Get("Location"); loc != srv.viaHandoff("https://app.example.com/secret") {
 		t.Fatalf("post-login redirect = %q, want the cookie rd (foreign posted rd must be ignored)", loc)
 	}
 }
@@ -458,7 +462,7 @@ func TestStateCookieCannotBecomeSession(t *testing.T) {
 	// Past the renewal threshold, where a decoded identity with iat=0 would be
 	// re-derived from policy.
 	srv.now = func() time.Time { return time.Now().Add(2 * time.Hour) }
-	if rec := c.get("/verify", anyGuard(t, srv)); rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login") {
+	if rec := c.get("/verify", anyGuard(t, srv)); rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Fatalf("/verify with a state token as session = %d %q, want 302 to login", rec.Code, rec.Header().Get("Location"))
 	}
 	srv.now = time.Now

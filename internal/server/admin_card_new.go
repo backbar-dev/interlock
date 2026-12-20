@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 
 	"github.com/backbar-dev/interlock/internal/breakglass"
@@ -41,8 +42,7 @@ type newCardApp struct {
 	PagesHint   string
 	Disabled    bool
 	Checked     bool
-	// Roles are the roles a card for the app may hold: User, then each card
-	// role. They are offered only when the app declares a card role.
+	// Roles are the choices with a reachable page, even when there is only one.
 	Roles                 []newCardRole
 	RoleHeading, RoleHint string
 }
@@ -80,24 +80,35 @@ func (s *Server) handleAdminBreakNew(w http.ResponseWriter, r *http.Request) {
 	s.renderNewCard(w, r, http.StatusOK, q.Get("label"), q.Get("note"), app, role, q.Get("page."+app), q.Get("design"), "")
 }
 
-// cardRoles are the roles a card for a may hold: the user role, then each of
-// the app's card roles in the manifest's order.
+// cardRoles lists the roles the app permits, in manifest order.
 func cardRoles(a *roles.App) []string {
-	out := []string{roles.UserRole}
+	out := []string{}
 	for _, r := range a.RoleOrder {
-		if a.CardRole(r) {
+		if a.CardMayHold(r) {
 			out = append(out, r)
 		}
 	}
 	return out
 }
 
-// cardReaches reports whether a card holding role in a can open page: the
-// page must be one a @path line decides for a role that role satisfies
-// (roles.Admits), never an open path.
+// cardReaches checks a new card's destination. The caller also checks
+// that the page is one of the app's declared card pages.
 func cardReaches(a *roles.App, role, page string) bool {
+	if !a.CardMayHold(role) || a.RequiresFactor() || len(a.Hosts) == 0 {
+		return false
+	}
 	d, ok := a.Decide(page)
 	return ok && !d.Open() && roles.Admits(a, []string{role}, d.Role)
+}
+
+func hasCardLanding(a *roles.App, role string) bool {
+	return a != nil && slices.ContainsFunc(a.CardPages, func(p roles.CardPage) bool {
+		return cardReaches(a, role, p.Path)
+	})
+}
+
+func newCardRoles(a *roles.App) []string {
+	return slices.DeleteFunc(cardRoles(a), func(role string) bool { return !hasCardLanding(a, role) })
 }
 
 // renderNewCard draws the form with the values given; warning says what is
@@ -129,8 +140,8 @@ func (s *Server) renderNewCard(w http.ResponseWriter, r *http.Request, status in
 		return
 	}
 	for _, a := range s.appRoles.Sorted() {
-		na := newCardApp{Name: a.Name, Label: a.Label, Token: tokenView{Icon: iconApp, Label: a.Label, Title: "User in " + a.Label},
-			PagesHint: fmt.Sprintf(msgCardPagesHint, a.Label, a.Label)}
+		na := newCardApp{Name: a.Name, Label: a.Label, Token: tokenView{Icon: iconApp, Label: a.Label, Title: a.Label},
+			PagesHint: fmt.Sprintf(msgCardPagesHintRoles, a.Label), Reach: s.appReach(world, a)}
 		n := 0
 		for _, cr := range cardRoles(a) {
 			n += len(world.cardsFor(a.Name, cr))
@@ -140,40 +151,48 @@ func (s *Server) renderNewCard(w http.ResponseWriter, r *http.Request, status in
 		} else {
 			na.Cards = capFirst(countWords(n, "card", "cards")) + " already"
 		}
-		na.Reach = s.roleRow(world, a, roles.UserRole, false, nil, nil).Reach
-		host := ""
-		if len(a.Hosts) > 0 {
-			host = a.Hosts[0]
+		crs := newCardRoles(a)
+		chosen := ""
+		if len(crs) > 0 {
+			chosen = crs[0]
 		}
-		chosen := roles.UserRole
-		if a.Name == app && a.CardRole(role) {
+		if a.Name == app && slices.Contains(crs, role) {
 			chosen = role
 		}
-		if crs := cardRoles(a); len(crs) > 1 {
-			na.RoleHeading, na.RoleHint = msgCardRoleHeading, msgCardRoleHint
-			na.PagesHint = fmt.Sprintf(msgCardPagesHintRoles, a.Label)
-			for _, cr := range crs {
-				says := msgCardRoleUserSays
-				if cr != roles.UserRole {
-					says = fmt.Sprintf(msgCardRoleCardSays, a.Roles[cr])
-				}
-				na.Roles = append(na.Roles, newCardRole{Role: cr, Label: a.Roles[cr], Says: says, Checked: cr == chosen})
+		na.RoleHeading, na.RoleHint = msgCardRoleHeading, msgCardHoldHint
+		if !a.Backbar() && len(crs) > 1 {
+			na.RoleHint = msgCardRoleHint
+		} else if len(crs) == 1 && chosen == roles.UserRole {
+			na.PagesHint = fmt.Sprintf(msgCardPagesHint, a.Label, a.Label)
+		}
+		for _, cr := range crs {
+			says := msgCardRoleUserSays
+			switch {
+			case a.CardRole(cr):
+				says = fmt.Sprintf(msgCardRoleCardSays, a.Roles[cr])
+			case cr != roles.UserRole:
+				says = fmt.Sprintf(msgCardHoldSays, a.Roles[cr])
 			}
+			na.Roles = append(na.Roles, newCardRole{Role: cr, Label: a.Roles[cr], Says: says, Checked: cr == chosen})
 		}
 		// The page checked is the one chosen, if the chosen role reaches it,
 		// or else the first page the role reaches.
 		keep := a.Name == app && hasPage(a, page) && cardReaches(a, chosen, page)
 		first := true
 		for _, p := range a.CardPages {
-			np := newCardPage{Path: p.Path, Label: p.Label, URL: host + p.Path}
-			for _, cr := range cardRoles(a) {
+			np := newCardPage{Path: p.Path, Label: p.Label}
+			for _, cr := range crs {
 				if cardReaches(a, cr, p.Path) {
 					np.Reach = append(np.Reach, cr)
 				}
 			}
+			if len(np.Reach) == 0 {
+				continue
+			}
+			np.URL = a.Hosts[0] + p.Path
 			if keep {
 				np.Checked = p.Path == page
-			} else if first && cardReaches(a, chosen, p.Path) {
+			} else if first && slices.Contains(np.Reach, chosen) {
 				np.Checked, first = true, false
 			}
 			na.Pages = append(na.Pages, np)
@@ -240,8 +259,8 @@ func (s *Server) handleAdminBreakPreview(w http.ResponseWriter, r *http.Request)
 }
 
 // handleAdminBreakCreate makes a card. A card opens one of an app's card
-// pages, holding the app's User role or one of its card roles, and nothing
-// more. A form that names a group is
+// pages, holding a role the app lets a card hold (roles.App.CardMayHold),
+// and nothing more. A form that names a group is
 // refused, since a card can no longer be made for a group.
 func (s *Server) handleAdminBreakCreate(w http.ResponseWriter, r *http.Request) {
 	if !s.checkCSRF(w, r) {
@@ -251,8 +270,8 @@ func (s *Server) handleAdminBreakCreate(w http.ResponseWriter, r *http.Request) 
 	note := trimField(r.PostFormValue("note"))
 	app := r.PostFormValue("app")
 	page := r.PostFormValue("page." + app)
-	// A form for an app that declares no card role sends no role: the card
-	// then holds the User role, as every card did before card roles.
+	// Older User forms sent no role. Never substitute a different role
+	// from a manifest loaded since the form was opened.
 	role := r.PostFormValue("role." + app)
 	if role == "" {
 		role = roles.UserRole
@@ -283,15 +302,17 @@ func (s *Server) handleAdminBreakCreate(w http.ResponseWriter, r *http.Request) 
 		refuse(msgCardNoApp)
 		return
 	}
-	// A card holds the User role or one of the app's card roles, never a
-	// role a person can be given.
-	if role != roles.UserRole && !a.CardRole(role) {
-		refuse(msgCardNoRole)
+	if !a.CardMayHold(role) {
+		msg := msgCardNoRole
+		if a.Backbar() {
+			msg = msgCardHoldHint
+		}
+		refuse(msg)
 		return
 	}
 	// A scan may open only a page the app's snippet offers to cards, and
 	// only one that the card's role reaches.
-	if !hasPage(a, page) || len(a.Hosts) == 0 {
+	if !hasPage(a, page) || !hasCardLanding(a, role) {
 		refuse(msgCardNoPage)
 		return
 	}

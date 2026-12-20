@@ -375,7 +375,7 @@
     - code internal/session/session.go SharedCookie
     - row G73
     - row G74
-  note: "Under TLS every cookie is Secure, every host-only cookie is __Host-, and the shared session cookie and sign-out mark are __Secure-vps_auth_session and __Secure-vps_signed_out. Until 30 June 2027 the gateway also sets the sign-out mark under its old name, vps_signed_out, because the sites read only that name, and reads a session cookie under the old name vps_auth_session when there is none under the new one, so that nobody is signed out. That copy of the mark is the remaining failure. Smallest fix: once every site reads __Secure-vps_signed_out, and after that date, remove the old names (TestOldCookieNamesAreRemovedAfter30June2027 fails then, as a reminder)."
+  note: "Under TLS every cookie is Secure and every host-only cookie is __Host-. The session cookie is __Host-backbar-session, host-only at the sign-in host and at each app address, which the hand-off gives (G73); the sign-out mark is shared with the sites as __Secure-vps_signed_out. Until 30 June 2027 the gateway also sets the sign-out mark under its old name, vps_signed_out, because the sites read only that name. That copy of the mark is the remaining failure. Smallest fix: once every site reads __Secure-vps_signed_out, and after that date, remove the old name (TestOldCookieNamesAreRemovedAfter30June2027 fails then, as a reminder)."
 - id: V3.3.2
   level: 2
   status: automated
@@ -390,7 +390,7 @@
     - test TestEveryCookieKeepsItsNameAndAttributes
     - test TestEveryServerCookieKeepsItsNameAndAttributes
     - row G58
-  note: "Every host-only cookie uses __Host- under TLS. The session cookie and the sign-out mark are shared with the apps' hosts by design, so they use __Secure- instead (G73, G74)."
+  note: "Every host-only cookie uses __Host- under TLS, the session cookie included, which each address holds for itself (G73). The sign-out mark is shared with the apps' hosts by design, so it uses __Secure- instead (G74)."
 - id: V3.3.4
   level: 2
   status: automated
@@ -1139,13 +1139,12 @@
   evidence:
     - test TestSessionLifecycle
     - test TestDefaultSessionShortCookie
-  note: "A session expires SESSION_TTL (one hour by default) after its last renewal, or SESSION_REMEMBER_TTL when kept signed in. The values are configured, and V7.1.1 records that their justification is missing."
+  note: "A session expires SESSION_TTL (one hour by default) after its last renewal, and its cookie is renewed at half of SESSION_TTL. A session kept signed in has no idle limit and ends at SESSION_MAX_AGE, except on a health-class server, which keeps the idle limit for every session. The values are configured, and V7.1.1 records that their justification is missing."
 - id: V7.3.2
   level: 2
   status: automated
   evidence:
     - test TestSessionMaxAge
-    - test TestOldCookieGainsNoTime
     - test TestSmokeSessionExpires
     - mutation SM178
   note: "No session outlives SESSION_MAX_AGE from sign-in, however often it renews. The deploy check's smoke session lives two minutes and is never renewed (G93)."
@@ -1460,7 +1459,6 @@
   evidence:
     - test TestCSRFBindingAndExpiry
     - test TestPoWRefusesBadProofs
-    - test TestOldCookieGainsNoTime
     - mutation SM43
     - mutation SM81
   note: "Every token's expiry is checked before it is used, and a cached ML-DSA-87 assertion is sent only with at least 15 of its 60 seconds left (G90)."

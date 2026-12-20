@@ -78,8 +78,11 @@ warehouseperson.{$DOMAIN} {
 	file_server
 }
 
-# The two static gates in front of a gateway too old to know them (the oldgw
-# stand-in, which admits everything without Remote-Reader).
+# No gate may accept a 200 without a reader or expose its identity headers.
+oldapp.{$DOMAIN} {
+	vars scaffold_gateway oldgw:8080
+	import role "e2e" "manager" whoami:80
+}
 oldstatic.{$DOMAIN} {
 	vars scaffold_gateway oldgw:8080
 	import role_gate "e2e" "manager"
@@ -97,6 +100,13 @@ oldperson.{$DOMAIN} {
 go.{$DOMAIN} {
 	vars scaffold_gateway auth:8080
 	import role_redir "e2e" "manager" "https://example.org{uri}"
+}
+
+# The redirect gate for the warehouse, which the network pass reaches as a
+# network reader.
+warehousego.{$DOMAIN} {
+	vars scaffold_gateway auth:8080
+	import role_redir "e2e-warehouse" "user" "https://example.org{uri}"
 }
 
 # A hand-rolled guard with a misspelt header: it names no app, so the
@@ -126,8 +136,11 @@ broken.{$DOMAIN} {
 # identity headers must still be removed.
 public.{$DOMAIN} {
 	vars scaffold_gateway auth:8080
-	reverse_proxy whoami:80 {
-		import strip_public
+	route {
+		import public_route
+		reverse_proxy whoami:80 {
+			import strip_public
+		}
 	}
 }
 
@@ -148,12 +161,32 @@ mixed.{$DOMAIN} {
 	vars scaffold_gateway auth:8080
 	@public path /webhooks/*
 	handle @public {
-		reverse_proxy whoami:80 {
-			import strip_public
+		route {
+			import public_route
+			reverse_proxy whoami:80 {
+				import strip_public
+			}
 		}
 	}
 	handle {
 		import role "e2e-app" "user" whoami:80
+	}
+}
+
+# A guard on a sub-path beside a public catch-all: /_backbar must still
+# reach the gateway, through public_route (guard contract 6).
+subguard.{$DOMAIN} {
+	vars scaffold_gateway auth:8080
+	handle /admin/* {
+		import role "e2e-app" "user" whoami:80
+	}
+	handle {
+		route {
+			import public_route
+			reverse_proxy whoami:80 {
+				import strip_public
+			}
+		}
 	}
 }
 

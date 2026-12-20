@@ -23,59 +23,6 @@ import (
 	"github.com/backbar-dev/interlock/internal/store"
 )
 
-// An old-format cookie of an address suspended before the cookie was
-// converted is refused, in the address's every tagged form, and is not
-// converted into a session. The sysadmin's post writes the cutoff under the
-// address without its tag, so the tagged form is refused by it; a row written
-// without the post is refused by the check at conversion.
-func TestStandingOldCookieOfASuspendedAddressIsRefused(t *testing.T) {
-	standardOnly(t)
-	srv, sender := testServer(t)
-	now := beforeLegacyCutoff(srv)
-	guard := anyGuard(t, srv)
-	old := func(addr string) *client {
-		id := session.Identity{Email: addr, Groups: "user", Iat: now.Add(-time.Minute).Unix(), Auth: now.Add(-time.Hour).Unix()}
-		return clientWith(t, srv, legacyCookie(t, srv, id, now.Add(time.Hour)))
-	}
-	const amy, tagged, cal = "amy@example.com", "amy+old@example.com", "cal@example.com"
-	// Controls: each address's old cookie is converted before any suspension.
-	if rec := old("bob@example.com").get("/verify", guard); rec.Code != http.StatusOK {
-		t.Fatalf("control: an old cookie of an address in good standing = %d", rec.Code)
-	}
-
-	admin := newClient(t, srv.Handler())
-	loginAs(t, admin, sender, "admin@example.com", nil)
-	stSuspend(t, admin, amy)
-	for _, addr := range []string{amy, tagged} {
-		c := old(addr)
-		if rec := c.get("/verify", guard); rec.Code == http.StatusOK {
-			t.Errorf("an old cookie of %s was admitted after the suspension", addr)
-		}
-		if n := liveCount(srv, addr); n != 0 {
-			t.Errorf("an old cookie of %s was converted into %d sessions", addr, n)
-		}
-	}
-
-	// A row that was written without the post (a restored database) has no
-	// cutoff, so the check at conversion refuses the cookie.
-	if err := srv.store.SuspendAccess(context.Background(), cal, "admin@example.com", srv.now()); err != nil {
-		t.Fatal(err)
-	}
-	srv.forgetRoles()
-	c := old(cal)
-	// The cookie is refused as any ended cookie is, by a redirect to sign in,
-	// and not answered as a fault.
-	if rec := c.get("/verify", guard); rec.Code != http.StatusFound {
-		t.Errorf("an old cookie of an address with a row but no cutoff = %d, want a redirect to sign in", rec.Code)
-	}
-	if n := liveCount(srv, cal); n != 0 {
-		t.Errorf("that cookie was converted into %d sessions", n)
-	}
-	if rec := old("dee@example.com").get("/verify", guard); rec.Code != http.StatusOK {
-		t.Errorf("an old cookie of another address = %d", rec.Code)
-	}
-}
-
 // The reminder of a role's end is not sent to a suspended address; the copy
 // to the administrator who gave the role is.
 func TestStandingHoldsBackTheReminder(t *testing.T) {

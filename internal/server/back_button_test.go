@@ -46,6 +46,7 @@ func TestBackToSignInFormSendsSignedInBrowserOn(t *testing.T) {
 		for _, path := range []string{"/request", "/verify-code"} {
 			t.Run(p.name+" "+path, func(t *testing.T) {
 				srv, sender := testServer(t)
+				testGuardApp(t, srv, "canteen")
 				c := newClient(t, srv.Handler())
 				loginAs(t, c, sender, "user@example.com", url.Values{"rd": {canteen}})
 				before := c.cookies[session.SessionCookie].Value
@@ -53,8 +54,8 @@ func TestBackToSignInFormSendsSignedInBrowserOn(t *testing.T) {
 
 				form := url.Values{"email": {"other@example.com"}, "code": {"000000"}, "rd": {canteen}}
 				rec := c.postWith(path, form, p.headers)
-				if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != canteen {
-					t.Fatalf("%s = %d to %q, want 303 to %s", path, rec.Code, rec.Header().Get("Location"), canteen)
+				if want := srv.viaHandoff(canteen); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != want {
+					t.Fatalf("%s = %d to %q, want 303 to %s", path, rec.Code, rec.Header().Get("Location"), want)
 				}
 				assertUntouched(t, rec, sender)
 				if c.cookies[session.SessionCookie].Value != before {
@@ -93,10 +94,11 @@ func TestBackToSignInFormTakesRDFromQuery(t *testing.T) {
 	// Standard build only: signs in through /request, which the demonstration build closes.
 	standardOnly(t)
 	srv, sender := testServer(t)
+	testGuardApp(t, srv, "canteen")
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "user@example.com", nil)
 	rec := c.postWith("/request?rd="+url.QueryEscape("https://canteen.example.com/"), url.Values{"email": {"user@example.com"}}, backFromApp)
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "https://canteen.example.com/" {
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != srv.viaHandoff("https://canteen.example.com/") {
 		t.Fatalf("/request = %d to %q", rec.Code, rec.Header().Get("Location"))
 	}
 }
@@ -131,7 +133,7 @@ func TestBackToSignInFormWithEndedSessionIsRefused(t *testing.T) {
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "user@example.com", nil)
 	stale := c.cookies[session.SessionCookie]
-	c.postWith("/logout", nil, nil)
+	c.postWith("/_backbar/sign-out", nil, map[string]string{"Sec-Fetch-Site": "same-origin"})
 	c.cookies[session.SessionCookie] = stale // the browser kept the old cookie
 	rec := c.postWith("/request", url.Values{"email": {"user@example.com"}, "rd": {"https://canteen.example.com/"}}, backFromApp)
 	if rec.Code != http.StatusForbidden {
@@ -191,22 +193,23 @@ func TestBackToTOTPForm(t *testing.T) {
 
 	// With TOTP off every administrator holds the tier.
 	srv2, sender2 := testServer(t)
+	testGuardApp(t, srv2, "canteen")
 	c2 := newClient(t, srv2.Handler())
 	loginAs(t, c2, sender2, "admin@example.com", nil)
 	rec = c2.postWith("/totp", url.Values{"rd": {"https://canteen.example.com/"}}, backFromApp)
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "https://canteen.example.com/" {
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != srv2.viaHandoff("https://canteen.example.com/") {
 		t.Fatalf("/totp with the tier = %d to %q", rec.Code, rec.Header().Get("Location"))
 	}
 }
 
 // The other forms that check the origin are unchanged: a signed-in browser
-// posting /logout from a sibling host is refused, not sent on.
+// posting /_backbar/sign-out from a sibling host is refused, not sent on.
 func TestLogoutStillRefusesSignedInForeignPost(t *testing.T) {
 	srv, sender := testServer(t)
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "user@example.com", nil)
-	if rec := c.postWith("/logout", nil, backFromApp); rec.Code != http.StatusForbidden {
-		t.Fatalf("/logout = %d, want 403", rec.Code)
+	if rec := c.postWith("/_backbar/sign-out", nil, backFromApp); rec.Code != http.StatusForbidden {
+		t.Fatalf("/_backbar/sign-out = %d, want 403", rec.Code)
 	}
 }
 
@@ -231,8 +234,8 @@ func TestBackToPasskeyForm(t *testing.T) {
 		before := c.cookies[session.SessionCookie].Value
 		sender.reset()
 		rec := c.postWith("/passkey/login", spent, p.headers)
-		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != appRD {
-			t.Errorf("%s: %d to %q, want 303 to %s", p.name, rec.Code, rec.Header().Get("Location"), appRD)
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != srv.viaHandoff(appRD) {
+			t.Errorf("%s: %d to %q, want 303 to %s", p.name, rec.Code, rec.Header().Get("Location"), srv.viaHandoff(appRD))
 		}
 		assertUntouched(t, rec, sender)
 		if c.cookies[session.SessionCookie].Value != before {

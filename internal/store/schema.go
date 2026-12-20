@@ -68,7 +68,13 @@ func (s *SQLite) openSchema() error {
 		return err
 	}
 	// Tables added after the baseline, made at every open (totpSetupSchema).
-	if _, err := tx.Exec(totpSetupSchema + endedSessionSchema + wrongCodeDaySchema + resealSchema + keyCheckSchema + newBrowserSchema + accessReviewSchema + scanLogoSchema + restoreGuardSchema + passkeySetupSchema + suspensionSchema); err != nil {
+	if _, err := tx.Exec(totpSetupSchema + endedSessionSchema + wrongCodeDaySchema + resealSchema + keyCheckSchema + newBrowserSchema + accessReviewSchema + scanLogoSchema + restoreGuardSchema + passkeySetupSchema + suspensionSchema + sessionAddressSchema); err != nil {
+		return err
+	}
+	// Older versions wrote marks before deletion. Discard only marks
+	// whose token still exists, before a rotation drops the live row.
+	if _, err := tx.Exec(`DELETE FROM ended_sessions WHERE hash IN
+		(SELECT hash FROM sessions UNION ALL SELECT hash FROM session_addresses)`); err != nil {
 		return err
 	}
 	// Columns added after the baseline, added at every open when missing.
@@ -171,6 +177,7 @@ var laterColumns = []struct{ table, column, def string }{
 	// app refuses it.
 	{"passkeys", "verified", "INTEGER NOT NULL DEFAULT 0"},
 	{"sessions", "passkey_verified", "INTEGER NOT NULL DEFAULT 0"},
+	{"sessions", "staff_step", "INTEGER NOT NULL DEFAULT 0"},
 }
 
 // addLaterColumns adds each of laterColumns that the database lacks.

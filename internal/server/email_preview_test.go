@@ -63,9 +63,12 @@ func emailSamples(t *testing.T) []emailSample {
 	add("session-ended", srv.ownSessionsEndedEmail(who, []store.Session{{Device: "Firefox on Windows"}}, false, "Safari on iPhone", now))
 	add("account-deleted", srv.accountDeletedEmail(who, now))
 	add("authenticator-set-up", srv.authenticatorSetUpEmail(admin, now))
+	add("staff-authenticator-set-up", srv.authenticatorSetUpEmail(who, now))
 	add("alert-daily-ceiling", srv.codeAlertEmail(admin, srv.publicOrigin(), who, codeAlertDaily, now))
 	add("alert-code-destroyed", srv.codeAlertEmail(admin, srv.publicOrigin(), who, codeAlertBurned, now))
 	add("alert-daily-wrong", srv.codeAlertEmail(admin, srv.publicOrigin(), who, codeAlertDailyWrong, now))
+	add("alert-daily-wrong-totp", srv.codeAlertEmail(admin, srv.publicOrigin(), "boss@example.com", codeAlertDailyWrongTOTP, now))
+	add("alert-daily-wrong-staff-totp", srv.codeAlertEmail(admin, srv.publicOrigin(), who, codeAlertDailyWrongStaffTOTP, now))
 	add("alert-overflow", srv.codeAlertOverflowEmail(admin, srv.publicOrigin(), now))
 	add("alert-site-paused", srv.sitePausedEmail(admin, srv.publicOrigin(), now))
 	// A restore with the ledger reaching back, and one without it.

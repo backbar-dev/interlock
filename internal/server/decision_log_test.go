@@ -77,6 +77,8 @@ func TestDecisionLogCoversEveryReader(t *testing.T) {
 	person := mintSession(t, srv, session.Identity{Email: "nurse@example.com", Groups: "user"}, time.Hour)
 	member := mintSession(t, srv, session.Identity{Email: "outsider@other.org", Groups: "guest", Kind: session.KindMember}, time.Hour)
 	anon := newClient(t, srv.Handler())
+	person.handOff(t, "canteen.example.com", "nd.example.com")
+	member.handOff(t, "enquiries.example.com", "canteen.example.com")
 
 	status := func(what string, rec interface{ Result() *http.Response }, want int) {
 		t.Helper()
@@ -120,6 +122,7 @@ func TestDecisionLogGuest(t *testing.T) {
 	srv, _ := guestServer(t)
 	logs := withDecisionLog(t, srv)
 	guest := mintSession(t, srv, session.Identity{Email: strangerAddr, Groups: "guest", Kind: session.KindGuest}, time.Hour)
+	guest.handOff(t, "apply.example.com", staffHarnessApp+".example.com")
 	if rec := guest.get("/verify", roleGuard("apply", "")); rec.Code != http.StatusOK {
 		t.Fatalf("guest in apply = %d", rec.Code)
 	}
@@ -233,7 +236,7 @@ func TestDecisionLogDropsRatherThanBlocks(t *testing.T) {
 func TestDecisionLineCannotBeForged(t *testing.T) {
 	b := &proclogtest.Buffer{}
 	d := newDecisionLog([]byte("key"), b)
-	d.add(decision{at: time.Now(), app: "a\n{\"decision\":\"allow\"}\u202e" + strings.Repeat("p", 300), role: strings.Repeat("r", 300), reader: readerAnonymous, reason: reasonSignIn, forwardedFor: "x\ny"})
+	d.add(decision{at: time.Now(), app: "a\n{\"decision\":\"allow\"}\u202e" + strings.Repeat("p", 300), role: strings.Repeat("r", 300), reader: readerAnonymous, reason: reasonSignIn, forwardedFor: []string{"x\ny"}})
 	d.close()
 	if got := b.String(); strings.Count(got, "\n") != 1 {
 		t.Fatalf("decision log = %q, want one line", got)

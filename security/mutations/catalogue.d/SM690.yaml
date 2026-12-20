@@ -1,0 +1,16 @@
+# The admin second step: a wrong authenticator code that cannot be counted
+
+- id: SM690
+  control: "A wrong authenticator code that cannot be counted against the day's cap is answered as unavailable, so the cap fails closed."
+  row: G6
+  asvs: V2.4.1
+  file: internal/server/totp_setup.go
+  package: ./internal/server
+  tests:
+    - TestTOTPWrongCodeThatCannotBeCountedIsUnavailable
+  find: |
+    			slog.Error("count wrong authenticator code", "email", logValue(emailAddr), "err", logErr(err))
+    			return codeUnavailable
+  replace: |
+    			slog.Error("count wrong authenticator code", "email", logValue(emailAddr), "err", logErr(err))
+    			return codeWrong

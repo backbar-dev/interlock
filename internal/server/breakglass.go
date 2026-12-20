@@ -130,7 +130,7 @@ func (s *Server) cardNotAvailable(w http.ResponseWriter) {
 
 // refuseGroupCard refuses a card that opens nothing (see opensNothing): one
 // made for a group before app roles, which names no app, or one whose role
-// is neither User nor a card role its app declares. Such a card stays listed
+// is not one its app lets a card hold. Such a card stays listed
 // until an administrator withdraws it. The scan is audited, and the person
 // scanning sees the same neutral page as for a withdrawn card. It reports
 // whether it refused.
@@ -144,18 +144,16 @@ func (s *Server) refuseGroupCard(w http.ResponseWriter, r *http.Request, code st
 	}); err != nil {
 		slog.Error("break-glass record refused event", "label", logValue(code.Label), "err", logErr(err))
 	}
-	slog.Warn("break-glass refused (the card names no app, or a role its app does not declare as a card role)", "label", logValue(code.Label), "client", logValue(ip))
+	slog.Warn("break-glass refused (the card opens nothing)", "label", logValue(code.Label), "client", logValue(ip))
 	s.cardNotAvailable(w)
 	return true
 }
 
-// opensNothing reports a card that names no app, or a role that is neither
-// User nor one of its app's card roles: such a card is refused at every scan,
-// and its page offers no replacement. A card whose card role the app's
-// snippet no longer declares as one opens nothing, so a change to the
-// manifest can narrow a card but never widen it.
+// A card opens nothing if the app no longer permits its role or requires
+// a person's own proof. Refuse its scans and offer no replacement.
 func (s *Server) opensNothing(c store.BreakGlassCode) bool {
-	return c.App == "" || (c.Role != store.RoleUser && !s.appRoles.CardRole(c.App, c.Role))
+	a := s.appRoles.Apps[c.App]
+	return c.App == "" || !a.CardMayHold(c.Role) || a.RequiresFactor()
 }
 
 // grantBreakGlass mints an emergency session for an active code: it writes the

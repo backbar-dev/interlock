@@ -175,7 +175,7 @@ type demoView struct {
 
 // loadDemoTemplates adds the demonstration pages, each on a clone of base.
 func loadDemoTemplates(out pages, base *template.Template) error {
-	for _, name := range []string{"demo_login", "demo_switch", "demo_code", "demo_logout"} {
+	for _, name := range []string{"demo_login", "demo_switch", "demo_code", "demo_session_options"} {
 		t, err := base.Clone()
 		if err != nil {
 			return err
@@ -201,11 +201,11 @@ func (s *Server) demoPage(page string, data *pageData) string {
 	case "code":
 		s.fillInbox(data)
 		return "demo_code"
-	case "logout":
+	case "session_options":
 		if data.Demo == nil {
 			data.Demo = s.view(demoView{Title: msgDemoSignOutTitle, Body: fmt.Sprintf(msgDemoSignOutBody, data.Identity)})
 		}
-		return "demo_logout"
+		return "demo_session_options"
 	case "welcome":
 		// Your sessions is closed: visitors share the accounts.
 		data.SessionsLink = false
@@ -287,8 +287,8 @@ func demoClosed(path string) bool {
 }
 
 // demoFilter answers a closed route as an unknown path, draws the sign-in
-// page with the demonstration's own, guards the code routes' sign-in state,
-// and makes every sign-out a sign-out of this browser alone.
+// page with the demonstration's own and guards the code routes' sign-in
+// state. Sign-out runs before this filter and checks allowSignOutEverywhere.
 func (s *Server) demoFilter(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -300,18 +300,6 @@ func (s *Server) demoFilter(next http.Handler) http.Handler {
 				return
 			}
 			s.handleDemoLogin(w, r)
-		case r.URL.Path == "/logout" && r.Method == http.MethodPost:
-			// Visitors share the accounts, so "Sign out on every device"
-			// would sign out every other visitor: the field is dropped, and
-			// the sign-out ends this browser's session only. limitBodies
-			// has already capped the body.
-			if err := r.ParseForm(); err != nil {
-				http.Error(w, "Bad Request", http.StatusBadRequest)
-				return
-			}
-			r.PostForm.Del("everywhere")
-			r.Form.Del("everywhere")
-			next.ServeHTTP(w, r)
 		case (r.URL.Path == "/verify-code" || r.URL.Path == "/resend-code") && !s.demoStateGuard(w, r):
 		case r.URL.Path == "/resend-code" && r.Method == http.MethodPost:
 			s.handleDemoResend(w, r)
@@ -488,7 +476,7 @@ func (s *Server) demoBegin(w http.ResponseWriter, r *http.Request, a demo.Accoun
 			s.demo.mail.Close(st.Email)
 		}
 	}
-	address, nonce, err := s.demo.mail.Open(a, demoCapKey(clientIP(r)))
+	address, nonce, err := s.demo.mail.Open(a, demoClient(clientIP(r)))
 	if errors.Is(err, demo.ErrFull) {
 		s.render(w, http.StatusServiceUnavailable, "message", pageData{Title: msgDemoFullTitle, Message: msgDemoFull})
 		return
@@ -612,6 +600,37 @@ func (s *Server) handleDemoSwitch(w http.ResponseWriter, r *http.Request) {
 // their own key (limitKey, a /64).
 const demoCapPrefix = 56
 
+// demoNetworkPrefix and demoNetworkPrefix4 are the wider networks the
+// coarser cap on open deliveries counts as one: an IPv6 /48, which a free
+// tunnel broker hands to anyone and which holds 256 /56s, and an IPv4 /24.
+const (
+	demoNetworkPrefix  = 48
+	demoNetworkPrefix4 = 24
+)
+
+// demoClient is who the mailbox counts the client address ip as: the
+// visitor (demoCapKey) and its wider network (demoNetworkKey).
+func demoClient(ip string) demo.Client {
+	return demo.Client{Visitor: demoCapKey(ip), Network: demoNetworkKey(ip)}
+}
+
+// demoNetworkKey is the key the coarser cap on open deliveries counts the
+// client address ip by: an IPv4 address, or an IPv4-mapped IPv6 address, as
+// its demoNetworkPrefix4 network, and any other IPv6 address as its
+// demoNetworkPrefix network. A value that is not an address is returned as
+// it is.
+func demoNetworkKey(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	addr = addr.Unmap()
+	if addr.Is4() {
+		return netip.PrefixFrom(addr, demoNetworkPrefix4).Masked().String()
+	}
+	return netip.PrefixFrom(addr.WithZone(""), demoNetworkPrefix).Masked().String()
+}
+
 // demoCapKey is the key the cap on open deliveries counts the client
 // address ip by: an IPv4 address as it is, an IPv4-mapped IPv6 address as
 // its IPv4 address, and any other IPv6 address as its demoCapPrefix
@@ -676,7 +695,7 @@ func (s *Server) handleDemoCode(w http.ResponseWriter, r *http.Request) {
 		if ok {
 			rd = st.Redirect
 		}
-		http.Redirect(w, r, authz.SafeRedirect(rd, s.cfg.Domain, s.cfg.DefaultRedirect), http.StatusSeeOther)
+		http.Redirect(w, r, s.loginRedirect(rd), http.StatusSeeOther)
 		return
 	}
 	if !ok || s.demo == nil || !demo.ValidDelivery(st.Email) {

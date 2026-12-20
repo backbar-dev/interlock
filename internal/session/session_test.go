@@ -216,6 +216,43 @@ func TestDuplicateSessionCookieIsRefused(t *testing.T) {
 	}
 }
 
+// F2 of the break test of 15 December 2026: a session cookie whose name has
+// white space before its "=" ("backbar-session =x") is read by Go's parser
+// as the session, but a guard's strip before guard contract 4 leaves it for
+// the app. The gateway refuses it, beside a genuine cookie too, so that it
+// never admits a request that carries one.
+func TestSessionCookieWithSpacedNameIsRefused(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	for _, secure := range []bool{false, true} {
+		m := NewManager([]byte("0123456789abcdef0123456789abcdef"), time.Hour, 30*time.Minute, "", secure)
+		rec := httptest.NewRecorder()
+		if err := m.IssueSession(rec, "real@example.com", "user", now); err != nil {
+			t.Fatal(err)
+		}
+		tok := rec.Result().Cookies()[0].Value
+		read := func(header string) bool {
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.Header.Set("Cookie", header)
+			_, ok := m.ReadSession(req, now)
+			return ok
+		}
+		name := m.SessionName()
+		if !read("a=b; " + name + "=" + tok + "; c=d") {
+			t.Fatalf("secure %v: a genuine session cookie no longer reads", secure)
+		}
+		for _, h := range []string{
+			name + " =" + tok,
+			name + "\t=" + tok,
+			"a=b; " + name + "  =" + tok,
+			name + "=" + tok + "; " + name + " =x",
+		} {
+			if read(h) {
+				t.Errorf("secure %v: %q was read as a session", secure, strings.Replace(h, tok, "<token>", 1))
+			}
+		}
+	}
+}
+
 // Under TLS the passkey challenge cookies carry the __Host- prefix, so a
 // sibling host cannot plant one; without TLS they cannot (browsers refuse the
 // prefix without Secure).

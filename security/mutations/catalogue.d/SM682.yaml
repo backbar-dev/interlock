@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM682
+  control: "With the demonstration full, a newcomer from a quieter network takes the place of the busiest network's oldest delivery."
+  row: G98
+  asvs: V8.2.1
+  file: internal/demo/mailbox.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoClientsCannotFillTheDemonstration
+  find: |
+    	if len(m.open) >= m.max && !m.evictBusiestLocked(client.Network) {
+  replace: |
+    	if len(m.open) >= m.max {

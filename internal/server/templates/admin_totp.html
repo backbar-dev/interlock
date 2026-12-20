@@ -72,6 +72,7 @@
           <form class="inline" method="post" action="/admin/totp/code">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <input type="hidden" name="email" value="{{.Email}}">
+            <input type="hidden" name="account" value="admin">
             <button type="submit" class="ghost">{{$p.CreateCode}}</button>
           </form>
           {{end}}
@@ -83,6 +84,7 @@
               <form method="post" action="/admin/totp/remove">
                 <input type="hidden" name="csrf" value="{{$.CSRF}}">
                 <input type="hidden" name="email" value="{{.Email}}">
+                <input type="hidden" name="account" value="admin">
                 <button type="submit" class="danger">{{$p.Remove}}</button>
               </form>
             </div>

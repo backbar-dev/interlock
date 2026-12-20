@@ -230,13 +230,7 @@ func (s *Server) handleAdminHome(w http.ResponseWriter, r *http.Request) {
 		if i == homeApps {
 			break
 		}
-		level := 0
-		for _, row := range s.appBlock(world, a, false, nil, nil).Rows {
-			if !row.Reach.Closed && row.Reach.Step.Level > level {
-				level = row.Reach.Step.Level
-			}
-		}
-		reach := s.reach(level)
+		reach := s.appReach(world, a)
 		if reach.Closed {
 			reach.Title = fmt.Sprintf(msgWaitClosedTitle, a.Label)
 		} else {

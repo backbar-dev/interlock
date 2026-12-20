@@ -1,0 +1,14 @@
+# The sign-in host's cookie (G73)
+
+- id: SM692
+  control: "The sign-in host's cookie lasts until the session's absolute expiry, so it outlasts the idle limit while an address renews the session."
+  row: G73
+  asvs: V7.3.1
+  file: internal/server/cookie_renewal.go
+  package: ./internal/server
+  tests:
+    - TestSignInHostCookieOutlastsTheIdleLimit
+  find: |
+    	case s.hostToken(token, x), s.kept(x.Kind, x.TTL):
+  replace: |
+    	case s.kept(x.Kind, x.TTL):

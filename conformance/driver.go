@@ -44,6 +44,10 @@ type App struct {
 	Name    string
 	Address string // the host name, without a scheme
 	Roles   []string
+	// CardRoles are the roles of Roles declared with card: true: ordinary
+	// roles that people are given and that an emergency card may also hold
+	// (A3). Machine writes one @card-may-hold line for each. Never user.
+	CardRoles []string
 }
 
 // Fixture is the world the suite asks a service to set up.
@@ -65,7 +69,7 @@ type Fixture struct {
 func DefaultFixture() Fixture {
 	return Fixture{
 		Apps: []App{
-			{Name: "board", Address: "board.example.test", Roles: []string{"user", "admin"}},
+			{Name: "board", Address: "board.example.test", Roles: []string{"user", "admin", "oncall"}, CardRoles: []string{"oncall"}},
 			{Name: "other", Address: "other.example.test", Roles: []string{"user", "auditor"}},
 		},
 		SignInHost: "signin.example.test",
@@ -91,6 +95,9 @@ type MintRequest struct {
 	// SecondFactor says whether the person has met the second factor in this
 	// Login.
 	SecondFactor bool
+	// Keep says whether the person ticked "Keep me signed in" in this Login
+	// (A10.4). A health-class service ignores it.
+	Keep bool
 }
 
 // World is a service under test, in a state the suite controls. Each case
@@ -128,8 +135,24 @@ type NetworkWorld interface {
 // CardWorld is a World whose service declares cards.
 type CardWorld interface {
 	// CardSession returns the cookies that a browser holds after it scans a
-	// card that holds the role in the copy.
+	// card that holds the role in the copy. It returns nil when the service
+	// makes no such card, as it must for user (A3).
 	CardSession(app, role string) []*http.Cookie
+}
+
+// DirectoryWorld prepares the directory fixture. The suite sends and
+// checks the HTTP requests itself, including the refused reads.
+type DirectoryWorld interface {
+	// SetMemberReaders replaces MEMBER_READERS_FILE with the given TSV.
+	SetMemberReaders(tsv string)
+	// SetFeedApproval starts or stops one listed feed as the administrator.
+	SetFeedApproval(app, group string, approved bool)
+	AddMember(group, email string, staff bool)
+	// DirectoryToken returns the copy's GATEWAY_MEMBERS_TOKEN.
+	DirectoryToken(app string) string
+	// MembersURL maps http://auth-members:8081 on this copy's network
+	// to its test listener. The Host header stays auth-members:8081.
+	MembersURL(app string) string
 }
 
 // RoleDataWorld is a World whose role data the suite can make unreadable.
@@ -152,6 +175,8 @@ type SignInRequest struct {
 	Login   string
 	Email   string
 	Address string
+	// Keep asks for a kept session, as MintRequest.Keep does.
+	Keep bool
 }
 
 // Config tells the suite how to reach a service.
@@ -255,7 +280,12 @@ func newDriver(t T, w World) *Driver {
 // Do sends one request to the service with the Host of the address.
 func (d *Driver) Do(method, address, target string, hdr http.Header) Resp {
 	d.t.Helper()
-	req, err := http.NewRequest(method, strings.TrimSuffix(d.w.URL(), "/")+target, nil)
+	return d.request(d.w.URL(), method, address, target, hdr)
+}
+
+func (d *Driver) request(base, method, address, target string, hdr http.Header) Resp {
+	d.t.Helper()
+	req, err := http.NewRequest(method, strings.TrimSuffix(base, "/")+target, nil)
 	if err != nil {
 		d.t.Fatalf("building %s %s: %v", method, target, err)
 	}
@@ -288,6 +318,7 @@ type Verify struct {
 	NoCookie bool
 	XFF      []string // one X-Forwarded-For line for each element
 	URI      string   // default /page?x=1
+	Method   string   // X-Forwarded-Method; default GET
 	Extra    http.Header
 }
 
@@ -305,7 +336,11 @@ func (v Verify) header(f Fixture) http.Header {
 	if uri == "" {
 		uri = "/page?x=1"
 	}
-	h.Set("X-Forwarded-Method", "GET")
+	method := v.Method
+	if method == "" {
+		method = "GET"
+	}
+	h.Set("X-Forwarded-Method", method)
 	h.Set("X-Forwarded-Uri", uri)
 	h.Set("X-Forwarded-Proto", "https")
 	h.Set("X-Forwarded-Host", v.Address)

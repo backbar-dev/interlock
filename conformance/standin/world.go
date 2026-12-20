@@ -1,6 +1,7 @@
 package standin
 
 import (
+	"net/http"
 	"net/http/httptest"
 
 	"github.com/backbar-dev/interlock/conformance"
@@ -9,14 +10,29 @@ import (
 // Server is a stand-in served over HTTP, and the suite's World.
 type Server struct {
 	*Standin
-	ts *httptest.Server
+	ts, members *httptest.Server
 }
 
 // URL is the base URL of the stand-in.
 func (s *Server) URL() string { return s.ts.URL }
 
-// Close stops the server.
-func (s *Server) Close() { s.ts.Close() }
+// Close stops both listeners.
+func (s *Server) Close() {
+	if s.members != nil {
+		s.members.Close()
+	}
+	s.ts.Close()
+}
+
+// MembersURL exposes the members listener to the directory case alone.
+func (s *Server) MembersURL(_ string) string {
+	if s.members == nil {
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /v1/groups/{group}/members", s.directory)
+		s.members = httptest.NewServer(mux)
+	}
+	return s.members.URL
+}
 
 // Serve starts a stand-in for a fixture. Network readers and cards are
 // declared when the flags say so, and the mutations are applied.
@@ -29,10 +45,11 @@ func Serve(f conformance.Fixture, network, cards bool, mutations ...string) *Ser
 		Health:         f.Health,
 		NetworkReaders: network,
 		Cards:          cards,
+		Directory:      true,
 		Mutations:      mutations,
 	}
 	for _, a := range f.Apps {
-		o.Apps = append(o.Apps, App{Name: a.Name, Address: a.Address})
+		o.Apps = append(o.Apps, App{Name: a.Name, Address: a.Address, CardRoles: a.CardRoles})
 	}
 	s := New(o)
 	return &Server{Standin: s, ts: httptest.NewServer(s)}

@@ -451,7 +451,7 @@ func signedOutLater(srv *Server, c *client) *client {
 func TestNewBrowserNoticeRemembersTheBrowserForMonths(t *testing.T) {
 	// Standard build only: signs in through /request, which the demonstration build closes.
 	standardOnly(t)
-	srv, sender := testServerWith(t, func(c *config.Config) { c.SessionRememberTTL = 30 * 24 * time.Hour })
+	srv, sender := testServerWith(t, func(c *config.Config) { c.SessionTTL, c.SessionRenew = 30*24*time.Hour, 15*24*time.Hour })
 	at := time.Date(2026, 1, 5, 9, 0, 0, 0, srv.loc)
 	onClock(srv, &at)
 	const addr = "user@example.com"
@@ -609,7 +609,7 @@ func TestNewBrowserNoticeAfterSignOutEverywhere(t *testing.T) {
 
 	// An ordinary sign-out on the other browser keeps it known.
 	at = at.Add(time.Minute)
-	other.postForm("/logout", nil)
+	other.postForm("/_backbar/sign-out", nil)
 	codeSignIn(t, other, sender, addr, phone)
 	if n := newBrowserNotices(t, srv, sender, addr); len(n) != 1 {
 		t.Fatalf("after an ordinary sign-out: %d notices, want still 1", len(n))
@@ -618,7 +618,7 @@ func TestNewBrowserNoticeAfterSignOutEverywhere(t *testing.T) {
 	// A sign out on every device, from this browser while its session is
 	// live, makes the other new; the next day's sign-in on it is notified.
 	at = at.Add(time.Minute)
-	if rec := mine.postForm("/logout", url.Values{"everywhere": {"1"}}); rec.Code != http.StatusFound || srv.seenBrowserCutoff(addr) == 0 {
+	if rec := mine.postForm("/_backbar/sign-out", url.Values{"everywhere": {"1"}}); rec.Code != http.StatusFound || srv.seenBrowserCutoff(addr) == 0 {
 		t.Fatalf("sign out everywhere = %d, cutoff %d", rec.Code, srv.seenBrowserCutoff(addr))
 	}
 	at = at.Add(24 * time.Hour)

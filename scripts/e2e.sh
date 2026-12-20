@@ -57,7 +57,7 @@ trap cleanup EXIT
 # is taken from the reference copy, with a notice. A missing security snippet
 # fails the run.
 OPTIONAL_SNIPPETS="auth_gate_static auth_gate_person uncacheable_gated role_gate role_gate_person role_redir"
-REQUIRED_SNIPPETS="auth_gate_role role strip_client_identity strip_auth_cookie strip_public"
+REQUIRED_SNIPPETS="auth_gate_role role strip_client_identity strip_auth_cookie strip_public backbar_paths"
 if [ -n "${E2E_AUTH_CADDY:-}" ]; then
   src="$E2E_AUTH_CADDY"
   export E2E_AUTH_CADDY="$ROOT/e2e/.auth-under-test.caddy"

@@ -29,8 +29,12 @@ const (
 	cardCookie    = "__Host-backbar-card"
 )
 
-// App is one copy's name, address and roles.
-type App struct{ Name, Address string }
+// App is one copy's name, address and card roles: the roles declared with
+// card: true, which people hold and a card may also hold (A3).
+type App struct {
+	Name, Address string
+	CardRoles     []string
+}
 
 // Options sets up a stand-in. Mutations names the properties to remove.
 type Options struct {
@@ -41,6 +45,7 @@ type Options struct {
 	Health         bool // the server's data class is health
 	NetworkReaders bool // declare and honour network readers
 	Cards          bool // declare and honour cards
+	Directory      bool // declare and answer the directory
 	Mutations      []string
 }
 
@@ -57,6 +62,7 @@ type session struct {
 	start      time.Time
 	lastSeen   time.Time
 	second     bool
+	kept       bool // "Keep me signed in" (A10.4)
 	ended      bool
 	hostLapsed bool
 	snapshot   map[string][]string // used by the role-snapshot mutation
@@ -96,6 +102,9 @@ type Standin struct {
 	grants      map[string][]netip.Prefix
 	nets        map[string][]*netRec // by app
 	cards       map[string]struct{ app, role string }
+	dirFeeds    map[string]bool            // copy<TAB>group -> approved
+	dirMembers  map[string]map[string]bool // group -> address -> staff
+	dirTokens   map[string]string          // copy -> GATEWAY_MEMBERS_TOKEN
 	unread      bool
 	deletedKeys map[string]string
 }
@@ -114,6 +123,9 @@ func New(o Options) *Standin {
 		grants:      map[string][]netip.Prefix{},
 		nets:        map[string][]*netRec{},
 		cards:       map[string]struct{ app, role string }{},
+		dirFeeds:    map[string]bool{},
+		dirMembers:  map[string]map[string]bool{},
+		dirTokens:   map[string]string{},
 		deletedKeys: map[string]string{},
 	}
 	for _, m := range o.Mutations {
@@ -226,10 +238,15 @@ func (s *Standin) AssignNetwork(app, cidr, role string) {
 	s.nets[app] = append(s.nets[app], &netRec{prefix: p, roles: map[string]bool{role: true}})
 }
 
-// CardSession returns the cookie of a card that holds a role in a copy.
+// CardSession returns the cookie of a card that holds a role in a copy, or
+// nil for a role that a card may not hold: user, or any role that is not
+// one of the copy's card roles (A3).
 func (s *Standin) CardSession(app, role string) []*http.Cookie {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !s.cardRole(app, role) && !(role == "user" && s.mut["card-for-user"]) {
+		return nil
+	}
 	tok := rnd(12)
 	s.cards[tok] = struct{ app, role string }{app, role}
 	return []*http.Cookie{{Name: cardCookie, Value: tok}}
@@ -264,6 +281,8 @@ func (s *Standin) Mint(req conformance.MintRequest) (string, error) {
 	se := s.sessions[login]
 	if se == nil || se.ended {
 		se = &session{id: rnd(8), email: email, key: a.key, start: s.now, lastSeen: s.now}
+		// A health-class server keeps no session.
+		se.kept = req.Keep && !s.mut["no-keep"] && (!s.opts.Health || s.mut["keep-on-health"])
 		s.sessions[login] = se
 	}
 	se.second = se.second || second
@@ -297,6 +316,143 @@ func (s *Standin) isApp(addr string) bool {
 		}
 	}
 	return false
+}
+
+// cardRole reports whether role is one of the app's card roles.
+func (s *Standin) cardRole(app, role string) bool {
+	for _, a := range s.opts.Apps {
+		if a.Name == app {
+			for _, r := range a.CardRoles {
+				if r == role {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// SetMemberReaders starts every listed feed unapproved.
+func (s *Standin) SetMemberReaders(tsv string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.dirFeeds)
+	for line := range strings.SplitSeq(tsv, "\n") {
+		if line != "" && !strings.HasPrefix(line, "#") {
+			s.dirFeeds[line] = false
+		}
+	}
+}
+
+func (s *Standin) SetFeedApproval(app, group string, approved bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := app + "\t" + group
+	if _, listed := s.dirFeeds[key]; listed {
+		s.dirFeeds[key] = approved
+	}
+}
+
+func (s *Standin) AddMember(group, email string, staff bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dirMembers[group] == nil {
+		s.dirMembers[group] = map[string]bool{}
+	}
+	s.dirMembers[group][email] = staff
+}
+
+// DirectoryToken issues a test token on first use.
+func (s *Standin) DirectoryToken(app string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if app == "other" && s.mut["directory-no-second-token"] {
+		return ""
+	}
+	if s.dirTokens[app] == "" {
+		s.dirTokens[app] = rnd(16)
+	}
+	return s.dirTokens[app]
+}
+
+// The bearer identifies the copy on the private listener.
+func (s *Standin) directory(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.opts.Directory || r.Host != "auth-members:8081" {
+		http.NotFound(w, r)
+		return
+	}
+	token, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	app := ""
+	for name, tok := range s.dirTokens {
+		if bearer && (token == tok || s.mut["directory-token-prefix"] && token != "" && strings.HasPrefix(tok, token)) {
+			app = name
+		}
+	}
+	if app == "" && s.mut["directory-no-token"] {
+		app = "board"
+	}
+	if app == "" {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="members"`)
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	group := r.PathValue("group")
+	if s.mut["directory-any-copy-token"] && group == "volunteers" {
+		app = "board"
+	}
+	approved, listed := s.dirFeeds[app+"\t"+group]
+	if (!listed && !s.mut["directory-any-group"]) || (listed && !approved && !s.mut["directory-no-approval"]) {
+		if s.mut["directory-header"] {
+			w.Header().Add("X-Members", "hidden")
+			for address := range s.dirMembers[group] {
+				w.Header().Add("X-Members", address)
+			}
+		}
+		w.WriteHeader(http.StatusForbidden)
+		if s.mut["directory-refusal-extra"] {
+			_, _ = w.Write([]byte(`{"guests":["guest\u0040outside.test"]}`))
+		}
+		if s.mut["directory-refusal-leak"] {
+			_, _ = w.Write([]byte(`{"members":["unknown\u0040example.test"]}`))
+		}
+		return
+	}
+	out := []string{}
+	for address, staff := range s.dirMembers[group] {
+		if staff || s.mut["directory-guests"] {
+			out = append(out, address)
+		}
+	}
+	sort.Strings(out)
+	w.Header().Set("Content-Type", "application/json")
+	if s.mut["directory-error-status"] {
+		w.WriteHeader(http.StatusInternalServerError)
+	}
+	if s.mut["directory-wrong-group"] {
+		group = "wrong"
+	}
+	body := map[string]any{"group": group, "members": out, "as_of": s.now.UTC().Format(time.RFC3339)}
+	if s.mut["directory-bad-asof"] {
+		body["as_of"] = "yesterday"
+	}
+	if s.mut["directory-extra-field"] {
+		for address, staff := range s.dirMembers[group] {
+			if !staff {
+				body["guests"] = []string{address}
+			}
+		}
+	}
+	if s.mut["directory-duplicate-key"] {
+		data, _ := json.Marshal(body)
+		_, _ = fmt.Fprintf(w, `{"members":["guest@outside.test"],%s`, data[1:])
+		return
+	}
+	_ = json.NewEncoder(w).Encode(body)
+	if s.mut["directory-extra-json"] {
+		_, _ = w.Write([]byte(`{"guests":["guest@outside.test"]}`))
+	}
 }
 
 func (s *Standin) appAt(addr string) string {
@@ -339,11 +495,23 @@ func (s *Standin) features(w http.ResponseWriter) {
 	if s.opts.Cards {
 		f = append(f, "cards")
 	}
+	if s.opts.Directory {
+		f = append(f, "directory")
+	}
 	if s.opts.Health {
 		f = append(f, "second-factor")
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"backbar-sign-in": 1, "features": f})
+}
+
+// cookieLife is the Max-Age of an address's session cookie: sign_in.idle,
+// or for a kept session the time left until sign_in.absolute.
+func (s *Standin) cookieLife(se *session) time.Duration {
+	if se.kept && !s.mut["kept-cookie-idle"] {
+		return se.start.Add(s.opts.Absolute).Sub(s.now)
+	}
+	return s.opts.Idle
 }
 
 func (s *Standin) sessionAttrs(name, val string, maxAge time.Duration, host string, domain bool) string {
@@ -451,7 +619,7 @@ func (s *Standin) issue(w http.ResponseWriter, r *http.Request, host string) {
 			rd = safeRD(rd)
 		}
 	}
-	line := s.sessionAttrs(sessionCookie, tok, s.opts.Idle, host, s.mut["domain-on-issue"])
+	line := s.sessionAttrs(sessionCookie, tok, s.cookieLife(c.sess), host, s.mut["domain-on-issue"])
 	w.Header().Add("Set-Cookie", line)
 	w.Header().Add("Set-Cookie", stateCookie+"=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax")
 	w.Header().Set("Location", rd)
@@ -529,7 +697,7 @@ func (s *Standin) recordFor(r *http.Request, host string) *cookieRec {
 	if se.ended {
 		return nil
 	}
-	if !s.mut["no-idle-limit"] && s.now.Sub(se.lastSeen) > s.opts.Idle {
+	if !s.mut["no-idle-limit"] && !se.kept && s.now.Sub(se.lastSeen) > s.opts.Idle {
 		return nil
 	}
 	if !s.mut["no-absolute-limit"] && s.now.Sub(se.start) > s.opts.Absolute {
@@ -651,7 +819,10 @@ func (s *Standin) verify(w http.ResponseWriter, r *http.Request, host string) {
 			http.Error(w, "this route does not admit a person", http.StatusForbidden)
 			return
 		}
-		if len(roles) == 0 || (role != "" && !has(roles, role)) {
+		// A card role is an ordinary role: a route for it admits only its
+		// holders (round 24, T1). The mutation widens it to every member.
+		widened := s.mut["card-role-widened"] && s.cardRole(app, role) && len(roles) > 0
+		if len(roles) == 0 || (role != "" && !has(roles, role) && !widened) {
 			if s.mut["denied-loops"] {
 				s.toSignIn(w, r)
 				return
@@ -675,7 +846,9 @@ func (s *Standin) verify(w http.ResponseWriter, r *http.Request, host string) {
 		h.Set("Remote-Roles", strings.Join(out, ","))
 		h.Set("Remote-Reader", "person")
 		half := s.opts.Idle / 2
-		if s.mut["renew-every-request"] || s.now.Sub(rec.setAt) >= half {
+		// A kept session's cookie already lasts until its absolute expiry,
+		// so it is never renewed.
+		if !se.kept && (s.mut["renew-every-request"] || s.now.Sub(rec.setAt) >= half) {
 			rec.setAt = s.now
 			h.Add("Set-Cookie", s.sessionAttrs(sessionCookie, firstVal(s.cookieValues(r)), s.opts.Idle, host, false))
 		}
@@ -691,11 +864,23 @@ func (s *Standin) verify(w http.ResponseWriter, r *http.Request, host string) {
 				http.Error(w, "this route does not admit a card", http.StatusForbidden)
 				return
 			}
-			if s.opts.Cards && !requirePerson && (role == "" || role == card.role) {
+			// A card reaches a route for its own role or for user, with
+			// every method the route allows, and no other route (A3).
+			reaches := role == "" || role == "user" || role == card.role || s.mut["card-any-role"]
+			if s.mut["card-needs-role"] && role == "" {
+				reaches = false
+			}
+			if s.mut["card-get-only"] && r.Header.Get("X-Forwarded-Method") != "GET" {
+				reaches = false
+			}
+			if s.opts.Cards && !requirePerson && reaches {
 				h := w.Header()
 				h.Set("Remote-User", "card:"+c.Value[:6])
 				h.Set("Remote-Email", "")
 				h.Set("Remote-Roles", card.role)
+				if s.mut["card-adds-user"] {
+					h.Set("Remote-Roles", card.role+",user")
+				}
 				h.Set("Remote-Reader", "card")
 				w.WriteHeader(http.StatusNoContent)
 				return

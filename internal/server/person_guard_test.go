@@ -22,7 +22,7 @@ func wantLogin(t *testing.T, what string, rec interface {
 }) {
 	t.Helper()
 	res := rec.Result()
-	if res.StatusCode != http.StatusFound || !strings.Contains(res.Header.Get("Location"), "/login?rd=") {
+	if res.StatusCode != http.StatusFound || !isSignIn(res.Header.Get("Location")) {
 		t.Errorf("%s: status %d to %q, want a redirect to /login", what, res.StatusCode, res.Header.Get("Location"))
 	}
 }
@@ -117,6 +117,10 @@ func TestVerifyNamesTheKindOfReader(t *testing.T) {
 	wantReader(t, "no session inside the network", newClient(t, srv.Handler()).get("/verify", roleGuard("nd", "")), "network")
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "user@example.com", nil)
+	// Inside the network, a browser with no session at the address yet is
+	// the network there, so the person's session is handed to it first, as
+	// signing in from the address does.
+	c.handOff(t, "nd.example.com")
 	wantReader(t, "a person", c.get("/verify", roleGuard("nd", "")), "person")
 	wantReader(t, "a person through the person guard", c.get("/verify", personGuard("nd", "")), "person")
 }

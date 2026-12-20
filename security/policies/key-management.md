@@ -28,18 +28,8 @@ already use may send a new-browser notice (G70). The decision log's subject
 hashes also change, so one person's decisions before and after the change
 carry different hashes.
 
-Until the old session format is retired, `SESSION_SECRET` also signs the
-old-format session cookies that the gateway still converts into sessions
-(G38). A browser still holding an unconverted old cookie is signed out by a
-change, and anyone who held the secret could have signed such a cookie for
-any identity. The gateway converts only an old cookie whose sign-in, issue
-time and admin step are before 30 November 2026 12:00 UTC, when every server
-had stopped issuing them, and whose lifetime and expiry are no longer than a
-genuine cookie's. No old cookie can therefore be converted after 30 December
-2026 12:00 UTC, when the last genuine one has expired. A leaked
-`SESSION_SECRET` is still replaced at once and followed by "Sign out
-everyone", as SECURITY.md describes, since a cookie converted before then
-is a session like any other.
+`SESSION_SECRET` signs no session: a session is a random token whose hash is
+stored (G38).
 
 `DATA_ENCRYPTION_KEY` seals the two secrets the gateway must read back: the
 authenticator secrets and the cards' codes. It is replaced in four steps:

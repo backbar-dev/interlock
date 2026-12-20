@@ -253,8 +253,8 @@ func (s *Server) handleAdminEndAllSessions(w http.ResponseWriter, r *http.Reques
 		s.adminError(w, r)
 		return
 	}
-	// An old-format cookie not yet seen is refused when it arrives
-	// (session_legacy.go).
+	// The cutoff for everyone makes every browser new again for the
+	// new-browser notice (seen_browser.go).
 	if err := s.writeCutoff(r.Context(), everyoneKey, now); err != nil {
 		s.adminError(w, r)
 		return

@@ -1,7 +1,11 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -54,8 +58,8 @@ func TestCaddyCataloguesCarryTheAssertion(t *testing.T) {
 		inClient := map[int]bool{}
 		for i, l := range lines {
 			if strings.TrimSpace(l) == "(strip_client_identity) {" {
-				for j := i; j < len(lines) && strings.TrimSpace(lines[j]) != "}"; j++ {
-					inClient[j] = true
+				for j := range block(lines, i) {
+					inClient[i+j] = true
 				}
 			}
 		}
@@ -104,18 +108,18 @@ func TestCaddyCataloguesCarryTheAssertion(t *testing.T) {
 }
 
 // Every guard in the shipped catalogues copies a renewed session cookie to
-// the browser under either name, and every strip removes the session cookie
-// under either name: __Secure-vps_auth_session under TLS, vps_auth_session
-// without it and from the release before the prefix. A catalogue that knew
-// only the plain name would drop every renewal under TLS, so sessions would
-// end at their first expiry, and would pass the __Secure- cookie, an
-// estate-wide credential, to every app. The e2e test proves the chain; this
-// catches a matcher or strip added later that names one.
+// the browser under both of its names, __Host-backbar-session under TLS and
+// backbar-session without it, and names no other cookie in a matcher. A
+// catalogue that knew only the plain name would drop every renewal under
+// TLS, so sessions would end at their first expiry. Every strip still
+// removes the earlier shared cookie, under either of its names. The e2e test
+// proves the chain; this catches a matcher or strip added later that names
+// one.
 func TestCaddyCataloguesKnowBothSessionNames(t *testing.T) {
 	const (
-		plainMatch  = "header Set-Cookie vps_auth_session=*"
-		secureMatch = "header Set-Cookie __Secure-vps_auth_session=*"
-		strip       = `header_up Cookie "(^|;\s*)(__Secure-)?vps_auth_session=[^;]*" ""`
+		plainMatch  = "header Set-Cookie backbar-session=*"
+		secureMatch = "header Set-Cookie __Host-backbar-session=*"
+		strip       = `header_up Cookie "(^|;)\s*((__Secure-)?vps_auth_session|(__Host-)?backbar-(session|state))\s*=[^;]*" ""`
 	)
 	for _, path := range []string{"deploy/auth.caddy", "deploy/standalone/Caddyfile"} {
 		raw, err := os.ReadFile(path)
@@ -150,6 +154,217 @@ func TestCaddyCataloguesKnowBothSessionNames(t *testing.T) {
 		}
 		if matchers == 0 || strips < 2 {
 			t.Errorf("%s: found %d matchers and %d strips; the test no longer reads the file", path, matchers, strips)
+		}
+	}
+}
+
+// F2 of the break test of 15 December 2026: the catalogues' cookie strip,
+// run as Caddy runs it (Go's regexp, every match replaced), leaves no cookie
+// that Go's parser, and so the gateway, would read under either session
+// name, whatever white space stands around the name, and keeps the app's own
+// cookies.
+func TestCookieStripLeavesNoSessionForGo(t *testing.T) {
+	raw, err := os.ReadFile("deploy/auth.caddy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var expr string
+	for _, l := range strings.Split(string(raw), "\n") {
+		if s := strings.TrimSpace(l); strings.HasPrefix(s, "header_up Cookie ") {
+			fields := strings.SplitN(s, `"`, 3)
+			expr = fields[1]
+			break
+		}
+	}
+	re, err := regexp.Compile(expr)
+	if err != nil {
+		t.Fatalf("the strip %q: %v", expr, err)
+	}
+	for _, h := range []string{
+		"vps_auth_session=T",
+		"__Secure-vps_auth_session=T",
+		"vps_auth_session =T",
+		"vps_auth_session\t=T",
+		"__Secure-vps_auth_session  =T",
+		" vps_auth_session=T",
+		"app=1; vps_auth_session =T; other=2",
+		"app=1;vps_auth_session=T",
+		"app=1;\t__Secure-vps_auth_session \t= T ;other=2",
+		"vps_auth_session=T; __Secure-vps_auth_session =U",
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.Header.Set("Cookie", re.ReplaceAllString(h, ""))
+		names := []string{}
+		for _, c := range r.Cookies() {
+			names = append(names, c.Name)
+			if strings.HasSuffix(c.Name, "vps_auth_session") || strings.Contains(c.Value, "T") {
+				t.Errorf("%q: after the strip, %q still reads as %s=%s", h, r.Header.Get("Cookie"), c.Name, c.Value)
+			}
+		}
+		if strings.Contains(h, "app=1") && !slices.Contains(names, "app") {
+			t.Errorf("%q: the strip removed the app's own cookie", h)
+		}
+	}
+}
+
+// Finding 4 of the source review of 15 December 2026, and E1 and E5 of the
+// seventh proxy breaking round. In both shipped catalogues:
+//   - strip_client_identity and strip_public delete other products' trusted
+//     identity headers and the rewriting, client-address and
+//     client-certificate names frameworks read;
+//   - strip_client_identity refuses any upgrade but websocket, judged on the
+//     joined value of every Upgrade line, cuts Connection to Upgrade on a
+//     websocket upgrade and deletes it otherwise;
+//   - every guard imports strip_client_identity before its gate, so a
+//     client's Connection header is dealt with before the gateway's Remote-*
+//     headers are set.
+func TestGuardsStripOtherProductsHeadersAndConnection(t *testing.T) {
+	names := []string{
+		"X-WEBAUTH-*", "X-Forwarded-User", "X-Forwarded-Email", "X-Forwarded-Groups", "X-Forwarded-Preferred-Username",
+		"X-Auth-*", "X-Remote-*", "X-Authenticated-*", "X-Authentik-*", "Cf-Access-*", "X-Amzn-Oidc-*",
+		"X-Ms-Client-Principal*", "X-Goog-Authenticated-*", "X-Pomerium-*", "X-Vouch-*", "X-Token-*",
+		"X-Script-Name", "X-Forwarded-Prefix", "X-Original-*", "X-HTTP-Method-Override", "Forwarded", "X-Real-IP",
+		"Client-IP", "CF-Connecting-IP", "True-Client-IP", "X-Forwarded-Client-Cert", "X-Ssl-*", "Ssl-Client-*", "X-Client-Cert*",
+	}
+	const (
+		joined     = `"{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"`
+		upgradeOK  = "@backbar_upgrade_ok expression " + joined
+		notUpgrade = "@backbar_no_upgrade not expression " + joined
+	)
+	for _, path := range []string{"deploy/auth.caddy", "deploy/standalone/Caddyfile"} {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(string(raw), "\n")
+		snippet := func(name string) []string {
+			for i, l := range lines {
+				if l == "("+name+") {" {
+					return block(lines, i)
+				}
+			}
+			return nil
+		}
+		client, public, route := snippet("strip_client_identity"), snippet("strip_public"), snippet("public_route")
+		if client == nil || public == nil || route == nil {
+			t.Fatalf("%s: the helpers are missing", path)
+		}
+		for _, b := range [][]string{client, route} {
+			if !has(b, "request_header -X-Forwarded-*") {
+				t.Errorf("%s: a snippet before the upstream keeps a client's X-Forwarded-* headers", path)
+			}
+		}
+		for _, n := range names {
+			if strings.HasPrefix(n, "X-Forwarded-") {
+				// Covered by request_header -X-Forwarded-*, checked above.
+			} else if !has(client, "request_header -"+n) {
+				t.Errorf("%s: strip_client_identity keeps a client's %s", path, n)
+			}
+			if !has(public, "header_up -"+n) {
+				t.Errorf("%s: strip_public keeps a client's %s", path, n)
+			}
+		}
+		for _, want := range []string{upgradeOK, notUpgrade, "not expression " + joined, "header Upgrade *",
+			"respond @backbar_upgrade_other 403", "request_header @backbar_upgrade_ok Connection Upgrade", "request_header @backbar_no_upgrade -Connection"} {
+			if !has(client, want) {
+				t.Errorf("%s: strip_client_identity lacks %q", path, want)
+			}
+			if !has(route, want) {
+				t.Errorf("%s: public_route lacks %q", path, want)
+			}
+		}
+		for _, guard := range []string{"role", "role_gate", "role_gate_person", "role_redir"} {
+			b := snippet(guard)
+			if b == nil {
+				if path == "deploy/auth.caddy" {
+					t.Errorf("%s: no (%s)", path, guard)
+				}
+				continue
+			}
+			strip, gate := -1, -1
+			for i, l := range b {
+				s := strings.TrimSpace(l)
+				if s == "import strip_client_identity" && strip < 0 {
+					strip = i
+				}
+				if strings.HasPrefix(s, "import auth_gate_") && gate < 0 {
+					gate = i
+				}
+			}
+			if strip < 0 || gate < 0 || strip > gate {
+				t.Errorf("%s: (%s) does not import strip_client_identity before its gate", path, guard)
+			}
+		}
+	}
+}
+
+// Condition 29-1 of the review of 16 December 2026: every public
+// reverse_proxy in the shipped files and the documented recipes, the one
+// that imports strip_public, sits in a block that imports public_route
+// before it, so that a public route refuses other upgrades and drops a
+// client's Connection and X-Forwarded-* headers as a guard does. Commented
+// recipes are read with their comment marks removed.
+func TestEveryPublicReverseProxyImportsPublicRoute(t *testing.T) {
+	for _, path := range []string{"deploy/auth.caddy", "deploy/standalone/Caddyfile", "e2e/Caddyfile", "README.md"} {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var lines []string
+		for _, l := range strings.Split(string(raw), "\n") {
+			l = strings.TrimSpace(l)
+			if strings.HasPrefix(l, "#") && !strings.HasPrefix(l, "# ") || strings.HasPrefix(l, "#  ") {
+				l = strings.TrimSpace(strings.TrimPrefix(l, "#"))
+			}
+			if i := strings.Index(l, " #"); i >= 0 {
+				l = strings.TrimSpace(l[:i])
+			}
+			lines = append(lines, l)
+		}
+		found := 0
+		for i, l := range lines {
+			if l != "import strip_public" {
+				continue
+			}
+			// The reverse_proxy that holds this import.
+			rp := -1
+			for j := i - 1; j >= 0; j-- {
+				if strings.HasPrefix(lines[j], "reverse_proxy ") && strings.HasSuffix(lines[j], "{") {
+					rp = j
+					break
+				}
+			}
+			if rp < 0 {
+				t.Errorf("%s:%d: import strip_public outside a reverse_proxy", path, i+1)
+				continue
+			}
+			found++
+			// Walk back through the reverse_proxy's own block to its opener.
+			depth, ok := 0, false
+			for j := rp - 1; j >= 0; j-- {
+				l := lines[j]
+				if l == "}" {
+					depth++
+					continue
+				}
+				if strings.HasSuffix(l, "{") {
+					if depth == 0 {
+						break
+					}
+					depth--
+					continue
+				}
+				if depth == 0 && l == "import public_route" {
+					ok = true
+					break
+				}
+			}
+			if !ok {
+				t.Errorf("%s:%d: a public reverse_proxy without import public_route before it in the same block", path, rp+1)
+			}
+		}
+		if found == 0 {
+			t.Errorf("%s: no public reverse_proxy found; the test reads nothing", path)
 		}
 	}
 }

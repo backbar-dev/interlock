@@ -10,6 +10,6 @@
   tests:
     - TestDemoRoutesHaveTheBodyCeiling
   find: |
-    	return s.securityHeaders(limitBodies(s.demoFilter(mux)))
+    	return s.securityHeaders(limitBodies(s.backbarPaths(s.demoFilter(mux))))
   replace: |
-    	return s.securityHeaders(s.demoFilter(limitBodies(mux)))
+    	return s.securityHeaders(s.backbarPaths(s.demoFilter(limitBodies(mux))))

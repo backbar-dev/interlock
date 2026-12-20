@@ -227,7 +227,7 @@ func TestAdminComputerOnTheNetworkSpendsNoCode(t *testing.T) {
 func TestPasskeyOnOwnDeviceIsRemembered(t *testing.T) {
 	// Standard build only: passkeys are closed in the demonstration build.
 	standardOnly(t)
-	srv, sender := pkNetworkServer(t, func(c *config.Config) { c.SessionRememberTTL = 720 * time.Hour })
+	srv, sender := pkNetworkServer(t, func(c *config.Config) { c.SessionMaxAge = 720 * time.Hour })
 	setup := newClient(t, srv.Handler())
 	rec := phoneSignIn(t, setup, sender, "user@example.com")
 	a := passkeytest.New()
@@ -256,12 +256,12 @@ func TestPasskeyOnOwnDeviceIsRemembered(t *testing.T) {
 		if rec.Code != http.StatusFound {
 			t.Fatalf("%s: sign-in %d", c.name, rec.Code)
 		}
-		ck := cl.cookies[session.SessionCookie]
-		if ck == nil {
+		if cl.cookies[session.SessionCookie] == nil {
 			t.Fatalf("%s: no session cookie", c.name)
 		}
-		if long := ck.MaxAge > int((24 * time.Hour).Seconds()); long != c.long {
-			t.Errorf("%s: cookie lasts %ds, want long %v", c.name, ck.MaxAge, c.long)
+		ttl := time.Duration(sessionOf(t, srv, cl).TTL) * time.Second
+		if long := ttl > 24*time.Hour; long != c.long {
+			t.Errorf("%s: the session lasts %s, want long %v", c.name, ttl, c.long)
 		}
 	}
 }

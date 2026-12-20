@@ -157,3 +157,42 @@ func TestTOTPCommandsRefuseAnUnusableGuard(t *testing.T) {
 		t.Fatal("-force-unrecorded did not let -totp-remove go ahead")
 	}
 }
+
+// TestTOTPRemoveCoversStaff: -totp-remove deletes a staff member's
+// authenticator, which is stored under store.TOTPAccount, and leaves an
+// administrator's alone; for an administrator it deletes theirs as before.
+func TestTOTPRemoveCoversStaff(t *testing.T) {
+	dir := checkEnv(t)
+	st, err := store.OpenSQLite(filepath.Join(dir, "auth.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ctx := context.Background()
+	const staff, admin = "amy@example.com", "admin@example.com"
+	for _, key := range []string{store.TOTPAccount(staff, false), store.TOTPAccount(admin, true)} {
+		if err := st.SetTOTPSecret(ctx, key, "s:sealed"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	has := func(key string) bool {
+		t.Helper()
+		_, ok, err := st.GetTOTPSecret(ctx, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if runTOTPRemove(staff) != 0 {
+		t.Fatal("-totp-remove failed for a staff member")
+	}
+	if has(store.StaffTOTPKey(staff)) {
+		t.Error("-totp-remove left the staff authenticator in place")
+	}
+	if !has(admin) {
+		t.Error("removing a staff authenticator touched an administrator's")
+	}
+	if runTOTPRemove(admin) != 0 || has(admin) {
+		t.Error("-totp-remove did not remove the administrator's authenticator")
+	}
+}

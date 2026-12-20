@@ -1,0 +1,15 @@
+# Network admission reads only the forwarded address (C11)
+
+- id: SM688
+  control: "A network decision never falls back to the proxy's own address when no forwarded address is given."
+  row: C11
+  asvs: V8.2.1
+  file: internal/server/handlers.go
+  package: ./internal/server
+  tests:
+    - TestNetworkNeedsAForwardedAddress
+  find: |
+    	ip, _ := forwardedIP(r.Header.Values("X-Forwarded-For"))
+    	return ip
+  replace: |
+    	return clientIP(r)

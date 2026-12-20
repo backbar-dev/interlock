@@ -56,7 +56,7 @@ func TestVerifyRefusesDotSegments(t *testing.T) {
 	if rec := anon.get("/verify", at("/emergency/start")); rec.Code != http.StatusOK {
 		t.Fatalf("the network at a plain path = %d, want 200", rec.Code)
 	}
-	if rec := anon.get("/verify", at("/emergency/..;/home")); rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login?") {
+	if rec := anon.get("/verify", at("/emergency/..;/home")); rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Errorf("the network at a dot segment = %d to %q, want sign-in", rec.Code, rec.Header().Get("Location"))
 	}
 	c := newClient(t, srv.Handler())

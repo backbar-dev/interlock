@@ -4,6 +4,17 @@
 {{with .Passkey}}{{if .Gone}}<div id="passkey-gone" hidden data-rpid="{{.RPID}}" data-gone="{{.Gone}}"></div>{{end}}{{end}}
 {{if .Message}}<p class="sub">{{.Message}}</p>{{end}}
 {{if .Error}}<div class="err">{{.Error}}</div>{{end}}
-{{if .SignOutAgain}}<form method="post" action="/logout">{{if .Redirect}}<input type="hidden" name="rd" value="{{.Redirect}}">{{end}}<button type="submit">Try again</button></form>
+{{if .SignOutAgain}}{{template "sign-out-here" .}}
 {{else}}<div class="links"><a href="{{if .LinkHref}}{{.LinkHref}}{{else}}/login?rd={{.Redirect | urlquery}}{{end}}">{{if .LinkText}}{{.LinkText}}{{else}}Back to sign in{{end}}</a></div>{{end}}
 {{end}}
+
+{{/* An app host allows neither the sign-in page's inline styles nor its assets. */}}
+{{define "address-result"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{template "title" .}}</title>
+</head>
+<body><main>{{template "content" .}}</main></body>
+</html>{{end}}

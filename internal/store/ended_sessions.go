@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 )
 
@@ -25,24 +27,18 @@ CREATE TABLE IF NOT EXISTS ended_sessions (
 	until    INTEGER NOT NULL
 );`
 
-// RecordEndedSessions records the sessions in xs as ended, in one
-// transaction. A session recorded before keeps the later of the two times.
-func (s *SQLite) RecordEndedSessions(ctx context.Context, xs []EndedSession) error {
-	if len(xs) == 0 {
-		return nil
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+// ErrEndRecord distinguishes an unavailable sign-out mark from a failed
+// deletion. The caller may still end the sessions without the advisory mark.
+var ErrEndRecord = errors.New("record ended sessions")
+
+func recordEndings(ctx context.Context, tx *sql.Tx, xs []EndedSession) error {
 	for _, x := range xs {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO ended_sessions (hash, ended_at, until) VALUES (?, ?, ?)
 			ON CONFLICT(hash) DO UPDATE SET ended_at = MAX(ended_at, excluded.ended_at), until = MAX(until, excluded.until)`, x.Hash, x.At.Unix(), x.Until.Unix()); err != nil {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // ListEndedSessions returns the records of ended sessions that would not yet

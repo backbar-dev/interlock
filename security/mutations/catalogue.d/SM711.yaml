@@ -1,0 +1,14 @@
+# The idle limit on a health-class server (internal/server/sessions.go)
+
+- id: SM711
+  control: "On a health-class server every person's session ends SESSION_TTL after its last renewal, a session kept earlier included."
+  row: G106
+  asvs: V7.3.1
+  file: internal/server/sessions.go
+  package: ./internal/server
+  tests:
+    - TestHealthClassEndsASessionKeptEarlier
+  find: |
+    	if s.cfg.DataClass == config.DataClassHealth && x.Kind != session.KindBreakGlass && x.Kind != session.KindSmoke &&
+  replace: |
+    	if false && s.cfg.DataClass == config.DataClassHealth && x.Kind != session.KindBreakGlass && x.Kind != session.KindSmoke &&

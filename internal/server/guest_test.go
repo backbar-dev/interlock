@@ -224,8 +224,8 @@ func TestVerifyCodeGuestFromStateCookieRD(t *testing.T) {
 	c := newClient(t, srv.Handler())
 	c.postForm("/request", url.Values{"email": {strangerAddr}, "rd": {openHostRD}})
 	rec := c.postForm("/verify-code", url.Values{"code": {sender.code()}})
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != openHostRD {
-		t.Fatalf("verify-code = %d %q, want 302 to the open host", rec.Code, rec.Header().Get("Location"))
+	if want := srv.viaHandoff(openHostRD); rec.Code != http.StatusFound || rec.Header().Get("Location") != want || !strings.Contains(want, startPath) {
+		t.Fatalf("verify-code = %d %q, want 302 to the open host's hand-off %q", rec.Code, rec.Header().Get("Location"), want)
 	}
 	if sessionOf(t, srv, c).Kind != session.KindGuest {
 		t.Error("state-cookie rd did not yield a guest session")
@@ -359,7 +359,7 @@ func TestDeniedPageForGuest(t *testing.T) {
 	for _, want := range []string{
 		"signed in as a guest with <strong>" + strangerAddr + "</strong>",
 		"approved email address",
-		`href="https://auth.example.com/logout?rd=` + url.QueryEscape(closedHostRD) + `"`,
+		`href="https://auth.example.com/account/session?rd=` + url.QueryEscape(closedHostRD) + `"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("guest denial page missing %q:\n%s", want, body)
@@ -381,13 +381,13 @@ func TestGuestLogoutCarriesRedirect(t *testing.T) {
 	c := newClient(t, srv.Handler())
 	loginGuest(t, c, sender, strangerAddr)
 
-	rec := c.get("/logout?rd="+url.QueryEscape(closedHostRD), nil)
+	rec := c.get("/account/session?rd="+url.QueryEscape(closedHostRD), nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `name="rd" value="`+closedHostRD+`"`) {
-		t.Fatalf("GET /logout?rd for a guest should carry rd: %d", rec.Code)
+		t.Fatalf("GET /account/session?rd for a guest should carry rd: %d", rec.Code)
 	}
-	rec = c.postForm("/logout", url.Values{"rd": {closedHostRD}})
+	rec = c.postForm("/_backbar/sign-out", url.Values{"rd": {closedHostRD}})
 	if loc := rec.Header().Get("Location"); loc != "https://auth.example.com/login?rd="+url.QueryEscape(closedHostRD) {
-		t.Errorf("POST /logout = %q, want the login page with rd", loc)
+		t.Errorf("POST /_backbar/sign-out = %q, want the login page with rd", loc)
 	}
 	if c.cookies[session.SessionCookie] != nil {
 		t.Error("guest session survived sign-out")
@@ -464,7 +464,7 @@ func TestGuestSessionEndsWhenNoHostIsOpen(t *testing.T) {
 
 	noGuestsAnywhere(t, srv)
 	rec := c.get("/verify", guard)
-	if rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login") {
+	if rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Fatalf("guest with no open host should be sent to login at once; got %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 	if ck := c.cookies[session.SessionCookie]; ck != nil && ck.Value != "" {
@@ -483,7 +483,7 @@ func TestGuestIgnoresRememberMe(t *testing.T) {
 	// Standard build only: signs in through /request, which the demonstration build closes.
 	standardOnly(t)
 	srv, sender := guestServer(t)
-	srv.cfg.SessionRememberTTL = 720 * time.Hour
+	srv.cfg.SessionMaxAge = 720 * time.Hour
 	c := newClient(t, srv.Handler())
 
 	sender.reset()
@@ -495,12 +495,8 @@ func TestGuestIgnoresRememberMe(t *testing.T) {
 	if rec := c.postForm("/verify-code", url.Values{"code": {code}, "rd": {openHostRD}}); rec.Code != http.StatusFound {
 		t.Fatalf("guest verify-code = %d, want 302", rec.Code)
 	}
-	ck := c.cookies[session.SessionCookie]
-	if ck == nil {
-		t.Fatal("no session cookie")
-	}
-	if ck.MaxAge > int(srv.cfg.SessionTTL.Seconds()) {
-		t.Errorf("guest remember-me MaxAge = %d, want <= %d (the short lifetime)", ck.MaxAge, int(srv.cfg.SessionTTL.Seconds()))
+	if ttl := time.Duration(sessionOf(t, srv, c).TTL) * time.Second; ttl > srv.cfg.SessionTTL {
+		t.Errorf("guest remember-me lifetime = %s, want <= %s (the short lifetime)", ttl, srv.cfg.SessionTTL)
 	}
 	if id := sessionOf(t, srv, c); id.Kind != session.KindGuest {
 		t.Errorf("kind = %q, want guest", id.Kind)
@@ -556,7 +552,7 @@ func TestVerifyRefusesUnknownSessionKind(t *testing.T) {
 	srv, _ := guestServer(t)
 	c := mintSession(t, srv, session.Identity{Email: "user@example.com", Groups: "user", Kind: "future_kind"}, time.Hour)
 	res := c.get("/verify", anyGuard(t, srv))
-	if res.Code != http.StatusFound || !strings.Contains(res.Header().Get("Location"), "/login") {
+	if res.Code != http.StatusFound || !isSignIn(res.Header().Get("Location")) {
 		t.Fatalf("unknown kind at /verify = %d %q, want 302 to login", res.Code, res.Header().Get("Location"))
 	}
 	if ck := c.cookies[session.SessionCookie]; ck != nil && ck.Value != "" {

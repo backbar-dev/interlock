@@ -7,6 +7,8 @@ import (
 	"go/format"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -24,16 +26,20 @@ import (
 )
 
 // interlockWorld runs this server, in process, as the service under the
-// sign-in conformance suite (conformance/). Interlock follows the earlier
-// gateway contract, so most cases fail for it today. conformance/INTERLOCK.md
-// lists which, and why. TestConformanceInterlock compares the run with that
-// list, so that a case which starts to pass, or a new failure, is noticed.
+// sign-in conformance suite. TestConformanceInterlock checks each outcome
+// against the results described in conformance/INTERLOCK.md.
 type interlockWorld struct {
 	t   *testing.T
 	srv *Server
 	ts  *httptest.Server
 	mu  sync.Mutex
 	clk time.Time
+	// logins holds the signed-in browser of each Login, so that two sign-ins
+	// of one Login share one session, as the suite's contract says.
+	logins map[string]*client
+	// fixture is the world's fixture, which CardSession reads for the
+	// copy's address.
+	fixture conformance.Fixture
 }
 
 func (w *interlockWorld) URL() string { return w.ts.URL }
@@ -50,6 +56,25 @@ func (w *interlockWorld) Grant(app, email, role string) {
 	mustAssign(w.t, w.srv, store.RoleAssignment{App: app, Role: role, Kind: store.AssignPerson, Ref: email, How: store.AssignedByAdmin})
 }
 
+// The suite supplies CIDRs. Use the same name for a file grant and
+// a legacy assignment so case 17 can test them independently.
+func (w *interlockWorld) network(cidr string) string {
+	prefix := netip.MustParsePrefix(cidr).Masked()
+	name := fmt.Sprintf("net%x_%d", prefix.Addr().AsSlice(), prefix.Bits())
+	w.srv.cfg.NetworkRanges[name] = []netip.Prefix{prefix}
+	return name
+}
+
+func (w *interlockWorld) AssignNetwork(app, cidr, role string) {
+	mustAssign(w.t, w.srv, store.RoleAssignment{App: app, Role: role, Kind: store.AssignNetwork, Ref: w.network(cidr)})
+	w.srv.forgetRoles()
+}
+
+func (w *interlockWorld) GrantNetwork(app, cidr string) {
+	a := w.srv.appRoles.Apps[app]
+	a.Networks = append(a.Networks, w.network(cidr))
+}
+
 func (w *interlockWorld) Revoke(app, email, role string) {
 	w.t.Helper()
 	if err := removeRoleAssignment(context.Background(), w.srv.store, app, role, store.AssignPerson, email); err != nil {
@@ -62,14 +87,58 @@ func (w *interlockWorld) Revoke(app, email, role string) {
 // outlives them: a person is their address.
 func (w *interlockWorld) DeleteAccount(email string) {
 	w.t.Helper()
-	for _, a := range []struct{ app, role string }{{"board", "user"}, {"board", "admin"}, {"other", "user"}, {"other", "auditor"}} {
+	for _, a := range []struct{ app, role string }{{"board", "user"}, {"board", "admin"}, {"board", "oncall"}, {"other", "user"}, {"other", "auditor"}} {
 		_ = removeRoleAssignment(context.Background(), w.srv.store, a.app, a.role, store.AssignPerson, email)
 	}
 	w.srv.forgetRoles()
 }
 
-// Mint is not supported: Interlock has no /_backbar/ paths and no code bound
-// to a state hash.
+// cardPage is the card page the adapter declares for each copy with a card
+// role, as Machine writes a card_page route for it (A3).
+const cardPage = "/card"
+
+// CardSession makes a card for the role through the administrator's form,
+// scans it and follows the scan's hand-off to the copy's address, and
+// returns the cookies the browser then holds there. It returns nil when the
+// form refuses the card, as it does for user in a Backbar copy.
+func (w *interlockWorld) CardSession(app, role string) []*http.Cookie {
+	w.t.Helper()
+	sender := w.srv.sender.(*captureSender)
+	admin := newClient(w.t, w.srv.Handler())
+	loginAs(w.t, admin, sender, "admin@"+w.fixture.Domain, nil)
+	rec := admin.postForm("/admin/break", url.Values{"csrf": {csrfOf(w.t, admin, "/admin/break/new")}, "label": {"Theatre 3"},
+		"app": {app}, "role." + app: {role}, "page." + app: {cardPage}, "design": {strconv.FormatInt(firstDesign(w.t, w.srv).ID, 10)}})
+	if rec.Code != http.StatusFound {
+		return nil
+	}
+	id, err := strconv.ParseInt(strings.TrimPrefix(rec.Header().Get("Location"), "/admin/break/"), 10, 64)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	code, _, _ := w.srv.store.GetBreakGlassCode(context.Background(), id)
+	token, err := w.srv.secrets.Open(code.TokenEnc)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	c := newClient(w.t, w.srv.Handler())
+	rec = c.scan(token)
+	if rec.Code != http.StatusFound || !c.walkHandoff(rec.Header().Get("Location")) {
+		w.t.Fatalf("the scan of a %s card for %s did not reach the copy: %d %q", role, app, rec.Code, rec.Header().Get("Location"))
+	}
+	address := ""
+	for _, a := range w.fixture.Apps {
+		if a.Name == app {
+			address = a.Address
+		}
+	}
+	var out []*http.Cookie
+	for _, ck := range c.at[address] {
+		out = append(out, &http.Cookie{Name: ck.Name, Value: ck.Value})
+	}
+	return out
+}
+
+// The adapter uses a browser sign-in and hand-off instead of minting codes.
 func (w *interlockWorld) Mint(conformance.MintRequest) (string, error) {
 	return "", conformance.ErrUnsupported
 }
@@ -84,6 +153,16 @@ func interlockConfig(t *testing.T) conformance.Config {
 				for _, r := range a.Roles {
 					manifest.WriteString(a.Name + "\t" + r + "\t" + strings.ToUpper(r[:1]) + r[1:] + "\t" + a.Address + "\n")
 				}
+				// What Machine writes for a card: true role (round 24, T1),
+				// with a card page for that role.
+				for i, r := range a.CardRoles {
+					if i == 0 {
+						manifest.WriteString("@path\t" + a.Name + "\t" + cardPage + "\t" + r + "\n")
+						manifest.WriteString("@card-page\t" + a.Name + "\t" + cardPage + "\tCard page\n")
+					}
+					manifest.WriteString("@card-may-hold\t" + a.Name + "\t" + r + "\n")
+				}
+				manifest.WriteString("@network-grant\t" + a.Name + "\t\n")
 			}
 			path := filepath.Join(t.TempDir(), "app-roles.tsv")
 			if err := os.WriteFile(path, []byte(manifest.String()), 0o600); err != nil {
@@ -91,36 +170,46 @@ func interlockConfig(t *testing.T) conformance.Config {
 			}
 			srv, _ := testServerNoStaff(t, func(c *config.Config) {
 				c.AppRolesFile = path
+				c.NetworkRanges = make(map[string][]netip.Prefix)
 				c.Domain = f.Domain
 				c.PublicURL = "https://" + f.SignInHost
 				c.CookieDomain = "." + f.Domain
 				c.AdminEmails = []string{"admin@" + f.Domain}
 				c.SessionTTL = f.Idle
 				c.SessionRenew = f.Idle / 2
-				c.SessionRememberTTL = f.Absolute
 				c.SessionMaxAge = f.Absolute
 			})
-			w := &interlockWorld{t: t, srv: srv, clk: time.Now().Truncate(time.Second)}
+			w := &interlockWorld{t: t, srv: srv, clk: time.Now().Truncate(time.Second), fixture: f}
 			srv.now = func() time.Time { w.mu.Lock(); defer w.mu.Unlock(); return w.clk }
 			w.ts = httptest.NewServer(srv.Handler())
 			return w
 		},
-		// Interlock signs a person in at its own host, with a code sent by
-		// email, and the session cookie it sets covers every address.
+		// Sign in once per Login. Each address gets its own cookie.
 		SignIn: func(ct conformance.T, cw conformance.World, r conformance.SignInRequest) ([]*http.Cookie, error) {
 			w := cw.(*interlockWorld)
-			sender := w.srv.sender.(*captureSender)
-			c := newClient(t, w.srv.Handler())
-			loginAs(t, c, sender, r.Email, nil)
-			// The hook's contract: the cookie that carries the session comes first.
-			var out []*http.Cookie
-			for _, ck := range c.cookies {
-				if ck.Name == "vps_auth_session" {
-					out = append(out, &http.Cookie{Name: ck.Name, Value: ck.Value})
+			c := w.logins[r.Login]
+			if c == nil {
+				sender := w.srv.sender.(*captureSender)
+				c = newClient(t, w.srv.Handler())
+				var form url.Values
+				if r.Keep {
+					form = url.Values{"remember": {"1"}}
 				}
+				loginAs(t, c, sender, r.Email, form)
+				if w.logins == nil {
+					w.logins = map[string]*client{}
+				}
+				w.logins[r.Login] = c
 			}
-			for _, ck := range c.cookies {
-				if ck.Name != "vps_auth_session" {
+			// The session reaches the address by a hand-off, as a browser's
+			// first visit would. The hook's contract: the cookie that carries
+			// the session comes first.
+			c.handOff(t, r.Address)
+			var out []*http.Cookie
+			for name, ck := range c.at[r.Address] {
+				if holdsSession(map[string]*http.Cookie{name: ck}) {
+					out = append([]*http.Cookie{{Name: ck.Name, Value: ck.Value}}, out...)
+				} else {
 					out = append(out, &http.Cookie{Name: ck.Name, Value: ck.Value})
 				}
 			}

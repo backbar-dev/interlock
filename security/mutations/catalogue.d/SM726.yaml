@@ -1,0 +1,12 @@
+- id: SM726
+  control: "An old User form cannot select another role after a manifest change."
+  row: G51
+  asvs: V8.2.1
+  file: internal/server/admin_card_new.go
+  package: ./internal/server
+  tests:
+    - TestBackbarCardHoldsTheCardRoleOnly
+  find: |
+    role = roles.UserRole
+  replace: |
+    if a := s.appRoles.Apps[app]; a != nil { if choices := newCardRoles(a); len(choices) == 1 { role = choices[0] } }

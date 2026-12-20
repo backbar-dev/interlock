@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strings"
 	texttemplate "text/template"
+
+	"github.com/backbar-dev/interlock/internal/config"
 )
 
 //go:embed templates/*.html
@@ -23,7 +25,10 @@ type pageData struct {
 	Redirect string
 	Message  string
 	Remember bool
-	LogoURL  string
+	// OfferKeep shows "Keep me signed in" on the sign-in page. A
+	// health-class server offers no box (A10.4).
+	OfferKeep bool
+	LogoURL   string
 	// LogoType is the logo's content type, for the page's icon link.
 	LogoType string
 	// TabIcon is the address of the Backbar pack's square icon, which the
@@ -48,12 +53,12 @@ type pageData struct {
 	// plain text by html/template — never as template.HTML.
 	LoginNotice string
 	// Identity / LoginURL / BreakGlass / Guest drive the access-denied page.
-	// LogoutURL is the sign-out link offered to a guest there, who must sign out
+	// SessionOptionsURL is the sign-out link offered to a guest there, who must sign out
 	// before signing in again with an approved address.
-	Identity   string
-	LoginURL   string
-	LogoutURL  string
-	BreakGlass bool
+	Identity          string
+	LoginURL          string
+	SessionOptionsURL string
+	BreakGlass        bool
 	// PersonOnly marks the denial of a break-glass card by a person guard
 	// (role_gate_person), which has a line of its own.
 	PersonOnly bool
@@ -73,7 +78,7 @@ type pageData struct {
 	BreakToken string
 	// Scan is a card's scan page, drawn with the card's design (card_scan.go).
 	Scan *scanView
-	// CSRF is the double-submit token embedded in the emergency-access form on
+	// CSRF is the double-submit token for sign-out and emergency access on
 	// the denial page; /break/activate verifies it. Necessary because the offer
 	// cookie is SameSite=Lax, which is site- not origin-scoped: a sibling app on
 	// the same registrable domain could otherwise forge the activation POST.
@@ -119,6 +124,8 @@ type pageData struct {
 	// the ordinary sign-out once more, carrying Redirect, in place of the
 	// link: the sign-out failed and the person is still signed in.
 	SignOutAgain bool
+	// SignOutHere replaces the "Sign out" of the sign-out-here button.
+	SignOutHere string
 	// EmailPlaceholder is the login field's example address, derived from the
 	// effective domain (the route requirement, else the staff domains)
 	// as you@<domain>; empty falls back to a generic example in the template.
@@ -188,7 +195,7 @@ func loadTemplates() (pages, error) {
 		return nil, err
 	}
 	out := make(pages)
-	for _, name := range []string{"login", "code", "totp", "message", "denied", "welcome", "logout", "passkey_offer", "passkey_added", "passkeys", "passkey_confirm", "break_confirm", "own_sessions", "account_delete", "totp_setup", "address_stop"} {
+	for _, name := range []string{"login", "code", "totp", "message", "denied", "welcome", "session_options", "passkey_offer", "passkey_added", "passkeys", "passkey_confirm", "break_confirm", "own_sessions", "account_delete", "totp_setup", "address_stop"} {
 		t, err := base.Clone()
 		if err != nil {
 			return nil, err
@@ -279,6 +286,7 @@ func (s *Server) render(w http.ResponseWriter, status int, page string, data pag
 	// placeholder), so even a direct visit tells the user which domain to use.
 	if page == "login" {
 		data.LoginNotice = s.cfg.LoginNotice
+		data.OfferKeep = s.cfg.DataClass != config.DataClassHealth
 		s.applyLoginBranding(context.Background(), &data)
 		// Every rendering of the sign-in page carries a fresh passkey challenge,
 		// so the phone can offer a saved passkey as soon as the page opens.

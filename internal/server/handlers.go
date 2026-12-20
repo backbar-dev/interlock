@@ -39,9 +39,8 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 // requireSameOrigin refuses a login-flow POST that a browser reports as coming
 // from another origin, and writes the refusal. The sign-in forms carry no CSRF
 // token (there is no session to bind one to), and SameSite=Lax does not help
-// against a sibling host on the same site: the session cookie is shared across
-// *.DOMAIN precisely so that every app can use it, which also means any app on
-// the domain could drive a visitor's browser through /request and /verify-code
+// against a sibling host on the same site. Session cookies are host-only,
+// but a sibling could drive the browser through /request and /verify-code
 // with a code the app's operator requested for an address of their choosing,
 // leaving that browser signed in as someone else. Browsers send Origin on every
 // cross-origin form POST and Sec-Fetch-Site on every request, so a value that
@@ -59,8 +58,8 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 //
 // Accepted residual: a browser that sends Origin: null but no Sec-Fetch-Site
 // at all (Safari and iOS WebKit up to 16.3, older WebViews) passes a
-// cross-site top-level POST from a no-referrer page. Against /logout that
-// forces a sign-out and nothing more; against /request it lands the visitor
+// cross-site top-level POST from a no-referrer page. Sign-out requires positive evidence
+// or a session-bound token on the sign-in host. Against /request it lands the visitor
 // on a code page for the poster's address; /verify-code and /totp cannot
 // complete because the host-only SameSite=Lax state and pending cookies are
 // not sent on a cross-site POST in any browser that enforces SameSite.
@@ -69,23 +68,44 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 // test but sends a browser that is already signed in on instead of refusing
 // it (the Back button after a sign-in).
 func (s *Server) requireSameOrigin(w http.ResponseWriter, r *http.Request) bool {
-	if s.sameOrigin(r) {
+	if postOrigin(r, s.publicOrigin()) != foreignPost {
 		return true
 	}
 	s.refuseCrossOrigin(w, r)
 	return false
 }
 
-// sameOrigin is requireSameOrigin's test, without the refusal.
-func (s *Server) sameOrigin(r *http.Request) bool {
-	if origin := r.Header.Get("Origin"); origin != "" && origin != "null" && !strings.EqualFold(strings.TrimRight(origin, "/"), s.publicOrigin()) {
-		return false
+// A browser can positively identify the posting page, omit both signals,
+// or report a different origin. A conflicting header always wins.
+type originEvidence uint8
+
+const (
+	foreignPost originEvidence = iota
+	unconfirmedPost
+	sameOriginPost
+)
+
+func postOrigin(r *http.Request, want string) originEvidence {
+	if len(r.Header.Values("Origin")) > 1 || len(r.Header.Values("Sec-Fetch-Site")) > 1 {
+		return foreignPost
+	}
+	origin := r.Header.Get("Origin")
+	known := origin != "" && origin != "null"
+	if known && !strings.EqualFold(strings.TrimRight(origin, "/"), want) {
+		return foreignPost
 	}
 	switch r.Header.Get("Sec-Fetch-Site") {
-	case "", "same-origin", "none":
-		return true
+	case "same-origin":
+		return sameOriginPost
+	case "":
+		if known {
+			return sameOriginPost
+		}
+	case "none":
+	default:
+		return foreignPost
 	}
-	return false
+	return unconfirmedPost
 }
 
 // requireSignInOrigin is requireSameOrigin for the sign-in forms (/request,
@@ -109,7 +129,7 @@ func (s *Server) sameOrigin(r *http.Request) bool {
 // signs in through these forms, so a re-sent form in its browser was not
 // its own sign-in.
 func (s *Server) requireSignInOrigin(w http.ResponseWriter, r *http.Request, onward func(*session.Identity) string) bool {
-	if s.sameOrigin(r) {
+	if postOrigin(r, s.publicOrigin()) != foreignPost {
 		return true
 	}
 	if id, ok := s.readSession(r, s.now()); ok && id.Kind != session.KindBreakGlass {
@@ -153,11 +173,16 @@ func originOf(public string) string {
 	if err != nil || config.ValidPublicURL(public) != nil {
 		return ""
 	}
+	return browserOrigin(u)
+}
+
+// browserOrigin formats an already validated URL for the browser.
+func browserOrigin(u *url.URL) string {
 	// A browser's Origin omits the scheme's default port, so an explicit
 	// ":443" or ":80" in AUTH_PUBLIC_URL must not make every sign-in post
 	// look cross-origin.
 	host := u.Host
-	if p := u.Port(); (u.Scheme == "https" && p == "443") || (u.Scheme == "http" && p == "80") {
+	if p := u.Port(); p != "" && browserPort(u) == "" {
 		host = strings.TrimSuffix(u.Host, ":"+p) // keeps an IPv6 literal's brackets
 	}
 	// Lower case, as a browser writes an origin: the passkey check compares
@@ -201,6 +226,14 @@ func (s *Server) servedTarget(rawURL string) (string, bool) {
 		strings.EqualFold(u.Hostname(), strings.TrimPrefix(s.cfg.Domain, ".")) {
 		return "", false // bare apex: not a host this gateway serves
 	}
+	// Only this server's own addresses (A10.3): the sign-in host, an app's
+	// address in the manifest, or the apex when it is allowed, each on the
+	// sign-in host's own port.
+	host := strings.ToLower(u.Hostname())
+	apex := s.cfg.AllowApexRedirect && host == strings.ToLower(strings.TrimPrefix(s.cfg.Domain, "."))
+	if (host != s.authHost() && !s.isAppHost(host) && !apex) || browserPort(u) != s.authPort() {
+		return "", false
+	}
 	return target, true
 }
 
@@ -215,7 +248,7 @@ func (s *Server) loginRedirect(rd string) string {
 		return rd
 	}
 	if target, ok := s.servedTarget(rd); ok {
-		return target
+		return s.viaHandoff(target)
 	}
 	return s.cfg.PublicURL + "/welcome"
 }
@@ -252,40 +285,35 @@ func (s *Server) loginURL(rd string) string {
 	return s.cfg.PublicURL + "/login?rd=" + url.QueryEscape(rd)
 }
 
-// logoutURL is the sign-out confirmation page, carrying rd so that after signing
+const sessionOptionsPath = "/account/session"
+
+// sessionOptionsURL is the sign-out confirmation page, carrying rd so that after signing
 // out the person lands on the login page for the app they were trying to reach.
-func (s *Server) logoutURL(rd string) string {
+func (s *Server) sessionOptionsURL(rd string) string {
 	if rd == "" {
-		return s.cfg.PublicURL + "/logout"
+		return s.cfg.PublicURL + sessionOptionsPath
 	}
-	return s.cfg.PublicURL + "/logout?rd=" + url.QueryEscape(rd)
+	return s.cfg.PublicURL + sessionOptionsPath + "?rd=" + url.QueryEscape(rd)
 }
 
-// handleLogoutConfirm renders a sign-out confirmation for GET /logout (a typed
-// or clicked URL). The logout itself is POST-only (handleLogout), so it can't be
-// triggered by a cross-site GET, link, or redirect; this page just gives that
-// POST a button instead of a 404. A request without a session has nothing to
-// confirm, so it's sent to the login page.
-//
-// An app may pass rd, validated like the login page's, so that after signing
-// out the person lands back on that app's login rather than the bare login
-// page: an applicant who wrote from one address and wants to sign in with
-// another goes straight back to where they were.
-func (s *Server) handleLogoutConfirm(w http.ResponseWriter, r *http.Request) {
+// handleSessionOptions shows the sign-in host's session options. Opening
+// the page changes no session. The form carries a validated return address
+// back to the sign-in page so a visitor can switch accounts.
+func (s *Server) handleSessionOptions(w http.ResponseWriter, r *http.Request) {
 	rd := authz.SafeRedirect(r.URL.Query().Get("rd"), s.cfg.Domain, "")
 	id, ok := s.readSession(r, s.now())
 	if !ok {
 		http.Redirect(w, r, s.loginURL(rd), http.StatusFound)
 		return
 	}
-	data := pageData{Redirect: rd}
+	data := pageData{Redirect: rd, CSRF: s.signOutToken(w, r), SignOutHere: "Sign out on this device"}
 	if id.Kind == session.KindBreakGlass {
 		data.BreakGlass = true
 		data.Identity = strings.TrimPrefix(id.Email, "breakglass:")
 	} else {
 		data.Identity = id.Email
 	}
-	s.render(w, http.StatusOK, "logout", data)
+	s.render(w, http.StatusOK, "session_options", data)
 }
 
 // The page shown when the gateway could not end the session being signed
@@ -295,13 +323,9 @@ const (
 	msgSignOutFailed      = "We have not been able to sign you out. Please try again in a moment."
 )
 
-// handleLogout ends the session. POST-only (see handleLogoutConfirm) so a
-// cross-site GET cannot force a logout. The confirmation form re-carries rd,
-// so the login page it lands on knows where to return to.
+// handleLogout handles the sign-in host's own form after requireSignOutPost.
+// Only this host can request sign-out on every device.
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
-	if !s.requireSameOrigin(w, r) {
-		return
-	}
 	rd := authz.SafeRedirect(r.PostFormValue("rd"), s.cfg.Domain, "")
 	// "Sign out on every device" ends every session this person has, here
 	// and on any other device, including one someone else may hold. A
@@ -309,7 +333,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	// out here.
 	now := s.now()
 	id, ok := s.readSession(r, now)
-	everywhere := ok && r.PostFormValue("everywhere") == "1" && id.Kind != session.KindBreakGlass
+	everywhere := allowSignOutEverywhere && ok && r.PostFormValue("everywhere") == "1" && id.Kind != session.KindBreakGlass
 	// Signing out on every device needs a recent sign-in (fresh_auth.go).
 	// Without one, only this browser is signed out, as by "Sign out", and the
 	// sign-in page returns to the sign-out page, where the person can choose
@@ -331,8 +355,13 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if ok {
 		if err := s.endOwnSession(r, id); err != nil {
 			slog.Error("sign out", "email", logValue(id.Email), "err", logErr(err))
+			// Keep the submitted form usable without setting any cookies.
+			token := r.PostFormValue("csrf")
+			if !s.sessions.VerifySignOutCSRF(r, token, now) {
+				token = ""
+			}
 			s.render(w, http.StatusServiceUnavailable, "message", pageData{
-				Title: msgSignOutFailedTitle, Message: msgSignOutFailed, Redirect: rd, SignOutAgain: true,
+				Title: msgSignOutFailedTitle, Message: msgSignOutFailed, Redirect: rd, SignOutAgain: true, CSRF: token,
 			})
 			return
 		}
@@ -342,16 +371,14 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	// delete what they kept on this device for the reader (staff pages saved
 	// for offline use, recently viewed). Only the person's own sign-out in
 	// this browser sets it.
-	// TODO: a revoked session (ended by an administrator, by "sign out on
-	// every device" on another device, by removing a passkey or withdrawing a
-	// card) does not set it in this browser: the owner has yet to decide
-	// whether such sessions should be marked.
+	// A browser whose session ended elsewhere learns of it when
+	// it next presents the ended session (signed_out_mark.go).
 	s.sessions.MarkSignedOut(w, now)
 	// A pending admin notice belongs to the person signing out; on a shared
 	// browser the next admin must not see it.
 	s.clearNotice(w)
 	if stale {
-		http.Redirect(w, r, s.loginURL(s.logoutURL(rd))+"&why="+whyEverywhere, http.StatusFound)
+		http.Redirect(w, r, s.loginURL(s.sessionOptionsURL(rd))+"&why="+whyEverywhere, http.StatusFound)
 		return
 	}
 	http.Redirect(w, r, s.loginURL(rd), http.StatusFound)
@@ -464,31 +491,54 @@ func (s *Server) reconstructOriginalURL(r *http.Request) string {
 // with the true peer as defense-in-depth (see deploy/auth.caddy); if another
 // proxy is ever placed in front of Caddy, configure trusted_proxies there.
 func clientIP(r *http.Request) string {
-	return clientIPFrom(r.Header.Get("X-Forwarded-For"), r.RemoteAddr)
+	return clientIPFrom(r.Header.Values("X-Forwarded-For"), r.RemoteAddr)
 }
 
-// clientIPFrom is clientIP from the request's X-Forwarded-For and
-// RemoteAddr, so the decision log's writer can work it out off /verify.
-func clientIPFrom(forwardedFor, remoteAddr string) string {
-	if forwardedFor != "" {
-		candidate := forwardedFor
-		if i := strings.LastIndexByte(forwardedFor, ','); i >= 0 {
-			candidate = forwardedFor[i+1:]
-		}
-		// Honor the forwarded value only when it is a well-formed IP. Caddy always
-		// writes a bare peer address here; a malformed value means the trusted-proxy
-		// contract was broken, so fall back to RemoteAddr rather than letting an
-		// attacker-shaped string become its own rate-limit key (defeating per-IP
-		// limits by rotating the header).
-		if ip := net.ParseIP(strings.TrimSpace(candidate)); ip != nil {
-			return ip.String()
-		}
+// clientIPFrom is clientIP from the request's X-Forwarded-For lines and
+// RemoteAddr, so the decision log's writer can work it out off /verify. A
+// missing or malformed forwarded value falls back to RemoteAddr, which is
+// Caddy's own address: good enough as a rate-limit key or a log value, never
+// for a network decision (networkIP).
+func clientIPFrom(forwardedFor []string, remoteAddr string) string {
+	if ip, ok := forwardedIP(forwardedFor); ok {
+		return ip
 	}
 	host, _, err := net.SplitHostPort(remoteAddr)
 	if err != nil {
 		return remoteAddr
 	}
 	return host
+}
+
+// forwardedIP is the address Caddy appended: the last element of the last
+// X-Forwarded-For line, when it is a well-formed IP. Reading the last line,
+// rather than the first, means a proxy that appends a line of its own
+// rather than joining it to the client's still decides (finding 5 of the
+// source review of 15 December 2026). Honouring only a well-formed IP keeps
+// an attacker-shaped string from becoming its own rate-limit key.
+func forwardedIP(lines []string) (string, bool) {
+	if len(lines) == 0 {
+		return "", false
+	}
+	last := lines[len(lines)-1]
+	if i := strings.LastIndexByte(last, ','); i >= 0 {
+		last = last[i+1:]
+	}
+	ip := net.ParseIP(strings.TrimSpace(last))
+	if ip == nil {
+		return "", false
+	}
+	return ip.String(), true
+}
+
+// networkIP is the client address for a network decision (NETWORK_RANGES):
+// the forwarded address only, or "" when the request carries none that is
+// well formed. It never falls back to RemoteAddr, which is Caddy's own
+// address and may lie inside a granted private range, so a request without
+// a forwarded address can match no network.
+func networkIP(r *http.Request) string {
+	ip, _ := forwardedIP(r.Header.Values("X-Forwarded-For"))
+	return ip
 }
 
 // ipv6LimitPrefix is the length of the IPv6 prefix that the per-client

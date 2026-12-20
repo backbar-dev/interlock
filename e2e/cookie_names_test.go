@@ -9,12 +9,10 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/backbar-dev/interlock/internal/session"
 )
 
-// secureCookieKey is the session cookie's name under TLS.
-const secureCookieKey = "__Secure-" + cookieKey
+// hostCookieKey is the session cookie's name under TLS (A10.3).
+const hostCookieKey = "__Host-" + cookieKey
 
 // sessionLines returns the reply's Set-Cookie lines for the session cookie,
 // under either name. A guard that joined two Set-Cookie headers into one line
@@ -22,7 +20,7 @@ const secureCookieKey = "__Secure-" + cookieKey
 // twice is returned twice.
 func sessionLines(r reply) []string {
 	var out []string
-	for _, l := range append(r.setCookies(secureCookieKey), r.setCookies(cookieKey)...) {
+	for _, l := range append(r.setCookies(hostCookieKey), r.setCookies(cookieKey)...) {
 		for range strings.Count(l, cookieKey+"=") {
 			out = append(out, l)
 		}
@@ -30,157 +28,111 @@ func sessionLines(r reply) []string {
 	return out
 }
 
-// noSessionCookieAtApp fails if the app was given the session cookie under
-// either name.
-func noSessionCookieAtApp(t *testing.T, h http.Header) {
-	t.Helper()
-	if c := strings.Join(h["Cookie"], "; "); strings.Contains(c, cookieKey) {
-		t.Errorf("the session cookie reached the app: %s", c)
-	}
-}
-
-// The session cookie's names under TLS, through the guards under test. It
-// runs only in the TLS-cookie step of scripts/e2e.sh, on the main pass's
-// stack with the gateway started again with Secure cookies, so the roles and
-// sessions the main pass gave still hold. cara@example.org holds the staff
-// app's User role through her domain and the e2e app's Manager role in
-// person. The main pass signed cara and dev in by emailed code and left their
-// session tokens in the file E2E_TLS_SESSIONS names (tlsSessions).
+// The session cookie under TLS, through the guards under test. It runs only
+// in the TLS-cookie step of scripts/e2e.sh, on the main pass's stack with the
+// gateway started again with Secure cookies, so the roles and sessions the
+// main pass gave still hold. cara@example.org holds the staff app's User role
+// through her domain and the e2e app's Manager role in person. The main pass
+// signed cara and dev in by emailed code and left their sign-in host tokens
+// in the file E2E_TLS_SESSIONS names (tlsSessions).
 //
-// Until 30 June 2027 the gateway reads a cookie under the old name when there
-// is none under the new one, so a person signed in before the release stays
-// signed in, and moves it to the new name at the next renewal. The guards
-// copy the renewal and strip the cookie under either name.
+// Each address is given its own host-only __Host-backbar-session by the
+// hand-off, with no Domain; the guards copy its renewal; and the earlier
+// shared names admit nobody.
 func TestSessionCookieNamesUnderTLS(t *testing.T) {
 	if os.Getenv("E2E_TLS_COOKIES") == "" {
 		t.Skip("runs in the TLS-cookie step of scripts/e2e.sh only")
 	}
 	authURL, _ := url.Parse(authHost + "/")
 	app := "https://app." + domain + "/"
-	m := session.NewManager([]byte(os.Getenv("E2E_SESSION_SECRET")), 10*time.Minute, 3*time.Second, "."+domain, true)
 	tokens := tlsSessions(t)
-	// withOldName is a browser holding value under the old name only, as
-	// the release before the prefix left it.
-	withOldName := func(value string) *browser {
+	cara, dev := tokens["cara@example.org"], tokens["dev@example.net"]
+	// signedIn is a browser holding tok at the sign-in host under the name
+	// given.
+	signedIn := func(name, tok string) *browser {
 		b := newBrowser(t)
-		b.jar.SetCookies(authURL, []*http.Cookie{{Name: cookieKey, Value: value, Path: "/", Domain: domain}})
+		b.jar.SetCookies(authURL, []*http.Cookie{{Name: name, Value: tok, Path: "/"}})
 		return b
 	}
-	// convert gives a fresh session to email and returns its token under the
-	// new name.
-	convert := func(t *testing.T, email string) string {
-		t.Helper()
-		b := withOldName(mintOldCookie(t, m, email))
+
+	b := signedIn(hostCookieKey, cara)
+	t.Run("the hand-off gives the address its own host-only cookie", func(t *testing.T) {
+		b.stepHandoff = true
 		r := b.get(app, nil)
-		if h := appSees(t, r); h.Get("Remote-User") != email {
-			t.Fatalf("the converted session reached the app as %q", h.Get("Remote-User"))
+		if r.status != http.StatusFound || !strings.HasPrefix(r.location(), app+"_backbar/start?") {
+			t.Fatalf("the guard: %d to %q, want the address's hand-off", r.status, r.location())
 		}
+		r = b.get(r.location(), nil)
+		if got := r.setCookies("__Host-backbar-state"); len(got) != 1 || strings.Contains(got[0], "Domain=") {
+			t.Errorf("the state cookie: %q", got)
+		}
+		r = b.get(r.location(), nil) // the sign-in host's hand-off
+		r = b.get(r.location(), nil) // the address's /_backbar/session
 		lines := sessionLines(r)
-		if len(lines) != 1 || !strings.HasPrefix(lines[0], secureCookieKey+"=") {
-			t.Fatalf("the guard gave the browser %q, want the session under %s alone", lines, secureCookieKey)
+		if r.status != http.StatusFound || r.location() != app || len(lines) != 1 || !strings.HasPrefix(lines[0], hostCookieKey+"=") {
+			t.Fatalf("the hand-off's last hop: %d to %q, cookies %q", r.status, r.location(), lines)
 		}
-		for _, attr := range []string{"; Path=/", "; Domain=" + domain, "; HttpOnly", "; Secure", "; SameSite=Lax"} {
+		for _, attr := range []string{"; Path=/", "; HttpOnly", "; Secure", "; SameSite=Lax"} {
 			if !strings.Contains(lines[0], attr) {
-				t.Errorf("the session cookie lacks %s: %s", attr, lines[0])
+				t.Errorf("the address cookie lacks %s: %s", attr, lines[0])
 			}
 		}
-		tok := b.cookie("app."+domain, secureCookieKey)
-		if tok == "" || strings.Contains(tok, ".") {
-			t.Fatalf("the browser holds %q under %s", tok, secureCookieKey)
+		if strings.Contains(lines[0], "Domain=") {
+			t.Errorf("the address cookie carries a Domain: %s", lines[0])
 		}
-		return tok
-	}
-
-	// An old-format cookie under the old name, from before the sessions
-	// table, is converted under the new name. It skips from 30 December
-	// 2026, when no old cookie can be converted (mintOldCookie).
-	t.Run("a cookie under the old name from before the sessions table is converted under the new name", func(t *testing.T) {
-		convert(t, "erin@example.org")
+		b.stepHandoff = false
+		if tok := b.cookie("app."+domain, hostCookieKey); tok == "" || tok == cara {
+			t.Errorf("the address holds %q, want a token of its own", tok)
+		}
+		if h := appSees(t, b.get(app, nil)); h.Get("Remote-User") != "cara@example.org" {
+			t.Errorf("reached the app as %q", h.Get("Remote-User"))
+		}
 	})
 
-	cara, dev := tokens["cara@example.org"], tokens["dev@example.net"]
-	// A browser that the release before the prefix signed in.
-	b := withOldName(cara)
-	t.Run("a person with the old name only stays signed in, and is moved at the next renewal", func(t *testing.T) {
-		h := appSees(t, b.get(app, nil))
-		if h.Get("Remote-User") != "cara@example.org" {
-			t.Fatalf("the old name reached the app as %q", h.Get("Remote-User"))
-		}
-		noSessionCookieAtApp(t, h)
-		time.Sleep(4 * time.Second) // past the stack's 3s renewal interval
+	t.Run("the guards copy a renewal of the address cookie", func(t *testing.T) {
+		time.Sleep(21 * time.Second) // past half of the stack's 40s SESSION_TTL
 		r := b.get(app, nil)
-		noSessionCookieAtApp(t, appSees(t, r))
-		lines := sessionLines(r)
-		if len(lines) != 1 || !strings.HasPrefix(lines[0], secureCookieKey+"="+cara+";") || !strings.Contains(lines[0], "Max-Age=") || strings.Contains(lines[0], "Max-Age=0") {
-			t.Fatalf("the renewal reached the browser as %q, want the same token under %s alone", lines, secureCookieKey)
+		appSees(t, r)
+		if lines := sessionLines(r); len(lines) != 1 || !strings.HasPrefix(lines[0], hostCookieKey+"=") || strings.Contains(lines[0], "Max-Age=0") {
+			t.Errorf("the renewal reached the browser as %q", lines)
 		}
 		if len(r.setCookies("app_own")) != 1 {
 			t.Errorf("the app's own Set-Cookie was lost on the renewal: %v", r.header.Values("Set-Cookie"))
 		}
-		if b.cookie("app."+domain, secureCookieKey) != cara {
-			t.Error("the browser does not hold the session under the new name")
-		}
-		// Both names, one token: admitted, the app sees neither.
-		noSessionCookieAtApp(t, appSees(t, b.get(app, nil)))
-	})
-
-	t.Run("the static gates copy a renewal under the new name", func(t *testing.T) {
 		for _, host := range []string{"static", "person"} {
-			old := withOldName(cara)
-			time.Sleep(4 * time.Second)
-			r := old.get("https://"+host+"."+domain+"/", nil)
-			if r.status != http.StatusOK || r.header.Get("X-Reader") != "person" {
-				t.Fatalf("%s with the old name: %d, X-Reader %q", host, r.status, r.header.Get("X-Reader"))
-			}
-			if lines := sessionLines(r); len(lines) != 1 || !strings.HasPrefix(lines[0], secureCookieKey+"="+cara+";") {
-				t.Errorf("%s: the renewal reached the browser as %q", host, lines)
+			s := signedIn(hostCookieKey, cara)
+			if r := s.get("https://"+host+"."+domain+"/", nil); r.status != http.StatusOK || r.header.Get("X-Reader") != "person" {
+				t.Errorf("%s: %d, X-Reader %q", host, r.status, r.header.Get("X-Reader"))
 			}
 		}
 	})
 
-	t.Run("a cookie under the old name beside the new one is ignored", func(t *testing.T) {
-		bob := dev
+	t.Run("the earlier shared names and the sign-in host's own cookie admit nobody at an address", func(t *testing.T) {
 		for _, cookie := range []string{
-			cookieKey + "=" + bob + "; " + secureCookieKey + "=" + cara,
-			secureCookieKey + "=" + cara + "; " + cookieKey + "=" + bob,
+			"__Secure-vps_auth_session=" + dev,
+			"vps_auth_session=" + dev,
+			hostCookieKey + "=" + dev,
+			"__host-backbar-session=" + dev,
 		} {
-			h := appSees(t, newBrowser(t).get(app, map[string]string{"Cookie": "app_a=1; " + cookie + "; app_b=2"}))
-			if h.Get("Remote-User") != "cara@example.org" {
-				t.Errorf("%s: reached the app as %q, want cara", cookie, h.Get("Remote-User"))
+			r := newBrowser(t).get(app, map[string]string{"Cookie": cookie})
+			if r.status == http.StatusOK {
+				t.Errorf("%s admitted at the address", cookie)
 			}
-			noSessionCookieAtApp(t, h)
-			if sent := strings.Join(h["Cookie"], "; "); !strings.Contains(sent, "app_a=1") || !strings.Contains(sent, "app_b=2") {
-				t.Errorf("the app lost its own cookies: %s", sent)
-			}
-		}
-		r := newBrowser(t).get(app, map[string]string{"Cookie": secureCookieKey + "=" + cara + "; " + secureCookieKey + "=" + bob})
-		if r.status != http.StatusFound || !strings.HasPrefix(r.location(), authHost+"/login") {
-			t.Errorf("two under the new name: %d to %q, want sign-in", r.status, r.location())
 		}
 	})
 
-	t.Run("signing out clears both names and marks the sign-out under both", func(t *testing.T) {
-		confirm := b.get(authHost+"/logout", nil)
-		r := b.submit("/logout", hidden(confirm.body))
+	t.Run("signing out ends the session at every address", func(t *testing.T) {
+		r := b.signOutHere()
 		if r.status != http.StatusFound {
 			t.Fatalf("sign out: %d", r.status)
 		}
-		for _, name := range []string{secureCookieKey, cookieKey} {
-			got := r.setCookies(name)
-			if len(got) != 1 || !strings.Contains(got[0], "Max-Age=0") || !strings.Contains(got[0], "; Domain="+domain) {
-				t.Errorf("%s cleared as %q", name, got)
-			}
+		if got := r.setCookies(hostCookieKey); len(got) != 1 || !strings.Contains(got[0], "Max-Age=0") || strings.Contains(got[0], "Domain=") {
+			t.Errorf("the sign-in host's cookie cleared as %q", got)
 		}
-		for _, name := range []string{"__Secure-vps_signed_out", "vps_signed_out"} {
-			if got := r.setCookies(name); len(got) != 1 {
-				t.Errorf("mark %s: %q", name, got)
-			}
-		}
-		if b.cookie("app."+domain, secureCookieKey) != "" || b.cookie("app."+domain, cookieKey) != "" {
-			t.Error("the browser still holds a session cookie")
-		}
-		if r := b.get(app, nil); r.status != http.StatusFound || !strings.Contains(r.location(), "/login?") {
-			t.Errorf("after sign-out: %d to %q", r.status, r.location())
+		// The address still holds its cookie, which names an ended session.
+		b.stepHandoff = true
+		if r := b.get(app, nil); r.status != http.StatusFound {
+			t.Errorf("after sign-out the address: %d", r.status)
 		}
 	})
 }

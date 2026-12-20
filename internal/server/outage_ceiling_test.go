@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -259,6 +260,15 @@ func TestOutageCeilingNetworkOnlyRecovers(t *testing.T) {
 	o.advance(outageCeiling)
 	if got := o.verify("a network reader").StatusCode; got != http.StatusServiceUnavailable {
 		t.Errorf("past the ceiling: %d, want 503", got)
+	}
+	// Only routes that admit network readers need role data here.
+	for _, readers := range []string{noReaders, "person", "card", "unknown"} {
+		h := maps.Clone(o.guards["a network reader"])
+		h[headerReaders] = readers
+		r := o.anon.get("/verify", h)
+		if r.Code != http.StatusFound || !isSignIn(r.Header().Get("Location")) {
+			t.Errorf("readers %q: got %d to %q, want sign-in", readers, r.Code, r.Header().Get("Location"))
+		}
 	}
 	o.fs.recover()
 	o.advance(roleCacheTTL)

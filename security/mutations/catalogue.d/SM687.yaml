@@ -1,0 +1,15 @@
+# The admin second step: the alert at the daily cap on wrong authenticator codes
+
+- id: SM687
+  control: "The wrong authenticator code that reaches the day's cap alerts the administrators."
+  row: G6
+  asvs: V2.4.1
+  file: internal/server/totp_setup.go
+  package: ./internal/server
+  tests:
+    - TestTOTPDailyCapOnWrongCodes
+    - TestStaffTOTPDailyCapAlert
+  find: |
+    			s.alertAboutCodes(emailAddr, s.wrongTOTPAlert(emailAddr), now)
+  replace: |
+    			_ = now

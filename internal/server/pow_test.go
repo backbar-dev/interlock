@@ -342,7 +342,7 @@ func TestPoWExemptRequestsSkipThePuzzle(t *testing.T) {
 		t.Errorf("the listed network's guess without a proof = %d", rec.Code)
 	}
 
-	known.postForm("/logout", url.Values{})
+	known.postForm("/_backbar/sign-out", url.Values{})
 	tick(2 * time.Second)
 	sender.reset()
 	rec = known.postWith("/request", url.Values{"email": {"known@example.com"}}, fromIP("198.51.100.20"))

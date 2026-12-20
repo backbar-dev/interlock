@@ -9,7 +9,8 @@
   tests:
     - TestEveryPublicPostRefusesASiblingHost
     - TestEveryAdminPostRequiresSameOrigin
+    - TestSignOutFromPrivatePage
   find: |
-    	if origin := r.Header.Get("Origin"); origin != "" && origin != "null" && !strings.EqualFold(strings.TrimRight(origin, "/"), s.publicOrigin()) {
+    if known && !strings.EqualFold(strings.TrimRight(origin, "/"), want) {
   replace: |
-    	if origin := r.Header.Get("Origin"); false && origin != "" {
+    if false && known {

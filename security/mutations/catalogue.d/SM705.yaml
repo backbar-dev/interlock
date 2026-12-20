@@ -1,0 +1,15 @@
+# Route readers (internal/server/admission.go)
+
+- id: SM705
+  control: "A request without X-Auth-Readers admits people only: no network reader and no card."
+  row: G103
+  asvs: V8.2.1
+  file: internal/server/admission.go
+  package: ./internal/server
+  tests:
+    - TestReadersHeaderLimitsANetwork
+    - TestCardOpensOnlyItsCardPages
+  find: |
+    return nil
+  replace: |
+    return map[string]bool{policy.ReaderPerson: true, policy.ReaderNetwork: true, policy.ReaderCard: true}

@@ -77,13 +77,11 @@ services:
       - OTP_LENGTH=8
       # The app roles the role guards in e2e/Caddyfile name.
       - APP_ROLES_FILE=/etc/vps-auth/app-roles.tsv
-      # Short renewal so the test can watch a session renew.
-      - SESSION_TTL=10m
-      - SESSION_RENEW_AFTER=3s
-      - SESSION_REMEMBER_TTL=1h
-      # The longest cap on a live server. An old-format cookie claims a
-      # sign-in before the gateway's legacyCutoff (30 November 2026), so the
-      # tests of its conversion need a cap that reaches from then to now.
+      # A short idle limit so the test can watch a session renew, at half
+      # of it (A10.3), yet longer than the main pass, whose last case signs
+      # out at the sign-in host with the cookie set at its start.
+      - SESSION_TTL=40s
+      # The longest cap on a live server.
       - SESSION_MAX_AGE=2160h
       # Code requests per client IP; the last test spends the rest of it.
       - RATELIMIT_PER_IP=40/15m
@@ -114,11 +112,21 @@ services:
     image: traefik/whoami@sha256:c4717a8d1f0134a7444e24f881160e033991f23027c6c5a9a3f8fd22e70d1d44
 
   oldgw:
-    # A stand-in for a gateway too old to know X-Auth-Require: it answers
-    # every check 200, with no Remote-Reader. The person gate must not open on
-    # it, and the role gate must send no X-Reader.
+    # A gateway that returns identity but predates Remote-Reader.
     image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
-    command: ["caddy", "respond", "--listen", ":8080"]
+    command:
+      - caddy
+      - respond
+      - --listen
+      - ":8080"
+      - --body
+      - old-gateway
+      - --header
+      - "Remote-User: example"
+      - --header
+      - "Remote-Assertion: signed"
+      - --header
+      - "Remote-Assertion-ML-DSA-87: signed"
 
   reader:
     # An app that reads group members, on its members network only. It is

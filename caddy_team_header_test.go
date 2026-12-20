@@ -40,14 +40,14 @@ func TestCataloguesStripBothTeamHeaderNames(t *testing.T) {
 			}
 		}
 	}
-	canon, err := guardcontract.Canonical(3)
+	canon, err := guardcontract.Canonical(5)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, h := range helpers {
 		for _, name := range []string{"Remote-Team", "Remote-Tenant"} {
 			if !slices.Contains(canon[h.snippet], h.directive+" -"+name) {
-				t.Errorf("guard contract 3: (%s) does not delete %s with %s", h.snippet, name, h.directive)
+				t.Errorf("guard contract 5: (%s) does not delete %s with %s", h.snippet, name, h.directive)
 			}
 		}
 	}

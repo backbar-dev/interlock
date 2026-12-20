@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -19,55 +20,51 @@ import (
 // everywhere" or ending other sessions, or by removing the passkey or
 // withdrawing the card behind it) cannot reach the browser that holds it, so
 // the gateway records the ending and sets the mark the next time that browser
-// is sent to sign in. A session that simply expires is not recorded and sets
-// no mark: the sites keep their saved pages for offline reading, as the owner
-// chose.
+// is sent to sign in or posts a sign-out from an old app tab. Expiry leaves
+// saved pages available for offline reading.
 
-// recordEnded records rows as ended at now, under the write lock, before
-// they are deleted. A failure is logged and the sessions are still ended:
-// ending them matters more than the mark.
-func (s *Server) recordEnded(ctx context.Context, rows []store.Session, now time.Time) {
-	if len(rows) == 0 {
-		return
-	}
+// deleteSessions runs under the write lock. Only the rows actually
+// ending receive marks. A rotation also deletes the caller's old token.
+func (s *Server) deleteSessions(ctx context.Context, ids []int64, rows []store.Session, now time.Time) error {
 	xs := make([]store.EndedSession, 0, len(rows))
+	l := s.live
+	l.mu.RLock()
 	for _, x := range rows {
 		xs = append(xs, store.EndedSession{Hash: x.Hash, At: now, Until: x.Expires})
-	}
-	if err := s.store.RecordEndedSessions(ctx, xs); err != nil {
-		slog.Error("record ended sessions", "err", logErr(err))
-		return
-	}
-	l := s.live
-	l.mu.Lock()
-	for _, x := range xs {
-		// The latest ending wins: a session recorded as ended whose deletion
-		// failed, and that is ended again later, is marked at the later
-		// time, so the sites delete everything saved before it.
-		if cur, ok := l.ended[string(x.Hash)]; !ok || x.At.After(cur.At) {
-			l.ended[string(x.Hash)] = x
+		// Each app address's own cookie for the session is marked too, so
+		// that a browser sent to sign in from an address learns of it.
+		for _, h := range l.addrsOf[x.ID] {
+			xs = append(xs, store.EndedSession{Hash: []byte(h), At: now, Until: x.Expires})
 		}
 	}
-	l.mu.Unlock()
+	l.mu.RUnlock()
+	err := s.store.DeleteSessions(ctx, ids, xs...)
+	if errors.Is(err, store.ErrEndRecord) {
+		// A failure to save the advisory marks must not prevent sign-out.
+		// The transaction rolled back before attempting the deletion.
+		slog.Error("record ended sessions", "err", logErr(err))
+		err = s.store.DeleteSessions(ctx, ids)
+	}
+	if err != nil {
+		return err
+	}
+	l.drop(ids, xs...)
+	return nil
 }
 
 // endedAt reports when the session the request's cookie names was ended, if
 // it was ended rather than left to expire and would not yet have expired.
-// An old-format cookie is never looked up.
 func (s *Server) endedAt(r *http.Request, now time.Time) (time.Time, bool) {
 	value, ok := s.sessions.SessionToken(r)
-	if !ok || session.IsLegacy(value) {
+	if !ok {
 		return time.Time{}, false
 	}
-	h := session.TokenHash(value)
+	h := string(session.TokenHash(value))
 	l := s.live
 	l.mu.RLock()
-	x, found := l.ended[string(h)]
-	// A session recorded as ended whose deletion then failed is still live,
-	// and is not marked.
-	_, live := l.byHash[string(h)]
+	x, found := l.ended[h]
 	l.mu.RUnlock()
-	if !found || live || !now.Before(x.Until) {
+	if !found || !now.Before(x.Until) {
 		return time.Time{}, false
 	}
 	return x.At, true
@@ -75,7 +72,8 @@ func (s *Server) endedAt(r *http.Request, now time.Time) (time.Time, bool) {
 
 // markIfEnded sets the sign-out mark, at the time the session ended, when
 // the request carries the cookie of an ended session and no mark as recent.
-// It is called only on a response that sends the browser to sign in.
+// The browser may present its last copy on the way to sign in or when
+// posting a sign-out from an old app tab.
 func (s *Server) markIfEnded(w http.ResponseWriter, r *http.Request, now time.Time) {
 	at, ok := s.endedAt(r, now)
 	if !ok {

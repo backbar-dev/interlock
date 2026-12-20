@@ -210,7 +210,7 @@ func TestSignInCardRoles(t *testing.T) {
 // FuzzParseManifest feeds the parser arbitrary manifests, with a corpus of
 // role, keyword and @card-role lines. Whatever it reads, every app it keeps
 // declares the user role, never holds the user role or an undeclared role as
-// a card role, and offers only card pages that a card can reach.
+// a card role, and accepts card pages only for User or a role a card may hold.
 func FuzzParseManifest(f *testing.F) {
 	for _, seed := range []string{
 		"a\tuser\tUser\ta.{$DOMAIN}\n@path\ta\t*\tuser",
@@ -221,6 +221,7 @@ func FuzzParseManifest(f *testing.F) {
 		"@card-role\ta\temergency\na\temergency\tE\th\na\tuser\tU\th",
 		"@card-role\t\t\n@card-role\ta\n@card-role\ta\tb\tc",
 		"a\tuser\tUser\th\n@open\ta\t/\tWhy\n@card-page\ta\t/\tHome",
+		"a\tuser\tUser\th\na\toncall\tOn call\th\n@card-may-hold\ta\toncall\n@path\ta\t/today\toncall\n@card-page\ta\t/today\tToday",
 	} {
 		f.Add(seed)
 	}
@@ -244,10 +245,29 @@ func FuzzParseManifest(f *testing.F) {
 			}
 			for _, p := range a.CardPages {
 				d, ok := a.Decide(p.Path)
-				if !ok || d.Open() || (d.Role != UserRole && !a.CardRole(d.Role)) {
+				if !ok || d.Open() || (d.Role != UserRole && !a.CardMayHold(d.Role)) {
 					t.Fatalf("%s card page %q is decided by %+v", name, p.Path, d)
 				}
 			}
 		}
 	})
+}
+
+// On a health-class server the card pages are dropped, since no card is
+// admitted, but the card roles are kept: a card role left over in a person's,
+// a list's or a domain group's assignment is still not held as an ordinary
+// role.
+func TestHealthClassKeepsTheCardRoles(t *testing.T) {
+	a, _ := cardApp(t)
+	Manifest{Apps: map[string]*App{a.Name: a}}.RequireSecondFactorEverywhere(nil)
+	if !a.SecondFactor || len(a.CardPages) != 0 {
+		t.Errorf("second factor %v, card pages %v; want the second factor and no card pages", a.SecondFactor, a.CardPages)
+	}
+	if !a.CardRole("emergency") || !a.CardRole("drills") {
+		t.Errorf("card roles = %v, want both kept", a.CardRoles)
+	}
+	as := []store.RoleAssignment{{App: a.Name, Role: "emergency", Kind: store.AssignPerson, Ref: "amy@example.com"}}
+	if held := Held(a, Subject{Session: true, Email: "amy@example.com"}, as, Env{}); len(held) != 0 {
+		t.Errorf("a person assigned a card role holds %v on a health-class server", held)
+	}
 }

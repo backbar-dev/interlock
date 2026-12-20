@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"database/sql"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,6 +18,7 @@ import (
 	"github.com/backbar-dev/interlock/internal/authz"
 	"github.com/backbar-dev/interlock/internal/config"
 	"github.com/backbar-dev/interlock/internal/email"
+	"github.com/backbar-dev/interlock/internal/session"
 	"github.com/backbar-dev/interlock/internal/store"
 )
 
@@ -88,28 +90,198 @@ func (c *captureSender) reset() {
 }
 
 // client threads cookies across requests like a browser would.
+//
+// A browser keeps each host's cookies apart, and so does the client: cookies
+// holds the sign-in host's, and at holds each app address's, by host. A
+// request to /verify is a guard's question about the address it names in
+// X-Forwarded-Host, so it carries that address's cookies, as the browser's
+// request to the address did; a request to an address's /_backbar/start or
+// /_backbar/session carries the cookies of its own Host. Every other request
+// is to the sign-in host.
+//
+// When /verify sends the browser to an address's /_backbar/start and the
+// client is signed in at the sign-in host, the client walks the hand-off
+// there and back, as a browser does (handoff.go), and asks /verify again:
+// the answer returned is the second. noHandoff turns the walk off, for a
+// test of the hand-off itself.
 type client struct {
-	t       testing.TB
-	h       http.Handler
-	cookies map[string]*http.Cookie
+	t         testing.TB
+	h         http.Handler
+	cookies   map[string]*http.Cookie
+	at        map[string]map[string]*http.Cookie
+	noHandoff bool
+	// everywhere, when set, is the one jar every request carries and
+	// fills, whatever its host.
+	everywhere map[string]*http.Cookie
 }
 
 func newClient(t testing.TB, h http.Handler) *client {
-	return &client{t: t, h: h, cookies: map[string]*http.Cookie{}}
+	return &client{t: t, h: h, cookies: map[string]*http.Cookie{}, at: map[string]map[string]*http.Cookie{}}
 }
 
+// jar is the cookie jar a request carries and fills (see client).
+func (c *client) jar(req *http.Request) map[string]*http.Cookie {
+	host := ""
+	switch req.URL.Path {
+	case "/verify":
+		host = req.Header.Get("X-Forwarded-Host")
+	case startPath, sessionPath, signOutPath:
+		host = req.Host
+		if req.URL.Path == signOutPath && (host == "auth.example.com" || host == "auth.demo.test") {
+			return c.cookies
+		}
+	default:
+		return c.cookies
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.ToLower(host)
+	if c.at == nil {
+		c.at = map[string]map[string]*http.Cookie{}
+	}
+	if c.at[host] == nil {
+		c.at[host] = map[string]*http.Cookie{}
+	}
+	return c.at[host]
+}
+
+// cookieAt is the cookie name holds at the app address host.
+func (c *client) cookieAt(host, name string) *http.Cookie { return c.at[host][name] }
+
 func (c *client) do(req *http.Request) *httptest.ResponseRecorder {
+	rec := c.once(req)
+	if c.noHandoff || rec.Code != http.StatusFound || !holdsSession(c.cookies) {
+		return rec
+	}
+	start, err := url.Parse(rec.Header().Get("Location"))
+	if err != nil || start.Path != startPath {
+		return rec
+	}
+	// A browser follows the redirect: a guard's, or the sign-in host's
+	// after a sign-in or a scan. Only a guard's request is asked again.
+	if !c.walkHandoff(start.String()) || req.URL.Path != "/verify" {
+		return rec
+	}
+	again := req.Clone(req.Context())
+	again.Header.Del("Cookie")
+	return c.once(again)
+}
+
+// handOff gives the client's session to each app address by a hand-off, as
+// a browser's first visit to each would, without asking /verify.
+func (c *client) handOff(t testing.TB, hosts ...string) {
+	t.Helper()
+	for _, h := range hosts {
+		if !c.walkHandoff("https://" + h + startPath + "?rd=%2F") {
+			t.Fatalf("no hand-off to %s", h)
+		}
+	}
+}
+
+// holdsSession reports whether a jar holds the session cookie, under its
+// name with TLS or without.
+func holdsSession(jar map[string]*http.Cookie) bool {
+	return jar[session.SessionCookie] != nil || jar["__Host-"+session.SessionCookie] != nil
+}
+
+// walkHandoff follows a hand-off from an address's /_backbar/start, and
+// reports whether it ended with the address's cookie set.
+func (c *client) walkHandoff(target string) bool {
+	for range 4 {
+		rec := c.once(httptest.NewRequest(http.MethodGet, target, nil))
+		if rec.Code != http.StatusFound {
+			return false
+		}
+		next, err := url.Parse(rec.Header().Get("Location"))
+		if err != nil {
+			return false
+		}
+		switch next.Path {
+		case handoffPath, sessionPath:
+			target = next.String()
+		default:
+			return next.Host != "" && holdsSession(c.at[next.Hostname()])
+		}
+	}
+	return false
+}
+
+// signInTarget is where a guard's redirect to sign in ends: a redirect to
+// an address's /_backbar/start is followed, for a browser with no session
+// at the sign-in host, through the hand-off to the login page. Any other
+// redirect is returned as it is.
+func (c *client) signInTarget(rec *httptest.ResponseRecorder) string {
+	loc := rec.Header().Get("Location")
+	for range 3 {
+		u, err := url.Parse(loc)
+		if err != nil || (u.Path != startPath && u.Path != handoffPath) {
+			return loc
+		}
+		next := c.once(httptest.NewRequest(http.MethodGet, loc, nil))
+		if next.Code != http.StatusFound {
+			return loc
+		}
+		loc = next.Header().Get("Location")
+	}
+	return loc
+}
+
+// isSignIn reports whether a Location sends the browser to sign in: to the
+// login page, or to an address's hand-off, which goes there.
+func isSignIn(loc string) bool {
+	return strings.Contains(loc, "/login") || strings.Contains(loc, startPath+"?")
+}
+
+// noReaders, as a guard's X-Auth-Readers in a test, sends the request
+// without the header.
+const noReaders = "test-sends-none"
+
+// asGate gives a guarded request the X-Auth-Readers that the catalogue's
+// gates send, when the test set none: every kind at a role gate, and person
+// at the person gate. A test of a request without the header sets
+// noReaders.
+func asGate(req *http.Request) {
+	switch {
+	case req.URL.Path != "/verify" || req.Header.Get(headerApp) == "":
+	case req.Header.Get(headerReaders) == noReaders:
+		req.Header.Del(headerReaders)
+	case len(req.Header.Values(headerReaders)) > 0:
+	case requiresPerson(req):
+		req.Header.Set(headerReaders, "person")
+	default:
+		req.Header.Set(headerReaders, allReaders)
+	}
+}
+
+// once sends one request with its jar's cookies and keeps the cookies the
+// answer sets.
+func (c *client) once(req *http.Request) *httptest.ResponseRecorder {
+	// Relative form actions belong to the test sign-in page.
+	if req.URL.Path == signOutPath && req.Host == "example.com" && req.URL.Host == "" {
+		req.Host = "auth.example.com"
+	}
+	// As behind Caddy: the client's address arrives as the last
+	// X-Forwarded-For entry. A request that sets its own keeps it.
 	req.RemoteAddr = "10.0.0.1:1234"
-	for _, ck := range c.cookies {
+	if len(req.Header.Values("X-Forwarded-For")) == 0 {
+		req.Header.Set("X-Forwarded-For", "10.0.0.1")
+	}
+	asGate(req)
+	jar := c.jar(req)
+	if c.everywhere != nil {
+		jar = c.everywhere
+	}
+	for _, ck := range jar {
 		req.AddCookie(ck)
 	}
 	rec := httptest.NewRecorder()
 	c.h.ServeHTTP(rec, req)
 	for _, ck := range rec.Result().Cookies() {
 		if ck.MaxAge < 0 {
-			delete(c.cookies, ck.Name)
+			delete(jar, ck.Name)
 		} else {
-			c.cookies[ck.Name] = ck
+			jar[ck.Name] = ck
 		}
 	}
 	return rec
@@ -125,6 +297,9 @@ func (c *client) get(target string, hdr map[string]string) *httptest.ResponseRec
 
 func (c *client) postForm(target string, form url.Values) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(form.Encode()))
+	if req.URL.Path == signOutPath {
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	return c.do(req)
 }

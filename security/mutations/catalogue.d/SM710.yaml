@@ -1,0 +1,14 @@
+# A kept session's cookie is never renewed (internal/server/cookie_renewal.go)
+
+- id: SM710
+  control: "A kept session's cookie is never sent again, because its Max-Age already reaches the absolute expiry."
+  row: G106
+  asvs: V7.3.1
+  file: internal/server/cookie_renewal.go
+  package: ./internal/server
+  tests:
+    - TestKeptSessionHasNoIdleLimit
+  find: |
+    	if s.kept(id.Kind, s.sessions.SessionTTL(id)) {
+  replace: |
+    	if false && s.kept(id.Kind, s.sessions.SessionTTL(id)) {

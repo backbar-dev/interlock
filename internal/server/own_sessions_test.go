@@ -473,11 +473,11 @@ func (f *rotationFailStore) CreateSession(ctx context.Context, x store.Session) 
 	return f.Store.CreateSession(ctx, x)
 }
 
-func (f *rotationFailStore) DeleteSessions(ctx context.Context, ids []int64) error {
+func (f *rotationFailStore) DeleteSessions(ctx context.Context, ids []int64, ended ...store.EndedSession) error {
 	if f.failDelete {
 		return context.DeadlineExceeded
 	}
-	return f.Store.DeleteSessions(ctx, ids)
+	return f.Store.DeleteSessions(ctx, ids, ended...)
 }
 
 // If the new token or the ending cannot be written, nothing has changed and

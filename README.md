@@ -217,17 +217,26 @@ does its own per-feature authorization from them.
 > audit refuses a shared one. The single `caddy` network in `deploy/` is a
 > shortened sample, not that layout.
 >
-> **The session cookie never reaches the app.** It's scoped to `.<domain>`, so
-> the browser sends it to every app subdomain, and the gate would otherwise
-> pass it through to the backend. Since the cookie is an estate-wide bearer
-> credential (ended only by signing out on every device), an app that received it
-> could replay it against every other app. Each guard therefore strips the
-> session cookie from the upstream request automatically, under its name under
-> TLS, `__Secure-vps_auth_session`, and its plain name `vps_auth_session` (via the
-> `strip_auth_cookie` snippet folded into it), leaving the app's own cookies
-> intact. Apps take identity from the `Remote-*` headers, never the cookie. If you
-> hand-roll a guarded `reverse_proxy`, `import strip_auth_cookie` inside it; for a
-> public route, import `strip_public` instead (below).
+> **The session cookie never reaches the app.** Each app address holds its
+> own host-only session cookie, `__Host-backbar-session` under TLS and
+> `backbar-session` without it, which the hand-off under `/_backbar/` gives
+> it. Each guard strips that cookie, the hand-off's state cookie
+> (`__Host-backbar-state`) and the earlier shared cookie
+> (`__Secure-vps_auth_session` and `vps_auth_session`) from the upstream
+> request, through the `strip_auth_cookie` snippet folded into it, and leaves
+> the app's own cookies intact. Apps take identity from the `Remote-*`
+> headers, never the cookie. If you hand-roll a guarded `reverse_proxy`,
+> `import strip_auth_cookie` inside it; for a public route, import
+> `strip_public` instead (below).
+>
+> **`/_backbar` must reach the gateway on every handle of a guarded host.**
+> Every guard imports `backbar_paths` after `strip_client_identity`, and
+> `public_route` imports it last, so a host where every `handle` holds a
+> guard or `public_route` needs nothing more. A `handle` that holds neither
+> must import `backbar_paths` as the first line of a `route` inside that
+> `handle`. An import at the top of the site block does not work, because
+> Caddy runs `handle` before `route`, and a second matcher of the same name
+> refuses to load.
 
 #### Per-app access
 
@@ -265,9 +274,9 @@ the browser which kind of reader they let in, in a response header:
 break-glass card answered in an app other than its own), and `card` for a
 break-glass card in its own app. The gateway decides the value and sends it to
 Caddy as `Remote-Reader`; every guard deletes a client's copy of either name.
-The gates send `X-Reader` only when the gateway's value is one of those three,
-so in front of an older gateway it is absent, which a site reads as unknown. A
-static site reads it in its service worker to decide what it may keep on the
+Every gate admits a request only when the gateway's value is one of the kinds
+the gate named, so in front of a gateway too old to send it no gate serves the
+page. A static site reads it in its service worker to decide what it may keep on the
 device. The header names nobody, but it does tell the browser how its request
 was let in: a deliberate, minor disclosure.
 
@@ -352,14 +361,15 @@ out at its original expiry. The gate adds the gateway's own cookie (matched by
 name, under either name) to the response the browser receives, alongside any
 cookie the app sets.
 
-**Release order for the `__Secure-` session cookie.** Under TLS the session
-cookie is `__Secure-vps_auth_session`. Each server's copy of `auth.caddy`
-must match and strip that name, as `deploy/auth.caddy` does, before the
-server takes a gateway release that sets it: otherwise the guards drop every
-renewal, so sessions end at their first expiry, and pass the cookie to the
-apps. The new lines also work with an older gateway, so ship them first. A
-server's CI that runs `scripts/e2e.sh` against its copy fails until it has
-them.
+**Release order for the hand-off (guard contract 6).** Each server's copy
+of `auth.caddy` must send `/_backbar/` to the gateway on every guarded
+address, match the renewal of `__Host-backbar-session`, and strip the new
+cookie names, as `deploy/auth.caddy` does, when the server takes a gateway
+release that gives each address its own session: otherwise no address can be
+given its session, and everyone is sent back to sign in. The gateway refuses
+to start under `GUARD_CONTRACT=enforce` with a manifest that declares an
+earlier contract. A server's CI that runs `scripts/e2e.sh` against its copy
+fails until it has them.
 
 **Early hint and decline.** When a role is held only by domain groups, the
 login page shows their domains ("This page is for `example.org` email
@@ -445,8 +455,11 @@ app.{$DOMAIN} {
     @public path /webhooks/* /healthz
     handle @public {
         # scaffold-lint: open-path -- /webhooks/* /healthz: the sender signs each webhook delivery
-        reverse_proxy app:3000 {
-            import strip_public   # no login, but strip the cookie and forged identity
+        route {
+            import public_route   # refuse other upgrades; drop Connection and X-Forwarded-*
+            reverse_proxy app:3000 {
+                import strip_public   # no login, but strip the cookie and forged identity
+            }
         }
     }
     # Everything else needs the app's User role.
@@ -457,7 +470,17 @@ app.{$DOMAIN} {
 ```
 
 A fully public app is just a host with no guard at all:
-`public.{$DOMAIN} { reverse_proxy public:3000 { import strip_public } }`.
+
+```caddyfile
+public.{$DOMAIN} {
+    route {
+        import public_route
+        reverse_proxy public:3000 {
+            import strip_public
+        }
+    }
+}
+```
 
 > **Strip the cookie and forged identity on public routes too.** The session
 > cookie is scoped to `.<domain>`, so the browser sends it to **every** subdomain
@@ -467,7 +490,10 @@ A fully public app is just a host with no guard at all:
 > route also has no guard to remove the `Remote-*` headers a client sends, so an
 > app that reads `Remote-User` anywhere (a mixed host whose webhook path shares
 > the app's middleware) would believe a forged identity there. `import
-> strip_public` inside any public backend's `reverse_proxy` removes both. It only
+> strip_public` inside any public backend's `reverse_proxy` removes both, and
+> `import public_route` before that `reverse_proxy`, inside a `route`, refuses
+> an upgrade to anything but websocket, cuts the client's `Connection` header
+> and deletes every `X-Forwarded-*` header the client sent. It only
 > scrubs the request Caddy forwards upstream — it sends nothing to the browser, so
 > it does **not** log the user out. Never use it inside a guard, where the
 > `Remote-*` headers are the gateway's own; there, `strip_auth_cookie` is the
@@ -487,11 +513,11 @@ for the annotated list. Key ones:
 | `DATA_ENCRYPTION_KEY` | Required. The key that seals the secrets kept at rest, 32 bytes in hex (`openssl rand -hex 32`). A gateway that ran without it seals its stored secrets again with it at the first start that has it |
 | `DATA_ENCRYPTION_KEY_PREVIOUS` | Set only while `DATA_ENCRYPTION_KEY` is being replaced: the key being replaced. See [Rotating the data key](#rotating-the-data-key) |
 | `COOKIE_DOMAIN` | Leading-dot domain for the shared session cookie. Unset, it is `.` followed by `DOMAIN`, and the start log and `-check-config` name that domain |
-| `SESSION_TTL` | Inactivity timeout of a session (default `1h`) |
-| `SESSION_RENEW_AFTER` | How long a session in use runs before it renews (default `30m`); must be less than `SESSION_TTL` |
-| `SESSION_REMEMBER_TTL` | Inactivity timeout when "Keep me signed in" is ticked (default `24h`) |
-| `SESSION_MAX_AGE` | The longest a session lasts from sign-in (default: the longer of `SESSION_REMEMBER_TTL` and 7 days) |
+| `SESSION_TTL` | The idle limit, `sign_in.idle` (default `1h`). Every session ends this long after it was last used, and each session cookie's `Max-Age` is this; a cookie is renewed at the first request after half of it has passed since the cookie was set. A session kept with "Keep me signed in" has no idle limit. `SESSION_RENEW_AFTER` and `SESSION_REMEMBER_TTL` are no longer read |
+| `SESSION_MAX_AGE` | The absolute limit, `sign_in.absolute`: the longest a session lasts from sign-in (default 7 days), and how long a kept session lasts |
+| `DATA_CLASS` | `none` (default), `personal` or `health`, the server's `data.class`. On a health-class server every app requires a second factor. An approved passkey works for any person. An administrator can also use the authenticator step unless the app requires a passkey. Only administrators can set up an authenticator, so enable passkeys for other people. The gateway admits no card or network, `GET /features` declares only `second-factor` and the sign-in page omits "Keep me signed in" |
 | `EMAIL_BACKEND` | `smtp` \| `resend` \| `log` (`log` is dev-only; refused unless `COOKIE_INSECURE=true`) |
+| `COOKIE_INSECURE` | `true` drops `Secure`, the cookie prefixes and HSTS, for local development only. The gateway refuses to start with it beside an `https` `AUTH_PUBLIC_URL`, unless that host is a loopback address, `localhost`, or a name under `localhost` or `test` |
 | `TOTP_ENABLED` | Admin TOTP at the admin door; required, because `ADMIN_EMAILS` always names a sysadmin |
 | `TOTP_SETUP_CODE` | One-time code for the first sysadmin's authenticator (at least 128 bits: 32 or more hex characters, `openssl rand -hex 16`); accepted only while no sysadmin has one; see [Admin two-factor](#admin-two-factor) |
 | `PASSKEYS_ENABLED` | Offer passkey sign-in on phones (off by default); see [Passkeys](#passkeys-optional) |
@@ -588,7 +614,7 @@ The command prints one line of JSON with the session cookie's name, its
 value, its expiry and the gateway's public address:
 
 ```json
-{"cookie":"__Secure-vps_auth_session","value":"…","expires":"2026-12-07T09:02:00Z","public_url":"https://auth.example.org"}
+{"cookie":"__Host-backbar-session","value":"…","expires":"2026-12-07T09:02:00Z","public_url":"https://auth.example.org"}
 ```
 
 The session lasts two minutes, is never renewed, and is refused at every
@@ -666,8 +692,8 @@ runs `-check-guards` with the new image, in the server's CI and in the check
 before each deploy. In this repository, `caddy_contract_test.go` runs the
 same check on every catalogue shipped here.
 
-The catalogue declares its version on its first line, `# guard-contract: 3`.
-The gateway reads the number from the manifest's `@contract<TAB>3` line, and
+The catalogue declares its version on its first line, `# guard-contract: 5`.
+The gateway reads the number from the manifest's `@contract<TAB>5` line, and
 `-check-config` compares it with the version the gateway needs. When the
 manifest declares none or an older one, the check prints:
 
@@ -750,6 +776,50 @@ strips also delete a client's `Remote-Team`, beside the `Remote-Tenant` that <!-
 version 2 already deleted. Teams have been removed from Backbar and the gateway
 sends neither header, so the strips remain only so that an app written for an
 earlier release can never read a forged one.
+
+**Version 4.** This release ships guard contract 4 and still needs only 1.
+Version 4 changes one thing: both cookie strips also remove the session cookie
+when white space stands before or after its name, such as
+`vps_auth_session =x`, which Go's cookie parser reads as the session. A browser
+never sends that form. The gateway now reads no session at all from a request
+that carries one, so a server on an older version is not exposed while it
+waits to copy the new catalogue.
+
+**Version 5.** This release ships guard contract 5 and still needs only 1.
+Version 5 changes three things. First, every guard refuses with 403 an
+upgrade to anything but websocket, matched in ASCII and judged on every
+`Upgrade` line together, so a second line refuses too. Before its gate, each
+guard also cuts the client's `Connection` header to `Upgrade` on a websocket
+upgrade and deletes it otherwise, so that a client cannot have Caddy drop the
+gateway's `Remote-*` headers on the way to the app, and deletes every
+`X-Forwarded-*` header the client sent. Second, a new snippet,
+`public_route`, does the same for a public route: import it inside a `route`,
+before the `reverse_proxy` that imports `strip_public`, as the examples below
+show. Every public route on a server needs that line when the server takes
+version 5. Third, both strips delete the identity
+headers that other products and sign-in proxies trust, such as
+`X-WEBAUTH-User`, `X-Forwarded-User` and `Cf-Access-*`, and the path,
+scheme, client-address and client-certificate headers that frameworks read,
+such as `X-Script-Name`, `Client-IP` and `X-Forwarded-Client-Cert`. The list
+cannot be complete, so an app should read only the gateway's `Remote-*`
+headers and Caddy's own `X-Forwarded-For`, `-Proto` and `-Host`.
+
+**Version 6.** This release ships guard contract 6 and needs 6, because the
+gateway no longer reads the earlier shared session cookie. Version 6 changes
+seven things. Every guard, after `strip_client_identity`, and `public_route`,
+last, send `/_backbar`, and every path under it, to the gateway
+(`backbar_paths`). Every renewal matcher names
+`__Host-backbar-session`, and `backbar-session` without TLS. Both strips also
+remove `__Host-backbar-session` and `__Host-backbar-state`, and their names
+without TLS, so that neither an address's session nor a hand-off's state
+reaches an app. The role gate and the person gate also pass the gateway's
+`Remote-Reader` to the app, so that an app can tell a person from a network
+or a card. `strip_client_identity` deletes a client's `X-Auth-Readers` by
+name, as it already did under `X-Auth-*`. The role gates send
+`X-Auth-Readers: person,network,card` and the person gate sends `person`,
+because the gateway reads a request without the header as one for people
+only, with no network reader and no card. Every gate admits a request only
+when the gateway's `Remote-Reader` is one of the kinds the gate named.
 
 #### Rotating the data key
 
@@ -1101,11 +1171,22 @@ factor.
 
 ### Signing out
 
-`GET /logout` on the auth host shows a confirmation; `POST /logout` ends the
-session for every app on the domain, on the gateway as well as in the browser. An app's "Sign out" link may add
-`?rd=<https URL on the domain>`; it is validated like the login page's `rd`,
-carried through the confirmation form, and handed to the login page, so the
-person returns to that app's sign-in rather than the bare login page.
+An app posts to `/_backbar/sign-out` on its own host. This ends the current
+session across all hosts. A GET cannot sign anyone out. Preserve the
+form's Origin. Interlock accepts a matching origin and can also check
+`Sec-Fetch-Site: same-origin` if Origin is absent or `null`. The app
+proxy refuses a literal `Origin: null` before it reaches Interlock.
+The app displays the result on its own host. If the app cookie has lapsed,
+the link goes to the sign-in host to check the session there. A failed
+deletion keeps the cookie and offers a same-origin retry. The former
+`/logout` route is closed.
+
+On the sign-in host, `GET /account/session` shows the confirmation page.
+Its forms post to `/_backbar/sign-out` on that host. They include a token
+tied to the current session. The sign-in host checks it when the browser
+cannot confirm the origin. A conflicting origin always fails. An optional `rd` is
+validated like the login page's return address so the person can sign in
+again for the same app.
 
 The confirmation page also offers **"Sign out on every device"**, which ends
 every session the person has, here and elsewhere, including one someone else
@@ -1131,9 +1212,8 @@ none. A session also ends at once when:
 - the person's sysadmin authenticator is replaced or removed;
 - the passkey it was started with is removed;
 - the break-glass card that granted it is revoked or re-minted;
-- `SESSION_MAX_AGE` has passed since the person signed in (default: the longer
-  of `SESSION_REMEMBER_TTL` and 7 days; it may not be shorter than
-  `SESSION_REMEMBER_TTL`), however often the session has renewed.
+- `SESSION_MAX_AGE` has passed since the person signed in (default 7 days),
+  however often the session has renewed.
 
 Ending a session deletes its row. The rows are held in memory and written
 through to SQLite, so a request finds its session without a query, and the
@@ -1142,46 +1222,27 @@ needs one gateway process per database, which the gateway enforces. Expired
 rows are deleted at most once an hour, and the last-seen time is written at
 most every five minutes.
 
-**Upgrading from signed-cookie sessions signs nobody out.** A valid cookie from
-an earlier release is checked as before (including any "sign out on every
-device", removed passkey or withdrawn card), then becomes a session row at its
-next request, keeping its sign-in time and lifetime, and `/verify` hands the
-browser the new cookie. Only an old cookie whose sign-in, issue time and
-admin step are before 30 November 2026 12:00 UTC, and whose lifetime and
-expiry are no longer than a genuine cookie's, is converted: every server had
-stopped issuing them by then, so any other could only have been signed with a
-leaked `SESSION_SECRET`. No old cookie can be converted after 30 December
-2026 12:00 UTC, when the last genuine one has expired, and a release after
-6 January 2027 removes the conversion.
-Rolling back to an earlier release signs out everyone whose cookie has been
-converted.
+**A signed cookie from before the sessions table admits nobody.** The
+conversion of such cookies into sessions has been removed, so a browser that
+still holds one signs in again.
 
-**Moving the session cookie to `__Secure-vps_auth_session` signs nobody
-out.** Until 30 June 2027 a browser that holds no cookie under the new name
-is read by the old name, `vps_auth_session`, and is moved to the new name at
-its next renewal; answers from the sign-in host also expire the old name, and
-signing out clears both. The date must be at least the last server's pin of
-the release, plus `SESSION_MAX_AGE`, plus 30 days; check it again whenever a
-server pins the release, and move it later if needed. Update each server's
-`auth.caddy` first (see the release order above). Rolling back to an earlier
-release signs out everyone who signed in after the upgrade, and everyone whose
-old cookie the sign-in host has since expired; a browser moved only at a guard
-keeps its old cookie until that cookie's own expiry, and stays signed in.
-Rolling forward again within `SESSION_MAX_AGE` brings back the sessions that
-the rollback signed out, because their browsers still hold the new cookie and
-the gateway still holds the session. A person who left a shared computer
-believing the rollback had signed them out would then find that computer
-signed in as them again. To prevent this, end every session with "sign out
-everyone" before rolling forward.
+**Moving to a host-only session cookie at each address signs everyone out
+once.** The earlier shared cookie, `__Secure-vps_auth_session` with Domain on
+the parent domain, is no longer read, so each person signs in again after the
+upgrade. Rolling back to an earlier release signs out everyone who signed in
+after the upgrade.
 
 ### Staying signed in
 
-The login page has a **"Keep me signed in"** checkbox. Unchecked, a session
-lasts `SESSION_TTL` (default 1h); checked, it lasts `SESSION_REMEMBER_TTL`
-(default 24h). A passkey sign-in on a phone, with the passkey on the phone
-itself and off every listed network, is kept as if the box were checked; a
-computer is left to the box. Both slide on activity (renewing every `SESSION_RENEW_AFTER`,
-default 30m), up to `SESSION_MAX_AGE` from sign-in. Removing a domain from the
+A session ends `SESSION_TTL` (default 1h) after it was last used, up to
+`SESSION_MAX_AGE` from sign-in. Each address's cookie is renewed on its own,
+at the first request after half of `SESSION_TTL` has passed since that cookie
+was set. A person who ticks **"Keep me signed in"** gets a kept session
+(A10.4), which has no idle limit and lasts until `SESSION_MAX_AGE` from
+sign-in unless the person signs out. Each address's cookie for a kept session
+has a `Max-Age` reaching that expiry and is never renewed. A guest's session
+is never kept. A health-class server (`DATA_CLASS=health`) shows no box,
+ignores a submitted one, and keeps the idle limit for every session. Removing a domain from the
 domain groups, a person from the admin listing (once the gateway has restarted
 with the new setting), or guests from every app takes effect at each person's
 next request, as a group change does. The renewal is issued by `/verify`

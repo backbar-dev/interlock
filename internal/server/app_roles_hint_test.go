@@ -11,6 +11,14 @@ import (
 	"github.com/backbar-dev/interlock/internal/store"
 )
 
+// Serve the two guards on different paths, as a real site does.
+func hintServer(t testing.TB, networks string) (*Server, *captureSender) {
+	t.Helper()
+	return serverWithRoles(t, networks, testAppRoles+
+		"@path\tenquiries\t/admin/*\tadmin\n@path\tenquiries\t*\tuser\n"+
+		"@path\tcanteen\t*\tuser\n")
+}
+
 // roleLoginURL asks /verify for a role guard's page with no session and
 // returns the login URL's query.
 func roleLoginURL(t *testing.T, srv *Server, app, role string) url.Values {
@@ -18,8 +26,12 @@ func roleLoginURL(t *testing.T, srv *Server, app, role string) url.Values {
 	h := roleGuard(app, role)
 	h["X-Forwarded-Host"] = app + ".example.com"
 	h["X-Forwarded-Uri"] = "/"
-	rec := newClient(t, srv.Handler()).get("/verify", h)
-	loc := rec.Header().Get("Location")
+	if role == "admin" {
+		h["X-Forwarded-Uri"] = "/admin/inbox"
+	}
+	c := newClient(t, srv.Handler())
+	rec := c.get("/verify", h)
+	loc := c.signInTarget(rec)
 	if rec.Code != http.StatusFound || !strings.HasPrefix(loc, "https://auth.example.com/login?") {
 		t.Fatalf("/verify for %s %s: %d to %q, want the login page", app, role, rec.Code, loc)
 	}
@@ -98,6 +110,15 @@ func TestRoleGuardLoginHint(t *testing.T) {
 			want: hint{rqr: "1"},
 		},
 		{
+			name: "a domain group and a retired network assignment", app: "canteen", role: "user",
+			setup: func(t *testing.T, srv *Server) {
+				srv.appRoles.NetworkGrants = true
+				assignDomains(t, srv, "canteen", "user", "rdh", "rdh.org.example")
+				mustAssign(t, srv, store.RoleAssignment{App: "canteen", Role: "user", Kind: store.AssignNetwork, Ref: "workshop"})
+			},
+			want: hint{rqd: "rdh.org.example"},
+		},
+		{
 			name: "the user role counts every role in the app", app: "enquiries", role: "user",
 			setup: func(t *testing.T, srv *Server) {
 				assignDomains(t, srv, "enquiries", "admin", "rdh", "rdh.org.example")
@@ -171,7 +192,7 @@ func TestRoleGuardLoginHint(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			srv, _ := rolesServer(t, "workshop=192.0.2.0/24")
+			srv, _ := hintServer(t, "workshop=192.0.2.0/24")
 			c.setup(t, srv)
 			q := roleLoginURL(t, srv, c.app, c.role)
 			got := hint{rqd: q.Get("rqd"), rqr: q.Get("rqr"), rhd: q.Get("rhd")}
@@ -191,7 +212,7 @@ func TestRoleGuardLoginHint(t *testing.T) {
 func TestRoleGuardDeclinesEarlyForDomainGroupsOnly(t *testing.T) {
 	// Standard build only: signs in through /request, which the demonstration build closes.
 	standardOnly(t)
-	srv, sender := rolesServer(t, "")
+	srv, sender := hintServer(t, "")
 	assignDomains(t, srv, "enquiries", "admin", "rdh", "rdh.org.example")
 	q := roleLoginURL(t, srv, "enquiries", "admin")
 	c := newClient(t, srv.Handler())
@@ -225,7 +246,7 @@ func TestRoleGuardDeclinesEarlyForDomainGroupsOnly(t *testing.T) {
 func TestRoleGuardWithOtherHoldersDoesNotDecline(t *testing.T) {
 	// Standard build only: signs in through /request, which the demonstration build closes.
 	standardOnly(t)
-	srv, sender := rolesServer(t, "")
+	srv, sender := hintServer(t, "")
 	// The list holds User: a list that holds any other role is closed to an
 	// outsider such as x@partner.org, who would then hold no role at all.
 	assignDomains(t, srv, "enquiries", "user", "rdh", "rdh.org.example")
@@ -270,7 +291,7 @@ func TestRoleGuardWithOtherHoldersDoesNotDecline(t *testing.T) {
 func TestRoleGuardWithoutDomainsHintsNothing(t *testing.T) {
 	// Standard build only: the demonstration build serves its own /login page.
 	standardOnly(t)
-	srv, _ := rolesServer(t, "")
+	srv, _ := hintServer(t, "")
 	mustAssign(t, srv, store.RoleAssignment{App: "enquiries", Role: "admin", Kind: store.AssignPerson, Ref: "p@partner.org", How: store.AssignedByAdmin})
 	q := roleLoginURL(t, srv, "enquiries", "admin")
 	page := newClient(t, srv.Handler()).get("/login?"+q.Encode(), nil).Body.String()

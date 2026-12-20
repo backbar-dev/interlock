@@ -4,14 +4,12 @@
   control: "A sign-out in the demonstration build ends this browser's session only."
   row: G98
   asvs: V8.2.1
-  file: internal/server/signin_demo.go
+  file: internal/server/build_demo.go
   package: ./internal/server
   tags: demo
   tests:
     - TestDemoSessionsAreClosed
   find: |
-    			r.PostForm.Del("everywhere")
-    			r.Form.Del("everywhere")
+    const allowSignOutEverywhere = false
   replace: |
-    			_ = r.PostForm
-    			_ = r.Form
+    const allowSignOutEverywhere = true

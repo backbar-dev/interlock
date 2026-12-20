@@ -3,9 +3,13 @@
 
 package server
 
-// The admin door, for an administrator with no authenticator. %s in
-// msgSetupPendingNote is totpPendingTTL in words.
+// First setup for staff and administrators. Staff see the earlier of
+// the setup code deadline and the pairing deadline in the site's time zone.
 const (
+	msgStaffSetupNoCode   = "If you do not have a setup code, ask an administrator for one."
+	msgStaffSetupExpired  = "Your authenticator has not been saved. Enter a current setup code to start again."
+	msgStaffSetupDeadline = "Enter a code from your authenticator app before %s to finish setup."
+	msgStaffMailNotYou    = "If you did not set up this authenticator, contact an administrator at once."
 	msgSetupTitle         = "Set up your authenticator"
 	msgSetupSub           = "The admin pages need an authenticator app, which has not been set up for your account yet. Enter the setup code that another sysadmin created for you."
 	msgSetupNoCode        = "If you do not have a setup code, another sysadmin can create one for you on the Admin 2FA page."
@@ -28,6 +32,10 @@ const (
 	msgSetupPageExpired   = "The page had expired, so nothing has been saved. Enter the code again."
 	msgSetupConfirmWrong  = "Your authenticator has not been saved, because the code did not match. Enter the code that the app shows now."
 	msgSetupConfirmReused = "Your authenticator has not been saved, because that code has already been used. Wait for the app to show a new code, then enter it."
+	// msgStaffLockedToday answers any authenticator code once the address has
+	// reached the day's cap on wrong codes (maxDailyWrongTOTP).
+	msgStaffLockedToday   = "We will not check any more authenticator codes for this account today."
+	msgTOTPLockedToday    = msgStaffLockedToday + " If you have an admin passkey, you can use it instead."
 	msgSetupConfirmLocked = "Your authenticator has not been saved, because too many codes have been entered. Wait %s, then try again."
 	msgSetupKeyExpired    = "Your authenticator has not been saved, because the setup key has expired. Enter the setup code again to start over."
 	msgSetupCodeGone      = "Your authenticator has not been saved, because the setup code has been used or replaced. Another sysadmin can create a new setup code for you."

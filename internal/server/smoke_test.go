@@ -57,6 +57,10 @@ func mintSmoke(t testing.TB, srv *Server) smokeAnswer {
 func smokeClient(t testing.TB, srv *Server, a smokeAnswer) *client {
 	c := newClient(t, srv.Handler())
 	c.cookies[a.Cookie] = &http.Cookie{Name: a.Cookie, Value: a.Value}
+	// The hook sends the cookie to an app address directly, with no
+	// hand-off.
+	c.everywhere = c.cookies
+	c.noHandoff = true
 	return c
 }
 
@@ -206,7 +210,7 @@ func TestSmokeMintReplacesThePrevious(t *testing.T) {
 	if n := len(smokeRows(t, srv)); n != 1 {
 		t.Fatalf("%d smoke sessions live, want 1", n)
 	}
-	if rec := smokeClient(t, srv, first).get("/verify", guard); rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login?") {
+	if rec := smokeClient(t, srv, first).get("/verify", guard); rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Errorf("the replaced smoke session = %d to %q, want sent to sign in", rec.Code, rec.Header().Get("Location"))
 	}
 	wantDenied(t, "the new smoke session", smokeClient(t, srv, second).get("/verify", guard))
@@ -304,7 +308,7 @@ func TestSmokeSessionExpires(t *testing.T) {
 	srv.now = func() time.Time { return start.Add(119 * time.Second) }
 	wantDenied(t, "within two minutes", c.get("/verify", guard))
 	srv.now = func() time.Time { return start.Add(2 * time.Minute) }
-	if rec := c.get("/verify", guard); rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login?") {
+	if rec := c.get("/verify", guard); rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Errorf("after two minutes = %d to %q, want sent to sign in", rec.Code, rec.Header().Get("Location"))
 	}
 }
@@ -317,7 +321,7 @@ func TestSmokeSessionInvisibleToPages(t *testing.T) {
 	a := mintSmoke(t, srv)
 	smoke := smokeClient(t, srv, a)
 	nobody := newClient(t, srv.Handler())
-	for _, path := range []string{"/", "/welcome", signedInPath, "/sessions", "/passkeys", "/account/delete", "/denied", "/denied?rp=1", "/admin/", "/admin/sessions", "/logout", "/totp"} {
+	for _, path := range []string{"/", "/welcome", signedInPath, "/sessions", "/passkeys", "/account/delete", "/denied", "/denied?rp=1", "/admin/", "/admin/sessions", "/account/session", "/totp"} {
 		got, want := smoke.get(path, nil), nobody.get(path, nil)
 		if got.Code != want.Code || got.Header().Get("Location") != want.Header().Get("Location") {
 			t.Errorf("%s with the smoke cookie = %d to %q, without a cookie = %d to %q", path, got.Code, got.Header().Get("Location"), want.Code, want.Header().Get("Location"))
@@ -380,7 +384,7 @@ func TestSignOutEveryoneEndsTheSmokeSession(t *testing.T) {
 	if rec := admin.postForm("/admin/sessions/end-all", url.Values{"csrf": {csrf}}); rec.Code != http.StatusFound {
 		t.Fatalf("sign out everyone = %d", rec.Code)
 	}
-	if rec := smoke.get("/verify", guard); rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login?") {
+	if rec := smoke.get("/verify", guard); rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Errorf("the smoke session after sign out everyone = %d to %q, want sent to sign in", rec.Code, rec.Header().Get("Location"))
 	}
 	if n := len(smokeRows(t, srv)); n != 0 {
@@ -415,7 +419,7 @@ func TestRestoreEndsTheSmokeSession(t *testing.T) {
 	}
 	c := newClient(t, w.srv.Handler())
 	c.cookies[a.Cookie] = &http.Cookie{Name: a.Cookie, Value: a.Value}
-	if rec := c.get("/verify", guardFor(staffHarnessApp)); rec.Code != http.StatusFound || !strings.Contains(rec.Header().Get("Location"), "/login?") {
+	if rec := c.get("/verify", guardFor(staffHarnessApp)); rec.Code != http.StatusFound || !isSignIn(rec.Header().Get("Location")) {
 		t.Errorf("the smoke session after a restore = %d to %q, want sent to sign in", rec.Code, rec.Header().Get("Location"))
 	}
 	ev, err := w.st.ListAdminEvents(ctx, 10, 0)

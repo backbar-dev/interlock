@@ -25,7 +25,7 @@ func pkrInput(t *testing.T, m roles.Manifest, kind Kind, verified bool, as ...st
 	return Input{
 		Now:      time.Unix(1_800_000_000, 0),
 		Manifest: m,
-		Guard:    Guard{Named: true, App: "vault", Role: "user", Host: "vault.example.com"},
+		Guard:    Guard{Readers: allKinds, Named: true, App: "vault", Role: "user", Host: "vault.example.com"},
 		Reader:   Reader{Kind: kind, Email: "amy@example.com", Addr: netip.MustParseAddr("10.0.0.1"), VerifiedPasskey: verified},
 		Grants: Grants{
 			Networks:    map[string][]netip.Prefix{"ward": {netip.MustParsePrefix("10.0.0.0/8")}},

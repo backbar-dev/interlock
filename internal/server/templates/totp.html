@@ -1,7 +1,7 @@
-{{define "title"}}Open the admin pages{{end}}
+{{define "title"}}{{if .Title}}{{.Title}}{{else}}Open the admin pages{{end}}{{end}}
 {{define "content"}}
-<h1>Open the admin pages</h1>
-<p class="sub">{{.Message}}</p>
+<h1>{{if .Title}}{{.Title}}{{else}}Open the admin pages{{end}}</h1>
+{{with .Message}}<p class="sub">{{.}}</p>{{end}}
 {{if .Error}}<div class="err" id="code-error">{{.Error}}</div>{{end}}
 {{with .Passkey}}
 <div class="err" id="passkey-error" hidden>Your passkey could not be used. Please try again, or enter the code from your authenticator app.</div>

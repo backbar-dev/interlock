@@ -1,0 +1,12 @@
+- id: SM716
+  control: "A dedicated card role in a copy excludes ordinary members."
+  row: G48
+  asvs: V8.2.1
+  file: internal/roles/resolve.go
+  package: ./internal/roles
+  tests:
+    - TestBackbarCardRoleIsNotWidened
+  find: |
+    return role == UserRole || (a.CardRole(role) && !a.Backbar())
+  replace: |
+    return role == UserRole || a.CardRole(role)

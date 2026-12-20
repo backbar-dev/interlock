@@ -205,7 +205,7 @@ func (s *Server) handlePasskeyRegister(w http.ResponseWriter, r *http.Request) {
 	s.rememberPasskeyHere(w, r, cred.ID)
 	s.recordAuth(r, id.Email, store.AuthEventPasskeyAdd, store.AuthOutcomeOK)
 	s.notifyPasskeyAdded(r, id.Email, now)
-	s.render(w, http.StatusOK, "passkey_added", pageData{Identity: id.Email, Redirect: s.loginRedirect(rd), Passkey: &passkeyPage{Next: s.passkeysURL(), Computer: ch.Computer, Text: pkText}})
+	s.render(w, http.StatusOK, "passkey_added", pageData{CSRF: s.signOutToken(w, r), Identity: id.Email, Redirect: s.loginRedirect(rd), Passkey: &passkeyPage{Next: s.passkeysURL(), Computer: ch.Computer, Text: pkText}})
 }
 
 func (s *Server) passkeyNotAdded(w http.ResponseWriter, r *http.Request, email, rd string) {
@@ -220,8 +220,12 @@ func (s *Server) passkeyNotAdded(w http.ResponseWriter, r *http.Request, email, 
 // limits as the sign-in step (handleTOTP): the per-IP limiter, the per-account
 // reservation, and the replay guard.
 func (s *Server) checkAdminCode(r *http.Request, email, code string, now time.Time) (string, int, bool) {
+	return s.checkStoredCode(r, email, email, code, now)
+}
+
+func (s *Server) checkStoredCode(r *http.Request, email, account, code string, now time.Time) (string, int, bool) {
 	stored := func() (totpKey, bool) {
-		k, ok, err := s.storedTOTPKey(r.Context(), email)
+		k, ok, err := s.storedTOTPKey(r.Context(), account)
 		return k, err == nil && ok
 	}
 	switch s.checkTOTPCode(r, email, code, stored, nil, now) {
@@ -233,6 +237,8 @@ func (s *Server) checkAdminCode(r *http.Request, email, code string, now time.Ti
 		return "The code could not be checked just now. Please try again in a moment.", http.StatusServiceUnavailable, false
 	case codeLocked:
 		return "Too many incorrect codes. This account is temporarily locked; try again shortly.", http.StatusTooManyRequests, false
+	case codeLockedToday:
+		return dailyLimitMessage(account != email), http.StatusTooManyRequests, false
 	case codeReused:
 		return "That code has already been used. Wait for your authenticator to show a new one.", http.StatusUnauthorized, false
 	}

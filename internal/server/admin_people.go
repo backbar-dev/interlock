@@ -202,6 +202,8 @@ type personView struct {
 	AuthOn              bool
 	Auth                string
 	NoAuth              bool
+	SetupCode           string
+	RemoveAuth          string
 	ReachHead           string
 	Apps                []personApp
 	Roles               []personRole
@@ -604,14 +606,25 @@ func (s *Server) personPage(r *http.Request, addr string) (*personView, error) {
 			p.Passkeys = fmt.Sprintf(msgPersonPasskeyN, len(keys))
 		}
 	}
-	if s.cfg.TOTPEnabled && s.isAdminEmail(addr) {
-		_, ok, err := s.store.GetTOTPSecret(ctx, addr)
-		if err != nil {
-			return nil, err
-		}
+	// A staff authenticator is shown, and can be removed, whether or not its
+	// holder is staff now: an offboarded or suspended person keeps it until
+	// it is removed.
+	staff := s.staffAuthenticator(ctx, addr)
+	admin := s.isAdminEmail(addr)
+	_, ok, err := s.store.GetTOTPSecret(ctx, s.stepAccount(addr))
+	if err != nil {
+		return nil, err
+	}
+	if staff || (s.cfg.TOTPEnabled && admin) || (ok && !admin) {
 		p.AuthOn, p.Auth, p.NoAuth = true, msgTOTPStatusSet, !ok
-		if !ok {
+		switch {
+		case !ok:
 			p.Auth = msgTOTPStatusNone
+			if staff {
+				p.SetupCode = msgTOTPCreateCode
+			}
+		case !admin:
+			p.RemoveAuth = msgTOTPRemove
 		}
 	}
 

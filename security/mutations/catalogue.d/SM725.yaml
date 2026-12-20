@@ -1,0 +1,12 @@
+- id: SM725
+  control: "Signing out accepts only a proof for the current session."
+  row: G3
+  asvs: V3.5.1
+  file: internal/session/csrf.go
+  package: ./internal/session
+  tests:
+    - TestSignOutFormBinding
+  find: |
+    p.Nonce) == 1 && p.Sub == m.csrfSub(r, now)
+  replace: |
+    p.Nonce) == 1

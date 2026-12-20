@@ -492,7 +492,6 @@ func sfConfig(dir string) (*config.Config, error) {
 		CookieInsecure:           true,
 		SessionTTL:               sfTTL,
 		SessionRenew:             sfRenew,
-		SessionRememberTTL:       sfRemember,
 		SessionMaxAge:            sfMaxAge,
 		OTPTTL:                   10 * time.Minute,
 		OTPLength:                6,
@@ -955,7 +954,7 @@ func (w *sfWorld) verify(c *client, ua string, tok, app, what string) sfAnswer {
 		ans = sfAdmitted
 	case rec.Code == http.StatusFound && strings.Contains(loc, "/denied?"):
 		ans = sfDenied
-	case rec.Code == http.StatusFound && strings.Contains(loc, "/login?"):
+	case rec.Code == http.StatusFound && isSignIn(loc):
 		ans = sfSignIn
 	case rec.Code == http.StatusServiceUnavailable:
 		ans = sfUnavailable
@@ -1645,7 +1644,7 @@ func (w *sfWorld) actSignOut() {
 	if tok == "" {
 		return
 	}
-	w.do(b, http.MethodPost, "/logout", url.Values{}, nil)
+	w.do(b, http.MethodPost, "/_backbar/sign-out", url.Values{}, map[string]string{"Sec-Fetch-Site": "same-origin"})
 	if s := w.m.sessions[tok]; s != nil {
 		w.kill(s, "signed out")
 	}
@@ -1669,7 +1668,7 @@ func (w *sfWorld) actSignOutEverywhere() {
 		return
 	}
 	live := !w.definitelyDead(s)
-	w.do(b, http.MethodPost, "/logout", url.Values{"everywhere": {"1"}}, nil)
+	w.do(b, http.MethodPost, "/_backbar/sign-out", url.Values{"everywhere": {"1"}}, map[string]string{"Sec-Fetch-Site": "same-origin"})
 	w.kill(s, "signed out")
 	if live && fresh && s.kind != session.KindBreakGlass {
 		who := s.who

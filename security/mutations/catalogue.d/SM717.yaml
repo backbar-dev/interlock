@@ -1,0 +1,12 @@
+- id: SM717
+  control: "A copy rejects a card naming User."
+  row: G50
+  asvs: V8.2.1
+  file: internal/roles/manifest.go
+  package: ./internal/roles
+  tests:
+    - TestBackbarCardHoldsOnlyACardRole
+  find: |
+    return !a.Backbar()
+  replace: |
+    return true

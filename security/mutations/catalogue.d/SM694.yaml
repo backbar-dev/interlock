@@ -1,0 +1,14 @@
+# Route readers (internal/policy/policy.go)
+
+- id: SM694
+  control: "At an app that declares card pages unless it has @card-may-hold and no @card-role, a card is admitted only by a GET of one of those pages."
+  row: G103
+  asvs: V4.1.3
+  file: internal/policy/policy.go
+  package: ./internal/server
+  tests:
+    - TestCardOpensOnlyItsCardPages
+  find: |
+    	if rd.Kind == Card && g.NotCardPage {
+  replace: |
+    	if false {

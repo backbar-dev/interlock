@@ -7,8 +7,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/url"
 	"strings"
 	"time"
+
+	"github.com/backbar-dev/interlock/internal/authz"
 )
 
 // totpSetupSchema adds the setup tables. It is not part of the baseline:
@@ -43,6 +46,8 @@ CREATE TABLE IF NOT EXISTS totp_setup_spent (
 const (
 	// TOTPSourceCode: a setup code another administrator created.
 	TOTPSourceCode = "code"
+	// TOTPSourceStaff is a setup code for staff access only.
+	TOTPSourceStaff = "staff"
 	// TOTPSourceFirst: the first-administrator code (TOTP_SETUP_CODE).
 	TOTPSourceFirst = "first"
 	// TOTPSourceReplace: an administrator holding the admin tier replacing,
@@ -62,7 +67,71 @@ var (
 	ErrTOTPSecretExists = errors.New("an authenticator is already set up")
 )
 
-// TOTPSetupCode is a one-time setup code for an administrator. Only its hash
+const staffKeyPrefix = "staff:"
+
+// A domain rule or grant withdrawal cancels open staff setups for its
+// domains in the same transaction. Pending pairings also need that code.
+// QueryEscape encodes the separator as %40. Stored domains are normalized.
+const staffDomainPattern = staffKeyPrefix + "*%40"
+
+// StaffTOTPKey names an ordinary staff credential in the existing
+// tables. It has no @, so even an older gateway that looks up admin
+// credentials by email cannot use it for an administrator.
+func StaffTOTPKey(email string) string {
+	return staffKeyPrefix + url.QueryEscape(email)
+}
+
+// TOTPAccount is the one key under which a person's authenticator is
+// looked up, removed or replaced: the address itself for an administrator
+// (admin true), and StaffTOTPKey for anyone else. The server, the command
+// line and the restore record all name the credential through it.
+func TOTPAccount(email string, admin bool) string {
+	if admin {
+		return email
+	}
+	return StaffTOTPKey(email)
+}
+
+// PruneStaffSetups runs on startup, when the administrator list or app roles
+// may have changed offline. Keep valid codes across ordinary restarts.
+// Collect before calling eligible because it may read the same store.
+func (s *SQLite) PruneStaffSetups(ctx context.Context, eligible func(string) bool) error {
+	return pruneStaffSetups(ctx, s.db, eligible)
+}
+
+func pruneStaffSetups(ctx context.Context, q interface {
+	querier
+	rowsQuerier
+}, keep func(string) bool) error {
+	rows, err := q.QueryContext(ctx, `SELECT email, code_hash FROM totp_setup_codes WHERE email GLOB ?`, staffKeyPrefix+"*")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var codes []TOTPSetupCode
+	for rows.Next() {
+		var c TOTPSetupCode
+		if err := rows.Scan(&c.Email, &c.CodeHash); err != nil {
+			return err
+		}
+		codes = append(codes, c)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, c := range codes {
+		email, err := url.QueryUnescape(strings.TrimPrefix(c.Email, staffKeyPrefix))
+		if err == nil && keep(email) {
+			continue
+		}
+		if _, err := q.ExecContext(ctx, `DELETE FROM totp_setup_codes WHERE email = ? AND code_hash = ?`, c.Email, c.CodeHash); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// TOTPSetupCode is a one-time setup code for a person. Only its hash
 // is stored.
 type TOTPSetupCode struct {
 	Email     string
@@ -86,6 +155,11 @@ type TOTPPending struct {
 	// code cannot pass the admin step again. It is not part of the pending
 	// row.
 	UsedStep int64
+}
+
+// Account is the key used for both the credential and its restore record.
+func (p TOTPPending) Account() string {
+	return TOTPAccount(p.Email, p.Source != TOTPSourceStaff)
 }
 
 // SaveTOTPSetupCode stores a setup code, replacing any earlier code for the
@@ -223,16 +297,34 @@ func (s *SQLite) ConfirmTOTPPending(ctx context.Context, p TOTPPending, admins [
 	if n, _ := res.RowsAffected(); n != 1 {
 		return ErrTOTPPendingGone
 	}
+	// The email session can end between the form check and this write.
+	// Check its current row while the pending row holds the write lock.
+	if p.Source == TOTPSourceStaff {
+		var live bool
+		err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+			SELECT 1 FROM sessions
+			WHERE id = ? AND email = ? AND expires_at > ?
+			  AND kind = '' AND passkey_id = 0 AND card_id = 0 AND totp = 0
+			  AND NOT EXISTS (SELECT 1 FROM suspensions WHERE email = ?)
+		)`, p.SessionID, p.Email, now.Unix(), authz.BaseAddress(p.Email)).Scan(&live)
+		if err != nil {
+			return err
+		}
+		if !live {
+			return ErrTOTPPendingGone
+		}
+	}
+	account := p.Account()
 	switch p.Source {
-	case TOTPSourceCode:
-		res, err := tx.ExecContext(ctx, `DELETE FROM totp_setup_codes WHERE email = ? AND code_hash = ? AND expires_at > ?`, p.Email, p.CodeHash, now.Unix())
+	case TOTPSourceCode, TOTPSourceStaff:
+		res, err := tx.ExecContext(ctx, `DELETE FROM totp_setup_codes WHERE email = ? AND code_hash = ? AND expires_at > ?`, account, p.CodeHash, now.Unix())
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n != 1 {
 			return ErrTOTPSetupCodeGone
 		}
-		if has, err := anyTOTPSecret(ctx, tx, []string{p.Email}); err != nil {
+		if has, err := anyTOTPSecret(ctx, tx, []string{account}); err != nil {
 			return err
 		} else if has {
 			return ErrTOTPSecretExists
@@ -257,7 +349,7 @@ func (s *SQLite) ConfirmTOTPPending(ctx context.Context, p TOTPPending, admins [
 	}
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO totp_secrets (email, secret, last_step) VALUES (?, ?, ?)
-ON CONFLICT(email) DO UPDATE SET secret = excluded.secret, last_step = excluded.last_step`, p.Email, p.Secret, p.UsedStep); err != nil {
+ON CONFLICT(email) DO UPDATE SET secret = excluded.secret, last_step = excluded.last_step`, account, p.Secret, p.UsedStep); err != nil {
 		return err
 	}
 	return tx.Commit()

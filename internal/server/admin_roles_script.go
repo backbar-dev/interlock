@@ -233,11 +233,8 @@ const rolesScript template.JS = `(function () {
     return true;
   }
 
-  // The widest access of each row, from the holders it will have once the
-  // changes are saved. Any ordinary role in an app admits its user paths
-  // and the paths of a role kept for cards, so those rows show the widest
-  // of all; a row kept for cards holds only cards, which never widen
-  // another row.
+  // Only rows the server marks as admitting any ordinary role
+  // share the widest reach of the roles being edited.
   function reach() {
     var src = document.querySelector("[data-reaches]");
     if (!form || !src) return;
@@ -246,15 +243,18 @@ const rolesScript template.JS = `(function () {
       var l = 0;
       r.querySelectorAll(".rwho .tok[data-level]").forEach(function (t) {
         var i = t.querySelector("input.tick");
-        if (i && !i.checked) return;
+        // A checked removal takes the person out. Unticking it restores them.
+        if (i && (t.classList.contains("pdel") ? i.checked : !i.checked)) return;
         l = Math.max(l, +t.getAttribute("data-level"));
       });
       levels[k] = l;
       if (!r.hasAttribute("data-cardrole")) all = Math.max(all, l);
     });
     rows.forEach(function (r, k) {
-      var l = r.getAttribute("data-role") === "user" ? all : levels[k];
-      if (r.hasAttribute("data-cardrole")) l = Math.max(all, levels[k]);
+      var l = r.hasAttribute("data-widen") ? Math.max(all, levels[k]) : levels[k];
+      // Apply the file grant after combining role holders. It opens
+      // User paths alone, never another role or a card page.
+      l = Math.max(l, +r.getAttribute("data-network-level"));
       var from = src.querySelector("[data-level='" + l + "'] .reach"), cur = r.querySelector(".reach");
       if (from && cur) cur.replaceWith(from.cloneNode(true));
     });

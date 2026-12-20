@@ -41,11 +41,26 @@ import (
 //	@open<TAB>app<TAB>paths<TAB>reason  paths open by design, and why
 //	@card-page<TAB>app<TAB>path<TAB>label  a page a break-glass card may open
 //	@card-role<TAB>app<TAB>role       role is for break-glass cards only
+//	@card-may-hold<TAB>app<TAB>role   a card may hold role, which people
+//	                                  may hold as well
 //	@role-note<TAB>app<TAB>role<TAB>note  one sentence on what role lets a
 //	                                      person do, shown where an
 //	                                      administrator gives the role
 //	@require<TAB>app<TAB>condition  a condition every admission to the app
 //	                                  must meet (see Conditions)
+//	@network-grant<TAB>app<TAB>networks  the networks granted to the app,
+//	                                     named as in NETWORK_RANGES and
+//	                                     separated by commas; empty for none
+//
+// Machine writes one @network-grant line for each copy (A10.5). Once the
+// manifest holds any @network-grant line, a network admits a reader to an
+// app only when the app's line grants it, whatever roles an administrator
+// has given the network, and an app with no line is granted no network. A
+// grant line that is malformed, names an app the manifest does not
+// declare, or repeats an app's line is a problem that stops the gateway
+// starting, so a manifest meant to limit the networks never grants them
+// all. A manifest with no @network-grant line at all, as this repository's
+// own renderer writes, still uses network assignments in the role store.
 //
 // One more keyword line names no app. It declares which guard contract the
 // Caddy catalogue the manifest was rendered beside keeps: the exact guard,
@@ -77,11 +92,22 @@ import (
 // path guarded by a card role admits the card and anyone who holds one of
 // the app's ordinary roles (see Admits).
 //
-// A card page must be an exact path that a @path line decides, for the user
-// role or a card role, because those are the only roles a card can hold. A
-// malformed line, a line for an undeclared app or role, a pattern declared
-// twice, a card role naming "user" and a card page outside those roles are
-// each logged and skipped. A keyword the gateway does not
+// A role a card may hold, from a @card-may-hold line, is an ordinary role
+// that a break-glass card may also hold: the gateway gives it to people,
+// lists, domain groups and invitations as it gives any other role, and a
+// path guarded by it admits only those who hold it, a card included. Machine
+// writes one such line for each role a copy declares with card: true (A3).
+// An app with such a line, or with a @network-grant line, is a Backbar copy,
+// where a card holds one of these roles and never the user role. A role
+// named by both a @card-role and a @card-may-hold line is a problem that
+// stops the gateway starting, since the two lines give opposite answers to
+// who may hold it.
+//
+// A card page must be an exact path that a @path line decides, for a role a
+// card can hold, because a card reaches nothing else. A malformed line, a
+// line for an undeclared app or role, a pattern declared twice, a card role
+// naming "user" and a card page outside those roles are each logged and
+// skipped. A keyword the gateway does not
 // know is logged and skipped, so a newer scaffold can add one.
 //
 // Conditions. A @require line puts a condition on the app's door: every
@@ -113,9 +139,11 @@ const (
 	lineOpen     = "@open"
 	lineCardPage = "@card-page"
 	lineCardRole = "@card-role"
+	lineCardHold = "@card-may-hold"
 	lineRoleNote = "@role-note"
 	lineContract = "@contract"
 	lineRequire  = "@require"
+	lineGrant    = "@network-grant"
 )
 
 // maxContract is the largest guard contract a manifest may declare, so that
@@ -137,9 +165,15 @@ type App struct {
 	Source    string     // the snippet file, from @source; "" when not given
 	Paths     []Path     // @path and @open lines, in file order
 	CardPages []CardPage // @card-page lines, in file order
+	// Networks are the networks granted to the app by its @network-grant
+	// line, lower-case; nil when it has none.
+	Networks []string
 	// CardRoles are the roles only a break-glass card can hold, from
 	// @card-role lines; never the user role.
 	CardRoles map[string]bool
+	// CardHolds are the ordinary roles a break-glass card may also hold,
+	// from @card-may-hold lines; never the user role.
+	CardHolds map[string]bool
 	// RoleNotes are the @role-note lines: role -> one sentence on what it
 	// lets a person do.
 	RoleNotes map[string]string
@@ -147,6 +181,9 @@ type App struct {
 	// admits only a person's own sign-in made with a verified passkey. No network and no card is
 	// admitted, and no card role or card page is read for it.
 	Passkey bool
+	// SecondFactor is the server's health rule. A copy may still require
+	// a verified passkey even when a person has passed the second step.
+	SecondFactor bool
 }
 
 // Path is one @path or @open line: a set of patterns and what they need.
@@ -175,11 +212,14 @@ type Manifest struct {
 	// Contract is the guard contract the @contract line declares; 0 when
 	// the manifest has none.
 	Contract int
-	// Problems are the @require lines the gateway could not apply in full,
+	// Problems are read errors and rules the gateway could not apply,
 	// one sentence each. A condition can only close a door, so a manifest
 	// with any problem must not be served from: the gateway refuses to
 	// start (loadAppRoles).
 	Problems []string
+	// NetworkGrants is set when any app carries a @network-grant line, and
+	// then each app admits a network only from those it is granted.
+	NetworkGrants bool
 	// RemovedTeamApps are the apps named on a @team or @tenant line, which // retired-term-ok
 	// the manifest is refused for, in file order and each once. The refusal
 	// names what takes effect in each once its line is deleted.
@@ -216,6 +256,26 @@ func (a *App) CardRole(role string) bool {
 	return a != nil && a.CardRoles[role]
 }
 
+// Backbar reports whether the app is a Backbar copy, as Machine writes one:
+// it carries a @network-grant or a @card-may-hold line.
+func (a *App) Backbar() bool {
+	return a != nil && (a.Networks != nil || len(a.CardHolds) > 0)
+}
+
+// CardMayHold reports whether a break-glass card for the app may hold role:
+// one of the app's card roles, one of the ordinary roles its @card-may-hold
+// lines name, or the user role in an app that is not a Backbar copy. A card
+// for a Backbar copy never holds the user role (A3).
+func (a *App) CardMayHold(role string) bool {
+	if a == nil {
+		return false
+	}
+	if role == UserRole {
+		return !a.Backbar()
+	}
+	return a.CardRoles[role] || a.CardHolds[role]
+}
+
 // CardRole reports whether app declares role as a card role.
 func (m Manifest) CardRole(app, role string) bool {
 	return m.Apps[app].CardRole(role)
@@ -241,10 +301,31 @@ func (m Manifest) Passkey(app string) bool {
 	return ok && a.Passkey
 }
 
-// AnyPasskey reports whether any declared app needs a verified passkey.
-func (m Manifest) AnyPasskey() bool {
+// RequiresFactor reports whether admission requires a person's own proof,
+// so that a network, a card or a grant to all guests cannot admit anyone.
+func (a *App) RequiresFactor() bool {
+	return a != nil && (a.Passkey || a.SecondFactor)
+}
+
+// RequireSecondFactorEverywhere applies the health rule (A10.4) without
+// replacing a copy's @require passkey. Keep card roles out of ordinary use.
+func (m Manifest) RequireSecondFactorEverywhere(logf func(string, ...any)) {
+	if logf == nil {
+		logf = func(string, ...any) {}
+	}
 	for _, a := range m.Apps {
-		if a.Passkey {
+		a.SecondFactor = true
+		if len(a.CardPages) > 0 {
+			logf("app roles: %s admits no card on a health-class server, so its card pages are skipped", a.Name)
+			a.CardPages = nil
+		}
+	}
+}
+
+// AnyRequiresFactor reports whether any app needs a passkey or a health second step.
+func (m Manifest) AnyRequiresFactor() bool {
+	for _, a := range m.Apps {
+		if a.RequiresFactor() {
 			return true
 		}
 	}
@@ -357,8 +438,11 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	apps := map[string]*App{}
 	hosts := map[string]map[string]struct{}{}
 	var keywords []keywordLine
-	var teamProblems, teamApps []string
+	var problems, teamApps []string
 	sc := bufio.NewScanner(r)
+	// Machine emits all networks for a copy on one line. The decisions
+	// file alone may be 256 KiB. A failed read must stop the start.
+	sc.Buffer(nil, 1<<20)
 	n := 0
 	for sc.Scan() {
 		n++
@@ -366,13 +450,13 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimSpace(line), "#") {
 			continue
 		}
-		if f, ok := requireLine(line); ok {
+		if f, ok := protectedLine(line); ok {
 			keywords = append(keywords, keywordLine{n: n, f: f})
 			continue
 		}
 		if p, ok := removedTeamLine(line, n); ok {
 			logf("app roles: %s", p)
-			teamProblems = append(teamProblems, p)
+			problems = append(problems, p)
 			if toks := strings.Fields(line); len(toks) > 1 && !slices.Contains(teamApps, toks[1]) {
 				teamApps = append(teamApps, toks[1])
 			}
@@ -416,6 +500,7 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	}
 	if err := sc.Err(); err != nil {
 		logf("app roles: %v", err)
+		problems = append(problems, err.Error())
 	}
 	for name, a := range apps {
 		if _, ok := a.Roles[UserRole]; !ok {
@@ -439,15 +524,20 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	// are read last.
 	var cards []keywordLine
 	contract, sawContract := 0, false
-	problems := teamProblems
 	// @require lines first, so that every card line is checked against them.
 	for _, k := range keywords {
 		if k.f[0] == lineRequire {
 			problems = append(problems, parseRequire(apps, k, logf)...)
 		}
 	}
+	grants := false
 	for _, k := range keywords {
 		if k.f[0] == lineRequire {
+			continue
+		}
+		if k.f[0] == lineGrant {
+			grants = true
+			problems = append(problems, parseGrant(apps, k, logf)...)
 			continue
 		}
 		if k.f[0] == lineContract {
@@ -468,7 +558,31 @@ func ParseManifest(r io.Reader, domain string, logf func(format string, args ...
 	for _, k := range cards {
 		parseKeyword(apps, k, logf)
 	}
-	return Manifest{Apps: apps, Contract: contract, Problems: problems, RemovedTeamApps: teamApps}
+	problems = append(problems, cardLineClashes(apps, logf)...)
+	return Manifest{Apps: apps, Contract: contract, Problems: problems, RemovedTeamApps: teamApps, NetworkGrants: grants}
+}
+
+// cardLineClashes returns a problem for each role that both a @card-role
+// line, which keeps it for cards only, and a @card-may-hold line, which lets
+// people hold it as well, name, in app and role order.
+func cardLineClashes(apps map[string]*App, logf func(string, ...any)) []string {
+	var out []string
+	names := make([]string, 0, len(apps))
+	for n := range apps {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		a := apps[n]
+		for _, r := range a.RoleOrder {
+			if a.CardRoles[r] && a.CardHolds[r] {
+				msg := fmt.Sprintf("%s: role %q is named by both %s and %s", a.Name, r, lineCardRole, lineCardHold)
+				logf("app roles: %s", msg)
+				out = append(out, msg)
+			}
+		}
+	}
+	return out
 }
 
 // parseContract reads a @contract line and returns the contract it declares,
@@ -512,14 +626,25 @@ func removedTeamLine(line string, n int) (string, bool) {
 // a verified passkey.
 const CondPasskey = "passkey"
 
-// requireLine reports whether line is a @require line, and returns its
-// fields: the keyword, then the app and the conditions, lower-cased. The
-// line is recognised whatever separates its fields and however the keyword
-// is cased or indented, because a line that is not recognised would leave
-// the app without its condition.
-func requireLine(line string) ([]string, bool) {
-	toks := strings.Fields(line)
-	if len(toks) == 0 || !strings.EqualFold(toks[0], lineRequire) {
+// Recognise restrictions even behind a byte order mark or other invisible
+// prefix. Match network grant spellings broadly, then accept only the
+// literal directive. A malformed grant must never select legacy access.
+func protectedLine(line string) ([]string, bool) {
+	start := strings.TrimLeftFunc(line, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r)
+	})
+	toks := strings.Fields(start)
+	if len(toks) == 0 {
+		return nil, false
+	}
+	word := strings.ToLower(toks[0])
+	if strings.HasPrefix(word, "@network") && strings.Contains(word, "grant") {
+		if !strings.HasPrefix(line, lineGrant+"\t") {
+			return []string{lineGrant}, true
+		}
+		return strings.Split(line, "\t"), true
+	}
+	if !strings.EqualFold(toks[0], lineRequire) {
 		return nil, false
 	}
 	f := []string{lineRequire}
@@ -527,6 +652,42 @@ func requireLine(line string) ([]string, bool) {
 		f = append(f, strings.ToLower(t))
 	}
 	return f, true
+}
+
+// parseGrant accepts the three fields Machine writes, including an empty
+// third field for a copy granted no networks. Only install a complete list.
+func parseGrant(apps map[string]*App, k keywordLine, logf func(string, ...any)) []string {
+	problem := func(format string, args ...any) []string {
+		msg := fmt.Sprintf("line %d: ", k.n) + fmt.Sprintf(format, args...)
+		logf("app roles: %s", msg)
+		return []string{msg}
+	}
+	if len(k.f) != 3 {
+		return problem("%s wants an app and its networks in tab-separated fields, got %d fields", lineGrant, len(k.f))
+	}
+	name := k.f[1]
+	a := apps[name]
+	if a == nil {
+		return problem("%s names app %q, which declares no roles here", lineGrant, name)
+	}
+	if a.Networks != nil {
+		return problem("%s for %s is declared twice", lineGrant, a.Name)
+	}
+	nets := []string{}
+	if k.f[2] != "" {
+		seen := make(map[string]bool)
+		nets = strings.Split(k.f[2], ",")
+		for _, n := range nets {
+			// A2.6 requires a leading letter or digit, in addition to
+			// ValidName's alphabet and length limit.
+			if !ValidName(n) || n[0] == '-' || n[0] == '_' || seen[n] {
+				return problem("%s for %s has an invalid or repeated network name", lineGrant, name)
+			}
+			seen[n] = true
+		}
+	}
+	a.Networks = nets
+	return nil
 }
 
 // parseRequire applies a @require line and returns what it could not apply,
@@ -566,7 +727,7 @@ func parseRequire(apps map[string]*App, k keywordLine, logf func(string, ...any)
 }
 
 // keywordFields is how many fields each keyword line has.
-var keywordFields = map[string]int{lineLabel: 3, lineSource: 3, linePath: 4, lineOpen: 4, lineCardPage: 4, lineCardRole: 3, lineRoleNote: 4}
+var keywordFields = map[string]int{lineLabel: 3, lineSource: 3, linePath: 4, lineOpen: 4, lineCardPage: 4, lineCardRole: 3, lineCardHold: 3, lineRoleNote: 4}
 
 func parseKeyword(apps map[string]*App, k keywordLine, logf func(string, ...any)) {
 	want, known := keywordFields[k.f[0]]
@@ -644,8 +805,8 @@ func parseKeyword(apps map[string]*App, k keywordLine, logf func(string, ...any)
 			logf("app roles: line %d: a card page needs an exact path and a label", k.n)
 			return
 		}
-		if d, ok := a.Decide(path); !ok || (d.Role != UserRole && !a.CardRole(d.Role)) {
-			logf("app roles: line %d: card page %q is not under a path that needs the %q role or a card role in %s", k.n, path, UserRole, a.Name)
+		if d, ok := a.Decide(path); !ok || (d.Role != UserRole && !a.CardRole(d.Role) && !a.CardHolds[d.Role]) {
+			logf("app roles: line %d: card page %q is not under a path that needs the %q role or a role a card may hold in %s", k.n, path, UserRole, a.Name)
 			return
 		}
 		for _, c := range a.CardPages {
@@ -673,6 +834,24 @@ func parseKeyword(apps map[string]*App, k keywordLine, logf func(string, ...any)
 			a.CardRoles = map[string]bool{}
 		}
 		a.CardRoles[role] = true
+	case lineCardHold:
+		if a.Passkey {
+			logf("app roles: line %d: %s requires a passkey (@require), where no card is admitted, so no card may hold %q", k.n, a.Name, f[2])
+			return
+		}
+		role := f[2]
+		if _, ok := a.Roles[role]; !ok || role == UserRole {
+			logf("app roles: line %d: a role a card may hold must be a role %s declares, other than %q; %q is not", k.n, a.Name, UserRole, role)
+			return
+		}
+		if a.CardHolds[role] {
+			logf("app roles: line %d: %s for %q declared twice", k.n, lineCardHold, role)
+			return
+		}
+		if a.CardHolds == nil {
+			a.CardHolds = map[string]bool{}
+		}
+		a.CardHolds[role] = true
 	case lineRoleNote:
 		role, note := f[2], f[3]
 		if _, ok := a.Roles[role]; !ok {

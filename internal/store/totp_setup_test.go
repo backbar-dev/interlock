@@ -105,3 +105,65 @@ func TestSetupTablesAreAddedWithoutANewVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Confirmation must still belong to the same live email sign-in at commit,
+// even if access changed after the confirmation page was served.
+func TestStaffSetupNeedsCurrentSession(t *testing.T) {
+	for _, state := range []string{"active", "signed out", "expired", "suspended", "restored", "other person", "card", "passkey"} {
+		t.Run(state, func(t *testing.T) {
+			s := newTestStore(t)
+			ctx, now := context.Background(), time.Now().Truncate(time.Second)
+			const member = "pat+shift@clinic.example"
+			x := Session{Hash: []byte("test-session"), Email: member, SignedIn: now.Add(-time.Minute), Expires: now.Add(time.Hour)}
+			switch state {
+			case "expired":
+				x.Expires = now
+			case "other person":
+				x.Email = "someone@clinic.example"
+			case "card":
+				x.Card = 10
+			case "passkey":
+				x.Passkey = 7
+			}
+			sid, err := s.CreateSession(ctx, x)
+			if err != nil {
+				t.Fatal(err)
+			}
+			account := StaffTOTPKey(member)
+			c := TOTPSetupCode{Email: account, CodeHash: "case", CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
+			if err := s.SaveTOTPSetupCode(ctx, c); err != nil {
+				t.Fatal(err)
+			}
+			p := TOTPPending{SessionID: sid, Email: member, Secret: "sealed fixture", Source: TOTPSourceStaff, CodeHash: c.CodeHash, ExpiresAt: now.Add(time.Minute)}
+			if err := s.SaveTOTPPending(ctx, p, now); err != nil {
+				t.Fatal(err)
+			}
+			switch state {
+			case "signed out":
+				if err := s.DeleteSessions(ctx, []int64{sid}); err != nil {
+					t.Fatal(err)
+				}
+			case "suspended", "restored":
+				if err := s.SuspendAccess(ctx, "pat@clinic.example", "admin@clinic.example", now); err != nil {
+					t.Fatal(err)
+				}
+				if state == "restored" {
+					if err := s.RestoreAccess(ctx, "pat@clinic.example"); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			err = s.ConfirmTOTPPending(ctx, p, nil, now)
+			if state == "active" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if !errors.Is(err, ErrTOTPPendingGone) && !errors.Is(err, ErrTOTPSetupCodeGone) {
+				t.Fatalf("unexpected confirmation result: %v", err)
+			}
+			if has, err := s.AnyTOTPSecret(ctx, []string{account}); err != nil || has != (state == "active") {
+				t.Fatal("unexpected credential state", err)
+			}
+		})
+	}
+}

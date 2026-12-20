@@ -1,0 +1,15 @@
+# Cookie renewal (internal/server/sessions_end.go)
+
+- id: SM701
+  control: "A session cookie is sent again only when it is due, at half of SESSION_TTL since it was set, and at no other renewal."
+  row: G105
+  asvs: V7.3.1
+  file: internal/server/sessions_end.go
+  package: ./internal/server
+  tests:
+    - TestCookieRenewsAtHalfTheIdleLimit
+    - TestGroupGateAdmitsNewMemberWithoutRelogin
+  find: |
+    	if due {
+  replace: |
+    	if due || true {

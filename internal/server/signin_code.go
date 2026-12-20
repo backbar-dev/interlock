@@ -264,7 +264,7 @@ func (s *Server) maxSiteDailyWrong() int {
 // an address with history from one without. Neither reads the store, so the
 // answer takes the same time for every kind of address.
 func (s *Server) exemptFromSitePause(r *http.Request, emailAddr string, now time.Time) bool {
-	return s.onListedNetwork(clientIP(r)) || s.knownDevice(r, emailAddr, now)
+	return s.onListedNetwork(networkIP(r)) || s.knownDevice(r, emailAddr, now)
 }
 
 // sitePausedFor reports whether the site's budget of wrong codes is spent and
@@ -699,11 +699,12 @@ func (s *Server) completeLogin(w http.ResponseWriter, r *http.Request, emailAddr
 	case authz.RoleMember:
 		kind = session.KindMember
 	}
-	// A guest never gets the remember-me lifetime, which bounds how long an
-	// unwanted guest holds a session that nobody has ended.
+	// A session ends after SESSION_TTL without use, unless the person ticked
+	// "Keep me signed in" and may keep a session (mayKeep): a kept session
+	// lasts until SESSION_MAX_AGE from sign-in (A10.4).
 	ttl := s.cfg.SessionTTL
-	if remember && kind != session.KindGuest {
-		ttl = s.cfg.SessionRememberTTL
+	if remember && s.mayKeep(kind) {
+		ttl = s.keptTTL()
 	}
 	next.Kind = kind
 	if err := s.startSession(w, r, next, ttl, now); errors.Is(err, errSuspended) {

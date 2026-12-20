@@ -153,7 +153,7 @@ func TestCardPagesRender(t *testing.T) {
 	sid, did := strconv.FormatInt(id, 10), strconv.FormatInt(d.ID, 10)
 	pages := map[string][]string{
 		"/admin/break":                             {"Break-glass cards", "New card for Notebook", "has never been tested"},
-		"/admin/break/new?app=notebook":            {"Page a scan opens", "Item search", "notebook.example.com/search", "One card already", "Create the card"},
+		"/admin/break/new?app=notebook":            {`name="role.notebook" value="user" checked`, "Page a scan opens", "Item search", "notebook.example.com/search", "One card already", "Create the card"},
 		"/admin/break/" + sid:                      {"Opens Notebook for whoever holds it", "Notebook home page", "Download the PDF", "Replace or withdraw the card", "Nobody has scanned this card yet."},
 		"/admin/break/" + sid + "?confirm=replace": {"Replace the card for Assembly Lab 1?", "Keep the card"},
 		"/admin/break/designs":                     {"Standard", "One card uses it · A6"},
@@ -235,7 +235,7 @@ func TestAdminScanIsATest(t *testing.T) {
 	if anon.cookies[session.SessionCookie] != nil {
 		t.Fatal("opening the address granted a session")
 	}
-	if rec := anon.postForm("/break", url.Values{"token": {token}}); rec.Code != http.StatusFound || rec.Header().Get("Location") != "https://notebook.example.com/" {
+	if rec := anon.postForm("/break", url.Values{"token": {token}}); rec.Code != http.StatusFound || rec.Header().Get("Location") != "https://notebook.example.com/_backbar/start?rd=%2F" {
 		t.Fatalf("continue = %d to %q", rec.Code, rec.Header().Get("Location"))
 	}
 	if id := sessionOf(t, srv, anon); id.Kind != session.KindBreakGlass {
@@ -475,7 +475,7 @@ func TestGroupCardListedForWithdrawal(t *testing.T) {
 	if !strings.Contains(detail, "This card opens nothing.") || !strings.Contains(detail, page+"?confirm=withdraw#danger") {
 		t.Errorf("the card's page does not say the card opens nothing or offer withdrawal:\n%s", detail)
 	}
-	if rec := c.postForm(page+"/revoke", url.Values{"csrf": {csrfOf(t, c, page)}}); rec.Code != http.StatusFound {
+	if rec := c.postForm(page+"/revoke", url.Values{"csrf": {csrfOf(t, c, page+"?confirm=withdraw")}}); rec.Code != http.StatusFound {
 		t.Fatalf("withdraw = %d", rec.Code)
 	}
 	body = c.get("/admin/break", nil).Body.String()
@@ -545,7 +545,7 @@ func TestCardThatOpensNothingIsNotReplaced(t *testing.T) {
 		}
 	}
 	sender.reset()
-	rec := c.postForm(page+"/remint", url.Values{"csrf": {csrfOf(t, c, page)}})
+	rec := c.postForm(page+"/remint", url.Values{"csrf": {csrfOf(t, c, page+"?confirm=withdraw")}})
 	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), msgCardUnknownTitle) {
 		t.Fatalf("re-mint = %d, want the neutral page", rec.Code)
 	}

@@ -94,7 +94,18 @@ func newWarehouseCard(t *testing.T, srv *Server, c *client, label, role, page st
 	return code, token
 }
 
-func warehouseGuard(role string) map[string]string { return roleGuard("warehouse", role) }
+// warehouseGuard is the guard of the warehouse path that role guards, as a
+// GET of that role's card page: the warehouse declares card pages, so a
+// card is held to them (A10.5), and these tests are about the roles.
+func warehouseGuard(role string) map[string]string {
+	h := roleGuard("warehouse", role)
+	h["X-Forwarded-Method"] = http.MethodGet
+	h["X-Forwarded-Uri"] = map[string]string{"emergency": "/emergency/start", "drills": "/drills/start"}[role]
+	if h["X-Forwarded-Uri"] == "" {
+		h["X-Forwarded-Uri"] = "/home"
+	}
+	return h
+}
 
 // A card holding a card role reaches the paths that role guards and
 // nothing else: not the User paths, not an administrator's, not another
@@ -285,7 +296,8 @@ func TestCardRoleUndeclaredOpensNothing(t *testing.T) {
 
 	wantDenied(t, "a live session of a card whose role is no longer a card role", live.get("/verify", warehouseGuard("emergency")))
 	// Nor does the card stop the sign-in page declining other addresses.
-	if loc := newClient(t, srv.Handler()).get("/verify", warehouseGuard("")).Header().Get("Location"); !strings.Contains(loc, "rqd=example.com") {
+	visitor := newClient(t, srv.Handler())
+	if loc := visitor.signInTarget(visitor.get("/verify", warehouseGuard(""))); !strings.Contains(loc, "rqd=example.com") {
 		t.Errorf("a card that opens nothing changes the sign-in hint: %q", loc)
 	}
 	wantDenied(t, "and on a User path", live.get("/verify", warehouseGuard("")))
@@ -522,7 +534,7 @@ func TestCardRoleSignInHint(t *testing.T) {
 	srv, _, admin := cardRolesAdmin(t, "")
 	visitor := newClient(t, srv.Handler())
 	declines := func(role string) bool {
-		loc := visitor.get("/verify", warehouseGuard(role)).Header().Get("Location")
+		loc := visitor.signInTarget(visitor.get("/verify", warehouseGuard(role)))
 		return strings.Contains(loc, "rqd=example.com")
 	}
 	if !declines("") || !declines("emergency") {
@@ -703,8 +715,14 @@ func TestCardRoleAssignmentsWarnedAtStart(t *testing.T) {
 	}
 	var logs []string
 	srv.warnCardRoleAssignments(ctx, func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) })
-	if len(logs) != 1 || !strings.HasPrefix(logs[0], `WARNING: app roles: warehouse card role "emergency" still has 3 assignments or open invitations`) {
+	if len(logs) != 1 || !strings.HasPrefix(logs[0], `WARNING: app roles: warehouse card role "emergency" still has 3 assignments or open invitations`) || !strings.Contains(logs[0], "open to every ordinary role") {
 		t.Errorf("logs = %q", logs)
+	}
+	srv.appRoles.Apps["warehouse"].Networks = []string{}
+	logs = nil
+	srv.warnCardRoleAssignments(ctx, func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) })
+	if len(logs) != 1 || strings.Contains(logs[0], "open to every ordinary role") {
+		t.Errorf("copy logs = %q", logs)
 	}
 	// Nothing to warn about, nothing logged.
 	srv2, _, _ := cardRolesAdmin(t, "")

@@ -10,14 +10,11 @@ import (
 
 	"github.com/backbar-dev/interlock/internal/config"
 	"github.com/backbar-dev/interlock/internal/session"
+	"github.com/backbar-dev/interlock/internal/store"
 )
 
-// The session cookie's names under TLS: the __Secure- name, and the plain
-// name the release before set (read until 30 June 2027).
-const (
-	newSessionName = "__Secure-" + session.SessionCookie
-	oldSessionName = session.SessionCookie
-)
+// The session cookie's name under TLS (A10.3).
+const hostSessionName = "__Host-" + session.SessionCookie
 
 // tlsServer is a test server with Secure cookies, as in production.
 func tlsServer(t *testing.T) (*Server, *captureSender) {
@@ -35,21 +32,25 @@ func setCookieLines(rec *httptest.ResponseRecorder, name string) []string {
 	return out
 }
 
-// asOldRelease is a browser holding the session under the old name only, as
-// the release before the prefix left it.
-func asOldRelease(t *testing.T, srv *Server, signedIn *client) *client {
-	t.Helper()
-	ck := signedIn.cookies[newSessionName]
-	if ck == nil {
-		t.Fatalf("no session under %s: %v", newSessionName, signedIn.cookies)
+// verifyWith asks /verify for guard with exactly the Cookie line given.
+func verifyWith(srv *Server, guard map[string]string, cookie string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, "/verify", nil)
+	for k, v := range guard {
+		req.Header.Set(k, v)
 	}
-	return clientWith(t, srv, &http.Cookie{Name: oldSessionName, Value: ck.Value})
+	if cookie != "" {
+		req.Header.Set("Cookie", cookie)
+	}
+	asGate(req)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	return rec
 }
 
-// Signing in under TLS sets the session under the __Secure- name and
-// expires the old name, with the cookie domain and Path=/ so the expiry
-// takes.
-func TestSignInSetsTheSecureNameAndExpiresTheOld(t *testing.T) {
+// Signing in under TLS sets __Host-backbar-session at the sign-in host:
+// host-only, with no Domain, Secure and Path=/. No earlier name is written,
+// not even to expire it.
+func TestSignInSetsTheHostOnlySessionCookie(t *testing.T) {
 	// Standard build only: signs in through /request, which the demonstration build closes.
 	standardOnly(t)
 	srv, sender := tlsServer(t)
@@ -60,202 +61,145 @@ func TestSignInSetsTheSecureNameAndExpiresTheOld(t *testing.T) {
 	if rec.Code != http.StatusFound {
 		t.Fatalf("sign-in: %d", rec.Code)
 	}
-	if got := setCookieLines(rec, newSessionName); len(got) != 1 || !strings.Contains(got[0], "; Domain=example.com;") || !strings.Contains(got[0], "; Secure;") {
-		t.Errorf("new name: %q", got)
+	got := setCookieLines(rec, hostSessionName)
+	if len(got) != 1 || strings.Contains(got[0], "Domain=") || !strings.Contains(got[0], "; Path=/;") || !strings.Contains(got[0], "; Secure;") {
+		t.Errorf("session cookie: %q", got)
 	}
-	if got := setCookieLines(rec, oldSessionName); len(got) != 1 || !strings.Contains(got[0], "Max-Age=0") || !strings.Contains(got[0], "; Path=/; Domain=example.com;") {
-		t.Errorf("old name: %q, want one expiry with the cookie domain and Path=/", got)
+	for _, l := range rec.Header().Values("Set-Cookie") {
+		if strings.Contains(l, "vps_auth_session") {
+			t.Errorf("an earlier session name was written: %q", l)
+		}
 	}
 }
 
-// A person signed in before the release, whose browser holds the session
-// under the old name only, stays signed in, and is moved to the __Secure-
-// name at the next renewal. The renewal answers a guard with that one
-// cookie and nothing else, because the guard copies the gateway's
-// Set-Cookie to the browser as one header; the old cookie stays in the
-// browser, outranked, until it expires or an answer from the sign-in host
-// expires it.
-func TestOldSessionNameStaysSignedInAndMovesAtRenewal(t *testing.T) {
-	// Your sessions and "Sign out on every device" are closed in the
-	// demonstration build, whose visitors share accounts.
-	standardOnly(t)
+// Each app address holds its own host-only session cookie, given by the
+// hand-off, naming the one session behind the sign-in host's. Neither the
+// sign-in host's cookie nor another address's admits anyone at an address.
+func TestEachAddressHoldsItsOwnSession(t *testing.T) {
 	srv, sender := tlsServer(t)
 	guard := anyGuard(t, srv)
-	signedIn := newClient(t, srv.Handler())
-	loginAs(t, signedIn, sender, "amy@example.com", nil)
-	token := signedIn.cookies[newSessionName].Value
-	old := asOldRelease(t, srv, signedIn)
-
-	// Before the renewal is due: admitted, and no cookie is written.
-	rec := old.get("/verify", guard)
-	if rec.Code != http.StatusOK || rec.Header().Get("Remote-User") != "amy@example.com" {
-		t.Fatalf("the old name alone: %d as %q", rec.Code, rec.Header().Get("Remote-User"))
+	testGuardApp(t, srv, "other")
+	c := newClient(t, srv.Handler())
+	loginAs(t, c, sender, "amy@example.com", nil)
+	if rec := c.get("/verify", guard); rec.Code != http.StatusOK || rec.Header().Get("Remote-User") != "amy@example.com" {
+		t.Fatalf("at the address after the hand-off: %d as %q", rec.Code, rec.Header().Get("Remote-User"))
 	}
-	if got := rec.Header().Values("Set-Cookie"); len(got) != 0 {
-		t.Errorf("a request not due for renewal wrote %q", got)
+	signIn, addr := c.cookies[hostSessionName], c.cookieAt("any.example.com", hostSessionName)
+	if signIn == nil || addr == nil || signIn.Value == addr.Value {
+		t.Fatalf("sign-in host %v, address %v: want two cookies with different values", signIn, addr)
 	}
-	// The sign-in host reads it too.
-	if rec := old.get("/sessions", nil); rec.Code != http.StatusOK {
-		t.Errorf("Your sessions with the old name: %d", rec.Code)
+	if addr.Domain != "" {
+		t.Errorf("the address's cookie carries Domain=%q", addr.Domain)
 	}
-
-	// At the renewal: the same token under the new name, alone.
-	srv.now = func() time.Time { return time.Now().Add(srv.cfg.SessionRenew + time.Minute) }
-	rec = old.get("/verify", guard)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("renewal: %d", rec.Code)
+	if rec := verifyWith(srv, guard, hostSessionName+"="+signIn.Value); rec.Code == http.StatusOK {
+		t.Error("the sign-in host's cookie admitted at an app address")
 	}
-	all := rec.Header().Values("Set-Cookie")
-	if len(all) != 1 || !strings.HasPrefix(all[0], newSessionName+"="+token+";") || strings.Contains(all[0], "Max-Age=0") {
-		t.Fatalf("a renewal for a guard wrote %q, want the session under %s alone", all, newSessionName)
+	other := guardFor("other")
+	if rec := verifyWith(srv, other, hostSessionName+"="+addr.Value); rec.Code == http.StatusOK {
+		t.Error("one address's cookie admitted at another address")
 	}
-	if old.cookies[newSessionName] == nil || old.cookies[oldSessionName] == nil {
-		t.Fatalf("the browser holds %v, want both names", old.cookies)
-	}
-	// Both names, one token: admitted.
-	if rec := old.get("/verify", guard); rec.Code != http.StatusOK {
-		t.Errorf("after the move: %d", rec.Code)
-	}
-
-	// A new token from the sign-in host (signing out every other device)
-	// expires the old name. Signing out every other device needs a recent
-	// sign-in (fresh_auth.go), so the clock is taken back to the sign-in's.
-	srv.now = time.Now
-	loginAs(t, newClient(t, srv.Handler()), sender, "amy@example.com", nil)
-	old2 := asOldRelease(t, srv, signedIn)
-	csrf := adminCSRF(t, old2, "/sessions?confirm=others")
-	rec = old2.postForm("/sessions/end-others", url.Values{"csrf": {csrf}})
-	if got := setCookieLines(rec, newSessionName); len(got) != 1 {
-		t.Fatalf("a new token on the sign-in host: %q", rec.Header().Values("Set-Cookie"))
-	}
-	if got := setCookieLines(rec, oldSessionName); len(got) != 1 || !strings.Contains(got[0], "Max-Age=0") {
-		t.Errorf("the sign-in host did not expire the old name: %q", rec.Header().Values("Set-Cookie"))
-	}
-	if old2.cookies[oldSessionName] != nil || old2.cookies[newSessionName] == nil {
-		t.Errorf("the browser holds %v, want the new name only", old2.cookies)
+	if rec := verifyWith(srv, guard, hostSessionName+"="+addr.Value); rec.Code != http.StatusOK {
+		t.Errorf("the address's own cookie: %d", rec.Code)
 	}
 }
 
-// A cookie under the old name beside one under the new name is ignored,
-// whoever planted it and whatever it holds: the request is read by the new
-// name, in either order, and is not made ambiguous. A planted old cookie is
-// read only in a browser that holds no new one, as any planted cookie was
-// before the release. Two under the new name are still no session.
-func TestOldSessionNameBesideTheNewIsIgnored(t *testing.T) {
+// The session cookie's name is compared exactly. The earlier shared names
+// admit nobody; a name in another case beside the real cookie is another
+// cookie, neither read nor counted, and alone admits nobody; the name with
+// white space before the = makes the request no session (A10.3, case 23).
+func TestSessionCookieNameIsMatchedExactly(t *testing.T) {
 	srv, sender := tlsServer(t)
 	guard := anyGuard(t, srv)
-	amy, eve := newClient(t, srv.Handler()), newClient(t, srv.Handler())
-	loginAs(t, amy, sender, "amy@example.com", nil)
-	loginAs(t, eve, sender, "eve@example.com", nil)
-	real, planted := amy.cookies[newSessionName].Value, eve.cookies[newSessionName].Value
-
-	verifyAs := func(cookie string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodGet, "/verify", nil)
-		for k, v := range guard {
-			req.Header.Set(k, v)
-		}
-		req.Header.Set("Cookie", cookie)
-		rec := httptest.NewRecorder()
-		srv.Handler().ServeHTTP(rec, req)
-		return rec
+	c := newClient(t, srv.Handler())
+	loginAs(t, c, sender, "amy@example.com", nil)
+	if rec := c.get("/verify", guard); rec.Code != http.StatusOK {
+		t.Fatalf("hand-off: %d", rec.Code)
 	}
-	for _, cookie := range []string{
-		oldSessionName + "=" + planted + "; " + newSessionName + "=" + real,
-		newSessionName + "=" + real + "; " + oldSessionName + "=" + planted,
-		oldSessionName + "=" + planted + "; " + newSessionName + "=" + real + "; " + oldSessionName + "=garbage",
-	} {
-		if rec := verifyAs(cookie); rec.Code != http.StatusOK || rec.Header().Get("Remote-User") != "amy@example.com" {
-			t.Errorf("%s: %d as %q, want amy", cookie, rec.Code, rec.Header().Get("Remote-User"))
-		}
+	v := c.cookieAt("any.example.com", hostSessionName).Value
+	cases := []struct {
+		cookie string
+		admit  bool
+	}{
+		{hostSessionName + "=" + v, true},
+		{hostSessionName + "=" + v + "; __host-backbar-session=" + v, true},
+		{"__HOST-backbar-session=" + v + "; " + hostSessionName + "=" + v, true},
+		{"__host-backbar-session=" + v, false},
+		{"__HOST-backbar-session=" + v, false},
+		{"__Secure-vps_auth_session=" + v, false},
+		{"vps_auth_session=" + v, false},
+		{session.SessionCookie + "=" + v, false},
+		{hostSessionName + " =" + v, false},
+		{hostSessionName + "=" + v + "; " + hostSessionName + " =x", false},
+		{hostSessionName + "=" + v + "; " + hostSessionName + "=" + v, false},
 	}
-	// Two under the new name: no session, and the clear is held back.
-	rec := verifyAs(newSessionName + "=" + real + "; " + newSessionName + "=" + planted)
-	if rec.Code != http.StatusFound || len(rec.Header().Values("Set-Cookie")) != 0 {
-		t.Errorf("two under the new name: %d, %q; want sign-in and no clear", rec.Code, rec.Header().Values("Set-Cookie"))
-	}
-	// Two under the old name and none under the new: the same.
-	rec = verifyAs(oldSessionName + "=" + real + "; " + oldSessionName + "=" + planted)
-	if rec.Code != http.StatusFound || len(rec.Header().Values("Set-Cookie")) != 0 {
-		t.Errorf("two under the old name: %d, %q; want sign-in and no clear", rec.Code, rec.Header().Values("Set-Cookie"))
-	}
-	// An empty cookie under the new name does not open the fallback.
-	if rec := verifyAs(newSessionName + "=; " + oldSessionName + "=" + planted); rec.Code != http.StatusFound {
-		t.Errorf("an empty new cookie beside an old one: %d, want sign-in", rec.Code)
-	}
-}
-
-// Signing out under TLS clears the session under both names, and sets the
-// sign-out mark under both, so the sites that read only the old name still
-// see it.
-func TestSignOutClearsBothNames(t *testing.T) {
-	srv, sender := tlsServer(t)
-	for _, held := range []string{"the new name", "the old name", "both names"} {
-		c := newClient(t, srv.Handler())
-		loginAs(t, c, sender, "amy@example.com", nil)
-		switch held {
-		case "the old name":
-			c = asOldRelease(t, srv, c)
-		case "both names":
-			c.cookies[oldSessionName] = &http.Cookie{Name: oldSessionName, Value: c.cookies[newSessionName].Value}
-		}
-		rec := c.postForm("/logout", url.Values{})
-		if rec.Code != http.StatusFound {
-			t.Fatalf("%s: sign-out %d", held, rec.Code)
-		}
-		for _, name := range []string{newSessionName, oldSessionName} {
-			got := setCookieLines(rec, name)
-			if len(got) != 1 || !strings.HasPrefix(got[0], name+"=;") || !strings.Contains(got[0], "Max-Age=0") || !strings.Contains(got[0], "; Path=/; Domain=example.com;") {
-				t.Errorf("%s: %s cleared as %q", held, name, got)
-			}
-		}
-		for _, name := range []string{"__Secure-" + session.SignedOutCookie, session.SignedOutCookie} {
-			if got := setCookieLines(rec, name); len(got) != 1 || strings.Contains(got[0], "Max-Age=0") {
-				t.Errorf("%s: mark %s set as %q", held, name, got)
-			}
-		}
-		if len(c.cookies) != 0 && (c.cookies[newSessionName] != nil || c.cookies[oldSessionName] != nil) {
-			t.Errorf("%s: the browser still holds %v", held, c.cookies)
-		}
-		if rec := verifyAny(t, srv, c); rec.Code != http.StatusFound {
-			t.Errorf("%s: after sign-out /verify = %d", held, rec.Code)
+	for _, k := range cases {
+		rec := verifyWith(srv, guard, k.cookie)
+		if got := rec.Code == http.StatusOK && rec.Header().Get("Remote-User") == "amy@example.com"; got != k.admit {
+			t.Errorf("%q: %d as %q, want admitted %v", k.cookie, rec.Code, rec.Header().Get("Remote-User"), k.admit)
 		}
 	}
 }
 
-// A session ended elsewhere, held under the old name, is cleared under both
-// names on the way to sign-in and marked under both.
-func TestEndedSessionUnderTheOldNameIsClearedAndMarked(t *testing.T) {
-	// Your sessions and "Sign out on every device" are closed in the
-	// demonstration build, whose visitors share accounts.
-	standardOnly(t)
+// Signing out at the sign-in host ends the one session behind every
+// address, so no address's cookie admits anyone afterwards.
+func TestSignOutEndsEveryAddress(t *testing.T) {
 	srv, sender := tlsServer(t)
 	guard := anyGuard(t, srv)
-	phone, laptop := newClient(t, srv.Handler()), newClient(t, srv.Handler())
-	loginAs(t, phone, sender, "amy@example.com", nil)
-	loginAs(t, laptop, sender, "amy@example.com", nil)
-	old := asOldRelease(t, srv, laptop)
-	phone.postForm("/logout", url.Values{"everywhere": {"1"}})
-	rec := old.get("/verify", guard)
-	if rec.Code != http.StatusFound {
-		t.Fatalf("an ended session under the old name: %d", rec.Code)
-	}
-	for _, name := range []string{newSessionName, oldSessionName} {
-		if got := setCookieLines(rec, name); len(got) != 1 || !strings.Contains(got[0], "Max-Age=0") {
-			t.Errorf("%s cleared as %q", name, got)
+	testGuardApp(t, srv, "other")
+	mustAssign(t, srv, store.RoleAssignment{App: "other", Role: "user", Kind: store.AssignGuests})
+	c := newClient(t, srv.Handler())
+	loginAs(t, c, sender, "amy@example.com", nil)
+	for _, g := range []map[string]string{guard, guardFor("other")} {
+		if rec := c.get("/verify", g); rec.Code != http.StatusOK {
+			t.Fatalf("%v before sign-out: %d", g, rec.Code)
 		}
 	}
-	for _, name := range []string{"__Secure-" + session.SignedOutCookie, session.SignedOutCookie} {
-		if got := setCookieLines(rec, name); len(got) != 1 {
-			t.Errorf("mark %s: %q", name, got)
+	held := map[string]string{
+		"any.example.com":   c.cookieAt("any.example.com", hostSessionName).Value,
+		"other.example.com": c.cookieAt("other.example.com", hostSessionName).Value,
+	}
+	if rec := c.postForm("/_backbar/sign-out", url.Values{}); rec.Code != http.StatusFound {
+		t.Fatalf("sign-out: %d", rec.Code)
+	}
+	for host, v := range held {
+		g := guardFor(strings.TrimSuffix(host, ".example.com"))
+		if rec := verifyWith(srv, g, hostSessionName+"="+v); rec.Code == http.StatusOK {
+			t.Errorf("%s still admitted after sign-out", host)
 		}
 	}
-	// A browser that carries a mark as recent under either name is not sent
-	// another.
-	for _, name := range []string{"__Secure-" + session.SignedOutCookie, session.SignedOutCookie} {
-		again := asOldRelease(t, srv, laptop)
-		again.cookies[name] = &http.Cookie{Name: name, Value: "99999999999"}
-		if got := setCookieLines(again.get("/verify", guard), "__Secure-"+session.SignedOutCookie); len(got) != 0 {
-			t.Errorf("a mark under %s held already: sent another %q", name, got)
+}
+
+// The sign-in host's own cookie lasts until the session's absolute expiry,
+// because only a visit to the sign-in host renews it: a person who works at
+// an app address for longer than the idle limit can still sign out at the
+// sign-in host, and that sign-out ends the address's session.
+func TestSignInHostCookieOutlastsTheIdleLimit(t *testing.T) {
+	srv, sender := tlsServer(t)
+	srv.cfg.SessionMaxAge = 7 * 24 * time.Hour
+	clock := testClock(srv)
+	guard := anyGuard(t, srv)
+	c := newClient(t, srv.Handler())
+	loginAs(t, c, sender, "amy@example.com", nil)
+	host := c.cookies[hostSessionName]
+	if host == nil || host.MaxAge < int((srv.cfg.SessionMaxAge-time.Minute).Seconds()) {
+		t.Fatalf("the sign-in host's cookie = %v, want Max-Age near SESSION_MAX_AGE (%s)", host, srv.cfg.SessionMaxAge)
+	}
+	var used time.Duration
+	for used <= 2*srv.cfg.SessionTTL {
+		advance(clock, srv.cfg.SessionRenew+time.Second)
+		used += srv.cfg.SessionRenew + time.Second
+		if rec := c.get("/verify", guard); rec.Code != http.StatusOK {
+			t.Fatalf("in use at the address after %s: %d", used, rec.Code)
 		}
+	}
+	if time.Duration(host.MaxAge)*time.Second <= used {
+		t.Fatalf("the sign-in host's cookie (Max-Age %ds) lapsed while the address was in use for %s", host.MaxAge, used)
+	}
+	held := c.cookieAt("any.example.com", hostSessionName).Value
+	if rec := c.postForm("/_backbar/sign-out", url.Values{}); rec.Code != http.StatusFound {
+		t.Fatalf("sign-out at the sign-in host: %d", rec.Code)
+	}
+	if rec := verifyWith(srv, guard, hostSessionName+"="+held); rec.Code == http.StatusOK {
+		t.Error("the address was still admitted after the sign-out at the sign-in host")
 	}
 }
