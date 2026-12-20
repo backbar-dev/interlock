@@ -1184,16 +1184,16 @@ func TestChain(t *testing.T) {
 		if r := newCard("E2E wrong page", "emergency", "/home"); r.status != http.StatusBadRequest {
 			t.Errorf("a card with the Emergency role landing on a User page: %d, want 400", r.status)
 		}
-		for label, rp := range map[string][2]string{"E2E loading bay": {"emergency", "/emergency/start"}, "E2E warehouse desk": {"user", "/home"}} {
+		for label, rp := range map[string][2]string{"E2E loading dock": {"emergency", "/emergency/start"}, "E2E warehouse desk": {"user", "/home"}} {
 			if r := newCard(label, rp[0], rp[1]); r.status != http.StatusFound {
 				t.Fatalf("create the card %s: %d: %.300s", label, r.status, r.body)
 			}
 		}
-		tokens := cardTokens(t, "E2E loading bay", "E2E warehouse desk")
+		tokens := cardTokens(t, "E2E loading dock", "E2E warehouse desk")
 		t.Logf("read %d card codes from the database copy", len(tokens))
 
 		card := newBrowser(t)
-		card.scan(t, tokens["E2E loading bay"])
+		card.scan(t, tokens["E2E loading dock"])
 		h := appSees(t, card.get("https://warehouse."+domain+"/emergency/start", withUnderscores(map[string]string{"Remote-Assertion": forgedAssertion, "Remote-Assertion-ML-DSA-87": forgedMLDSAAssertion})))
 		if got := h["Remote-Roles"]; len(got) != 1 || got[0] != "emergency" {
 			t.Errorf("the app saw Remote-Roles %q for the card, want exactly [emergency]", got)
@@ -1208,7 +1208,7 @@ func TestChain(t *testing.T) {
 			t.Errorf("the app saw Remote-Email %q for the card, want it empty", got)
 		}
 		for k, v := range h {
-			if strings.Contains(strings.Join(v, ","), "E2E loading bay") {
+			if strings.Contains(strings.Join(v, ","), "E2E loading dock") {
 				t.Errorf("the app saw the card's label in %s: %q", k, v)
 			}
 		}
