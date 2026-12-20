@@ -124,6 +124,8 @@ type pageData struct {
 	// the ordinary sign-out once more, carrying Redirect, in place of the
 	// link: the sign-out failed and the person is still signed in.
 	SignOutAgain bool
+	// SignOutHere replaces the "Sign out" of the sign-out-here button.
+	SignOutHere string
 	// EmailPlaceholder is the login field's example address, derived from the
 	// effective domain (the route requirement, else the staff domains)
 	// as you@<domain>; empty falls back to a generic example in the template.

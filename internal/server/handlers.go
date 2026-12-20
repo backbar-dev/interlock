@@ -306,7 +306,7 @@ func (s *Server) handleSessionOptions(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, s.loginURL(rd), http.StatusFound)
 		return
 	}
-	data := pageData{Redirect: rd, CSRF: s.signOutToken(w, r)}
+	data := pageData{Redirect: rd, CSRF: s.signOutToken(w, r), SignOutHere: "Sign out on this device"}
 	if id.Kind == session.KindBreakGlass {
 		data.BreakGlass = true
 		data.Identity = strings.TrimPrefix(id.Email, "breakglass:")

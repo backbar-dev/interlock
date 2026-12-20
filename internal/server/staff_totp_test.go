@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -557,5 +558,42 @@ func TestStaffSetupWithdrawalScope(t *testing.T) {
 	}
 	if _, ok, err := srv.store.GetTOTPSetupCode(ctx, store.StaffTOTPKey(pkrAmy)); ok || err != nil {
 		t.Fatal("withdrawn staff setup remained", err)
+	}
+}
+
+// A staff member at the day's cap on wrong authenticator codes raises the
+// staff alert, which speaks of signing in and names no admin step.
+func TestStaffTOTPDailyCapAlert(t *testing.T) {
+	srv, sender, _, _ := staffAuthenticatorServer(t)
+	start := time.Date(2026, time.December, 16, 12, 0, 0, 0, time.UTC)
+	clock := start
+	srv.now = func() time.Time { return clock }
+	req := httptest.NewRequest(http.MethodPost, "/totp", nil)
+	req.RemoteAddr = "192.0.2.1:1234"
+	key := func() (totpKey, bool) { return totpKey{plain: "JBSWY3DPEHPK3PXP"}, true }
+	waitForMail(t, srv)
+	sender.reset()
+	for i := range maxDailyWrongTOTP {
+		clock = start.Add(time.Duration(i/4) * 16 * time.Minute)
+		if got := srv.checkTOTPCode(req, pkrAmy, "000000", key, nil, clock); got != codeWrong {
+			t.Fatalf("wrong code %d: %v", i+1, got)
+		}
+	}
+	waitForMail(t, srv)
+	got := setupNotices(sender, "admin@example.com", "Authenticator codes for "+pkrAmy+" have reached the daily limit on wrong codes")
+	if len(got) != 1 {
+		t.Fatalf("%d staff alerts, want 1", len(got))
+	}
+	for _, body := range []string{got[0].Text, html.UnescapeString(got[0].HTML)} {
+		for _, want := range []string{"at the second step of signing in", "If the person was not trying to sign in, someone who has signed in as them", "you may wish to check with them"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("the staff alert does not say %q", want)
+			}
+		}
+		for _, not := range []string{"admin pages", "admin passkey", "ask them"} {
+			if strings.Contains(body, not) {
+				t.Errorf("the staff alert says %q", not)
+			}
+		}
 	}
 }

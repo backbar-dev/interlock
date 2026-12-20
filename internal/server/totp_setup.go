@@ -344,7 +344,7 @@ func (s *Server) checkTOTPCode(r *http.Request, emailAddr, code string, secret f
 			slog.Error("count wrong authenticator code", "email", logValue(emailAddr), "err", logErr(err))
 			return codeUnavailable
 		} else if wrong == maxDailyWrongTOTP {
-			s.alertAboutCodes(emailAddr, codeAlertDailyWrongTOTP, now)
+			s.alertAboutCodes(emailAddr, s.wrongTOTPAlert(emailAddr), now)
 		}
 		return codeWrong
 	}
@@ -370,6 +370,16 @@ func (s *Server) checkTOTPCode(r *http.Request, emailAddr, code string, secret f
 	}
 	s.recordAuth(r, emailAddr, store.AuthEventTOTP, store.AuthOutcomeOK)
 	return codeOK
+}
+
+// wrongTOTPAlert is the alert for an address's daily cap on wrong
+// authenticator codes: an administrator's admin step, or a staff member's
+// second step of signing in.
+func (s *Server) wrongTOTPAlert(emailAddr string) codeAlert {
+	if s.policy.Role(emailAddr) == authz.RoleAdmin {
+		return codeAlertDailyWrongTOTP
+	}
+	return codeAlertDailyWrongStaffTOTP
 }
 
 func dailyLimitMessage(staff bool) string {

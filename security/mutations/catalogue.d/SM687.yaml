@@ -8,7 +8,8 @@
   package: ./internal/server
   tests:
     - TestTOTPDailyCapOnWrongCodes
+    - TestStaffTOTPDailyCapAlert
   find: |
-    			s.alertAboutCodes(emailAddr, codeAlertDailyWrongTOTP, now)
+    			s.alertAboutCodes(emailAddr, s.wrongTOTPAlert(emailAddr), now)
   replace: |
     			_ = now

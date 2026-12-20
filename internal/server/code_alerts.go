@@ -23,10 +23,11 @@ import (
 type codeAlert int
 
 const (
-	codeAlertDaily          codeAlert = iota // the address reached its daily ceiling
-	codeAlertBurned                          // a code was destroyed by wrong guesses
-	codeAlertDailyWrong                      // the address reached its daily cap on wrong codes
-	codeAlertDailyWrongTOTP                  // the address reached its daily cap on wrong authenticator codes
+	codeAlertDaily               codeAlert = iota // the address reached its daily ceiling
+	codeAlertBurned                               // a code was destroyed by wrong guesses
+	codeAlertDailyWrong                           // the address reached its daily cap on wrong codes
+	codeAlertDailyWrongTOTP                       // the address reached its daily cap on wrong authenticator codes
+	codeAlertDailyWrongStaffTOTP                  // as codeAlertDailyWrongTOTP, for a staff authenticator
 )
 
 // key is the address's entry in codeAlerts. The cap on wrong codes has an
@@ -36,7 +37,7 @@ func (k codeAlert) key(addr string) string {
 	switch k {
 	case codeAlertDailyWrong:
 		return "wrong " + addr
-	case codeAlertDailyWrongTOTP:
+	case codeAlertDailyWrongTOTP, codeAlertDailyWrongStaffTOTP:
 		return "totp " + addr
 	}
 	return addr
@@ -201,6 +202,8 @@ func (k codeAlert) String() string {
 		return "daily cap on wrong codes reached"
 	case codeAlertDailyWrongTOTP:
 		return "daily cap on wrong authenticator codes reached"
+	case codeAlertDailyWrongStaffTOTP:
+		return "daily cap on wrong staff authenticator codes reached"
 	}
 	return "daily ceiling reached"
 }
@@ -209,12 +212,16 @@ func (k codeAlert) String() string {
 func (s *Server) codeAlertEmail(to, origin, addr string, kind codeAlert, now time.Time) email.Message {
 	stamp := s.noticeStamp(now)
 	var subject, first string
-	who := "If the person was not trying to sign in, someone else may be trying to guess their codes, and you may wish to ask them."
+	who := "If the person was not trying to sign in, someone else may be trying to guess their codes, and you may wish to check with them."
 	switch kind {
 	case codeAlertDailyWrongTOTP:
 		subject = "Authenticator codes for " + addr + " have reached the daily limit on wrong codes"
 		first = fmt.Sprintf("On %s, %s reached the daily limit of %d wrong authenticator codes at the second step to the admin pages. The gateway will check no more authenticator codes for this address today. The person can still take the second step with an admin passkey.", stamp, addr, maxDailyWrongTOTP)
-		who = "If the person was not trying to open the admin pages, someone who has signed in as them may be trying to guess their authenticator codes, and you may wish to ask them."
+		who = "If the person was not trying to open the admin pages, someone who has signed in as them may be trying to guess their authenticator codes, and you may wish to check with them."
+	case codeAlertDailyWrongStaffTOTP:
+		subject = "Authenticator codes for " + addr + " have reached the daily limit on wrong codes"
+		first = fmt.Sprintf("On %s, %s reached the daily limit of %d wrong authenticator codes at the second step of signing in. The gateway will check no more authenticator codes for this address today.", stamp, addr, maxDailyWrongTOTP)
+		who = "If the person was not trying to sign in, someone who has signed in as them may be trying to guess their authenticator codes, and you may wish to check with them."
 	case codeAlertDailyWrong:
 		subject = "Sign-in codes for " + addr + " have reached the daily limit on wrong codes"
 		first = fmt.Sprintf("On %s, %s reached the daily limit of %d wrong sign-in codes. The gateway will send and check no more codes for this address today. The person can still sign in with a passkey.", stamp, addr, s.maxDailyWrong())
