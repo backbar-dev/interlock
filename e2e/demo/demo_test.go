@@ -139,10 +139,29 @@ func enterCode(t *testing.T, b *http.Client) {
 }
 
 // appSees is what the club app receives, or "" when the visitor does not
-// reach it.
+// reach it. Each app address holds its own host-only session cookie (A10.3),
+// so the visitor, like a browser, follows the guard's hand-off: the
+// address's /_backbar/start, the sign-in host's /_backbar/hand-off, the
+// address's /_backbar/session and back to the page. Any other redirect, such
+// as one to the sign-in page, means the visitor does not reach the app.
 func appSees(t *testing.T, b *http.Client) string {
 	t.Helper()
 	res := get(t, b, club)
+	for range 5 {
+		if res.StatusCode != http.StatusFound {
+			break
+		}
+		u, err := url.Parse(res.Header.Get("Location"))
+		if err != nil {
+			break
+		}
+		from := res.Request.URL
+		if !strings.HasPrefix(u.Path, "/_backbar/") && (from.Path != "/_backbar/session" || u.String() != club) {
+			break
+		}
+		res.Body.Close()
+		res = get(t, b, u.String())
+	}
 	echo := body(res)
 	if res.StatusCode != http.StatusOK {
 		return ""
