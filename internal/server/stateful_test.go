@@ -993,8 +993,17 @@ func (w *sfWorld) verify(c *client, ua string, tok, app, what string) sfAnswer {
 		if w.mustDeny(s, app) {
 			w.fail("%s: /verify admitted %s (%s) to %s, which the model says they lack", what, s.who, s.kind, app)
 		}
-		if got := rec.Header().Get("Remote-User"); got != s.who {
-			w.fail("%s: /verify admitted %s's session as %q", what, s.who, got)
+		// A person is sent as their address in both headers, and a card as
+		// "card:" and its number, with no address (A3).
+		wantUser, wantEmail := s.who, s.who
+		if s.kind == session.KindBreakGlass {
+			wantUser, wantEmail = "card:"+strconv.FormatInt(s.card, 10), ""
+		}
+		if got := rec.Header().Get("Remote-User"); got != wantUser {
+			w.fail("%s: /verify admitted %s's session as %q, want %q", what, s.who, got, wantUser)
+		}
+		if got := rec.Header().Values("Remote-Email"); len(got) != 1 || got[0] != wantEmail {
+			w.fail("%s: /verify admitted %s's session with Remote-Email %q, want %q", what, s.who, got, wantEmail)
 		}
 		if err := w.checkAssertion(rec, app); err != nil {
 			w.fail("%s: the signed assertion: %v", what, err)
@@ -1059,8 +1068,14 @@ func (w *sfWorld) checkAssertion(rec *httptest.ResponseRecorder, app string) err
 			return fmt.Errorf("claim %s = %v, header says %v", k, c[k], v)
 		}
 	}
-	if res.Header.Get("Remote-Email") != res.Header.Get("Remote-User") {
-		return fmt.Errorf("Remote-Email %q differs from Remote-User %q", res.Header.Get("Remote-Email"), res.Header.Get("Remote-User"))
+	// sub is Remote-User; Remote-Email repeats it for a person, and is empty
+	// for a card, which the reader claim names.
+	wantEmail := res.Header.Get("Remote-User")
+	if c["reader"] == "card" {
+		wantEmail = ""
+	}
+	if res.Header.Get("Remote-Email") != wantEmail {
+		return fmt.Errorf("Remote-Email %q, want %q for reader %v", res.Header.Get("Remote-Email"), wantEmail, c["reader"])
 	}
 	return nil
 }

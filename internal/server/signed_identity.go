@@ -128,10 +128,12 @@ func (s *Server) logSigner(logf func(string, ...any)) {
 
 // admit answers /verify with 200 for a request to app: the identity headers
 // and, when the gateway has a signing key, the assertion of the same values.
-// user is empty for a request admitted by a network, and is then sent empty
-// (see blankIdentity). Every 2xx from /verify is written here, so the
-// assertion and the headers cannot differ.
-func (s *Server) admit(w http.ResponseWriter, app, user, roles, reader string, now time.Time) {
+// user and email are empty for a request admitted by a network, and are then
+// sent empty (see blankIdentity). A card's email is empty and its user is
+// "card:" and its number; the assertion's sub is user, and its reader claim
+// says that the address is empty. Every 2xx from /verify is written here, so
+// the assertion and the headers cannot differ.
+func (s *Server) admit(w http.ResponseWriter, app, user, email, roles, reader string, now time.Time) {
 	var ed, ml string
 	if s.signer != nil {
 		ed = s.signer.Mint(app, user, roles, reader, now)
@@ -146,7 +148,7 @@ func (s *Server) admit(w http.ResponseWriter, app, user, roles, reader string, n
 	}
 	h := w.Header()
 	h["Remote-User"] = []string{user}
-	h["Remote-Email"] = []string{user}
+	h["Remote-Email"] = []string{email}
 	h[headerRoles] = []string{roles}
 	h[headerReader] = []string{reader}
 	if s.signer != nil {

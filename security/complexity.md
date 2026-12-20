@@ -24,8 +24,8 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/secretbox` | 1 | 184 | 113 |
 | `internal/session` | 6 | 992 | 601 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (39 of its 115 files, below) | 39 | 11902 | 8176 |
-| **Total** | **75** | **20808** | **14187** |
+| `internal/server` (39 of its 115 files, below) | 39 | 11917 | 8184 |
+| **Total** | **75** | **20823** | **14195** |
 
 The files of `internal/server` counted:
 
@@ -35,7 +35,7 @@ The files of `internal/server` counted:
 | `admin.go` | 367 | 277 |
 | `admin_step.go` | 301 | 203 |
 | `admin_totp.go` | 435 | 360 |
-| `admission.go` | 281 | 195 |
+| `admission.go` | 294 | 203 |
 | `app_roles.go` | 461 | 314 |
 | `app_roles_signin.go` | 447 | 290 |
 | `breakglass.go` | 278 | 175 |
@@ -63,7 +63,7 @@ The files of `internal/server` counted:
 | `server.go` | 430 | 296 |
 | `sessions.go` | 481 | 333 |
 | `sessions_end.go` | 347 | 254 |
-| `signed_identity.go` | 164 | 113 |
+| `signed_identity.go` | 166 | 113 |
 | `signed_out_mark.go` | 88 | 57 |
 | `signin_code.go` | 769 | 449 |
 | `staff_totp.go` | 80 | 63 |
