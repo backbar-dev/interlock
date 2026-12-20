@@ -1331,8 +1331,9 @@ still reach an app during a time-critical event.
   assignment admits it, so a card opens exactly the app it names, not the
   whole estate. Someone who carries a card to another app gets the "no access"
   page (with a sign-in link), and the card keeps working on its own app. The
-  app sees `Remote-User` and `Remote-Email` as `breakglass:<label>` and
-  `Remote-Roles` as the card's one role.
+  app sees `Remote-User` as `card:` and the card's number, `Remote-Email`
+  empty and `Remote-Roles` as the card's one role. The card's label stays at
+  the gateway and is never sent.
 - **A role the app no longer keeps for cards.** If the app's snippet stops
   keeping a card's role for cards, the card opens nothing: the gateway refuses
   its scans and its sessions, and the cards list shows the card under "Cards
@@ -1537,7 +1538,8 @@ other headers. An app that verifies it no longer depends on the proxy alone.
 The header is `{"alg":"EdDSA","typ":"JWT","kid":…}`, where `kid` is the RFC
 7638 thumbprint of the public key. The claims are `iss` (the gateway's
 origin), `aud` (the app named in the guard), `sub` (the same value as
-`Remote-User`, empty for a network reader), `roles` (the same value as
+`Remote-User`, which is `card:` and its number for a card and empty for a
+network reader), `roles` (the same value as
 `Remote-Roles`), `reader` (`person`, `network` or `card`, as
 `Remote-Reader`), `iat`, `exp` (60 seconds later) and a random `jti`.
 

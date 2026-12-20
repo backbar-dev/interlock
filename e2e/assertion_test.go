@@ -199,7 +199,12 @@ func appGotAssertion(t *testing.T, what string, h http.Header, app, reader strin
 	if v := h.Values("Remote-Tenant"); len(v) != 0 {
 		t.Errorf("%s: the app received Remote-Tenant %q", what, v)
 	}
-	if c.Iss != authHost || c.Aud != app || c.Sub != h.Get("Remote-User") || c.Sub != h.Get("Remote-Email") ||
+	// Remote-Email repeats sub for a person, and is empty for a card (A3).
+	wantEmail := c.Sub
+	if reader == "card" {
+		wantEmail = ""
+	}
+	if c.Iss != authHost || c.Aud != app || c.Sub != h.Get("Remote-User") || h.Get("Remote-Email") != wantEmail ||
 		c.Roles != h.Get("Remote-Roles") || c.Reader != reader {
 		t.Errorf("%s: claims %s differ from what the app received: Remote-User %q, Remote-Roles %q, app %s, reader %s",
 			what, raw, h.Get("Remote-User"), h.Get("Remote-Roles"), app, reader)

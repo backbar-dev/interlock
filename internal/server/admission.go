@@ -5,6 +5,7 @@ package server
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -197,6 +198,17 @@ func (s *Server) admitSession(w http.ResponseWriter, r *http.Request, id *sessio
 	s.carryOut(w, r, id, d, now)
 }
 
+// admittedIdentity is Remote-User and Remote-Email for a reader admitted with
+// a session. A card is sent as "card:" and its number, with Remote-Email
+// empty, and its label stays at the gateway (A3). A person is sent as the
+// decision's user in both.
+func admittedIdentity(id *session.Identity, d policy.Decision) (user, email string) {
+	if d.Reader == policy.ReaderCard {
+		return "card:" + strconv.FormatInt(id.Card, 10), ""
+	}
+	return d.User, d.User
+}
+
 // carryOut answers a decision: it logs the refusals in order, notes the
 // reason for the decision log, and admits, refuses or answers 503. id is nil
 // for a request with no session. A request with no session sent to sign in
@@ -208,7 +220,7 @@ func (s *Server) carryOut(w http.ResponseWriter, r *http.Request, id *session.Id
 	case policy.Allow:
 		if d.Reader == policy.ReaderNetwork {
 			// Only the pre-grant manifest can return legacy network roles.
-			s.admit(w, d.App, "", strings.Join(d.Roles, ","), d.Reader, s.now())
+			s.admit(w, d.App, "", "", strings.Join(d.Roles, ","), d.Reader, s.now())
 			return
 		}
 		s.access.record(r.Context(), id.Email, r.Header.Get("X-Forwarded-Host"), id.Kind, now)
@@ -223,7 +235,8 @@ func (s *Server) carryOut(w http.ResponseWriter, r *http.Request, id *session.Id
 		case id.Kind == session.KindGuest:
 			s.roleUse.record(r.Context(), id.Email, d.App, now, func() bool { return s.holdsPersonGrant(r.Context(), id.Email, d.App, now) })
 		}
-		s.admit(w, d.App, d.User, strings.Join(d.Roles, ","), d.Reader, now)
+		user, email := admittedIdentity(id, d)
+		s.admit(w, d.App, user, email, strings.Join(d.Roles, ","), d.Reader, now)
 	case policy.Unavailable:
 		s.renderUnavailable(w, s.reconstructOriginalURL(r))
 	case policy.DeniedPersonOnly:

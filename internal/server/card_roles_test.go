@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -97,6 +98,14 @@ func newWarehouseCard(t *testing.T, srv *Server, c *client, label, role, page st
 // warehouseGuard is the guard of the warehouse path that role guards, as a
 // GET of that role's card page: the warehouse declares card pages, so a
 // card is held to them (A10.5), and these tests are about the roles.
+// wantCardIdentity checks the identity headers of a card's admission (A3):
+// Remote-User is "card:" and the card's number, Remote-Email is present and
+// empty, and Remote-Reader is card.
+func wantCardIdentity(t *testing.T, what string, rec *httptest.ResponseRecorder, id int64) {
+	t.Helper()
+	wantIdentity(t, what, rec, "card:"+strconv.FormatInt(id, 10), "", "card")
+}
+
 func warehouseGuard(role string) map[string]string {
 	h := roleGuard("warehouse", role)
 	h["X-Forwarded-Method"] = http.MethodGet
@@ -109,8 +118,8 @@ func warehouseGuard(role string) map[string]string {
 
 // A card holding a card role reaches the paths that role guards and
 // nothing else: not the User paths, not an administrator's, not another
-// card role's. Its Remote-Roles is the card role alone, and it is named as
-// the card's location.
+// card role's. Its Remote-Roles is the card role alone, and it is named by
+// its number, never by its label.
 func TestCardRoleCardReachesOnlyItsRole(t *testing.T) {
 	// Standard build only: break-glass cards are closed in the demonstration build.
 	standardOnly(t)
@@ -130,12 +139,9 @@ func TestCardRoleCardReachesOnlyItsRole(t *testing.T) {
 	if got := rec.Header().Get("Remote-Roles"); got != "emergency" {
 		t.Errorf("Remote-Roles = %q, want emergency", got)
 	}
-	if got := rec.Header().Get("Remote-Email"); got != "breakglass:Desk 7" {
-		t.Errorf("Remote-Email = %q", got)
-	}
-	if got := rec.Header().Get("Remote-User"); got != "breakglass:Desk 7" {
-		t.Errorf("Remote-User = %q", got)
-	}
+	// A card is sent as "card:" and its number, with Remote-Email present
+	// and empty, and its label is never sent (A3).
+	wantCardIdentity(t, "a card on its card-role path", rec, code.ID)
 	wantDenied(t, "a card-role card on a User path", c.get("/verify", warehouseGuard("")))
 	wantDenied(t, "a card-role card on a User path, named", c.get("/verify", warehouseGuard("user")))
 	wantDenied(t, "a card-role card on an admin path", c.get("/verify", warehouseGuard("admin")))
@@ -744,7 +750,7 @@ func TestCardInAnotherAppIsAnAnonymousVisitor(t *testing.T) {
 	srv.appRoles = roles.ParseManifest(strings.NewReader(testCardRoleManifest+"lab\tuser\tUser\tlab.{$DOMAIN}\n@path\tlab\t*\tuser\n"), "example.com", nil)
 	srv.forgetRoles()
 	mustAssign(t, srv, store.RoleAssignment{App: "lab", Role: "user", Kind: store.AssignNetwork, Ref: "rdh"})
-	_, token := newWarehouseCard(t, srv, admin, "Desk 16", "emergency", "/emergency/start")
+	code, token := newWarehouseCard(t, srv, admin, "Desk 16", "emergency", "/emergency/start")
 	c := newClient(t, srv.Handler()) // connects from 10.0.0.1, inside the network
 	c.scan(token)
 	rec := c.get("/verify", roleGuard("lab", ""))
@@ -760,7 +766,9 @@ func TestCardInAnotherAppIsAnAnonymousVisitor(t *testing.T) {
 		t.Errorf("Remote-Groups = %q, want none", v)
 	}
 	// Its own app is unchanged: the card still holds exactly its role there.
-	if rec := c.get("/verify", warehouseGuard("emergency")); rec.Code != http.StatusOK || rec.Header().Get("Remote-Email") != "breakglass:Desk 16" {
-		t.Errorf("card in its own app = %d %q", rec.Code, rec.Header().Get("Remote-Email"))
+	rec = c.get("/verify", warehouseGuard("emergency"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("card in its own app = %d", rec.Code)
 	}
+	wantCardIdentity(t, "a card in its own app", rec, code.ID)
 }

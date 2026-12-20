@@ -20,7 +20,7 @@ const NoteCacheSize = 1024
 // admission would multiply /verify's cost; a cached note costs a map lookup.
 //
 // The cache is keyed by the claims the headers repeat: the app (aud), the
-// identity (sub, which is Remote-User and Remote-Email), the roles
+// identity (sub, which is Remote-User, and Remote-Email unless a card), the roles
 // (Remote-Roles) and the kind of reader. A note is therefore sent again only
 // with an answer whose headers are byte-identical to its claims. A change of
 // roles changes the key, so the next admission signs afresh. A session that

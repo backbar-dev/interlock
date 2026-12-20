@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -98,8 +99,14 @@ func checkAssertion(t *testing.T, what string, srv *Server, rec *httptest.Respon
 			t.Errorf("%s: claim %s = %v, want %v", what, k, c[k], v)
 		}
 	}
-	if c["sub"] != one("Remote-Email") {
-		t.Errorf("%s: sub %v differs from Remote-Email %q", what, c["sub"], one("Remote-Email"))
+	// Remote-Email repeats sub for a person, and is empty for a card, which
+	// the reader claim names (A3).
+	wantEmail := c["sub"]
+	if c["reader"] == "card" {
+		wantEmail = ""
+	}
+	if got := one("Remote-Email"); got != wantEmail {
+		t.Errorf("%s: Remote-Email %q, want %v for reader %v", what, got, wantEmail, c["reader"])
 	}
 	if jti, _ := c["jti"].(string); len(jti) != 16 {
 		t.Errorf("%s: jti %q is not 96 bits in base64url", what, jti)
@@ -115,6 +122,17 @@ func noAssertion(t *testing.T, what string, rec *httptest.ResponseRecorder) {
 	t.Helper()
 	if v := rec.Result().Header.Values("Remote-Assertion"); len(v) != 0 {
 		t.Errorf("%s: answered %d with Remote-Assertion %q, want none", what, rec.Code, v)
+	}
+}
+
+// wantIdentity checks that an admission carries exactly one of each
+// identity header with the value A3 gives for the kind of reader.
+func wantIdentity(t *testing.T, what string, rec *httptest.ResponseRecorder, user, email, reader string) {
+	t.Helper()
+	for h, v := range map[string]string{"Remote-User": user, "Remote-Email": email, "Remote-Reader": reader} {
+		if got := rec.Header().Values(h); len(got) != 1 || got[0] != v {
+			t.Errorf("%s: %s = %q, want exactly %q", what, h, got, v)
+		}
 	}
 }
 
@@ -135,7 +153,9 @@ func TestAssertionForAPersonAndANetwork(t *testing.T) {
 
 	fixedClock(srv)
 	anon := newClient(t, srv.Handler())
-	c := checkAssertion(t, "a network reader", srv, anon.get("/verify", roleGuard("nd", "")), "nd")
+	rec := anon.get("/verify", roleGuard("nd", ""))
+	wantIdentity(t, "a network reader", rec, "", "", "network")
+	c := checkAssertion(t, "a network reader", srv, rec, "nd")
 	if c["sub"] != "" || c["reader"] != "network" || c["roles"] != "user" {
 		t.Errorf("a network reader's claims = %v", c)
 	}
@@ -144,7 +164,9 @@ func TestAssertionForAPersonAndANetwork(t *testing.T) {
 
 	p := newClient(t, srv.Handler())
 	loginAs(t, p, sender, "user@example.com", nil)
-	c = checkAssertion(t, "a person", srv, p.get("/verify", roleGuard("canteen", "admin")), "canteen")
+	rec = p.get("/verify", roleGuard("canteen", "admin"))
+	wantIdentity(t, "a person", rec, "user@example.com", "user@example.com", "person")
+	c = checkAssertion(t, "a person", srv, rec, "canteen")
 	if c["sub"] != "user@example.com" || c["reader"] != "person" || !strings.Contains(c["roles"].(string), "admin") {
 		t.Errorf("a person's claims = %v", c)
 	}
@@ -164,13 +186,22 @@ func TestAssertionForACard(t *testing.T) {
 	srv, _, admin := cardRolesAdmin(t, "RDH=10.0.0.0/8")
 	withSigner(t, srv)
 	mustAssign(t, srv, store.RoleAssignment{App: "warehouse", Role: "user", Kind: store.AssignNetwork, Ref: "rdh"})
-	_, token := newWarehouseCard(t, srv, admin, "Desk 40", "emergency", "/emergency/start")
+	code, token := newWarehouseCard(t, srv, admin, "Desk 40", "emergency", "/emergency/start")
 	fixedClock(srv)
 	c := newClient(t, srv.Handler())
 	c.scan(token)
-	cl := checkAssertion(t, "a card in its own role", srv, c.get("/verify", warehouseGuard("emergency")), "warehouse")
-	if cl["sub"] != "breakglass:Desk 40" || cl["reader"] != "card" || cl["roles"] != "emergency" {
-		t.Errorf("a card's claims = %v", cl)
+	rec := c.get("/verify", warehouseGuard("emergency"))
+	cl := checkAssertion(t, "a card in its own role", srv, rec, "warehouse")
+	wantSub := "card:" + strconv.FormatInt(code.ID, 10)
+	if cl["sub"] != wantSub || cl["reader"] != "card" || cl["roles"] != "emergency" {
+		t.Errorf("a card's claims = %v, want sub %s", cl, wantSub)
+	}
+	wantCardIdentity(t, "a card in its own role", rec, code.ID)
+	// The card's label stays at the gateway: no header and no claim carries it.
+	for h, v := range rec.Header() {
+		if strings.Contains(strings.Join(v, ","), "Desk 40") {
+			t.Errorf("%s carries the card's label: %q", h, v)
+		}
 	}
 	noAssertion(t, "a card at the person guard", c.get("/verify", personGuard("warehouse", "")))
 }

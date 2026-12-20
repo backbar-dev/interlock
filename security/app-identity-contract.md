@@ -36,8 +36,8 @@ headers from the proxy, and the proxy deletes any copy a client sent:
 
 | Header | Value |
 |---|---|
-| `Remote-User` | The person's email address in lower case, `breakglass:<label>` for a break-glass card, or empty for a request admitted by its network |
-| `Remote-Email` | The same value as `Remote-User` |
+| `Remote-User` | The person's email address in lower case, `card:` and the card's number for a break-glass card, or empty for a request admitted by its network |
+| `Remote-Email` | The person's email address, the same value as `Remote-User`, or empty for a card or a request admitted by its network. A card's label is never sent |
 | `Remote-Roles` | The roles the reader holds in this app, comma-separated with no spaces (`user,admin`), and only roles the app's manifest declares |
 | `Remote-Assertion` | The signed assertion described below, or empty when the provider does not sign |
 | `Remote-Assertion-ML-DSA-87` | The same claims signed with ML-DSA-87 (version 2), or empty when the provider does not sign with ML-DSA-87. An app on version 1 ignores it |
@@ -87,7 +87,7 @@ carries none (C16).
 |---|---|
 | `iss` | The provider's origin, such as `https://auth.example.org`, with no trailing slash |
 | `aud` | The app's name, as the guard names it and the manifest declares it |
-| `sub` | The same value as `Remote-User` and `Remote-Email`, empty for a network reader |
+| `sub` | The same value as `Remote-User`: `card:` and its number for a card, and empty for a network reader |
 | `roles` | The same value as `Remote-Roles` |
 | `reader` | `person`, `network` or `card` |
 | `iat` | The time of signing, in seconds since the epoch |
@@ -168,8 +168,9 @@ same checks:
 5. **Parsing.** The parse is strict. A duplicate key, trailing data, a JSON
    `null`, invalid UTF-8 and a token longer than 8 KiB are refused. A claim
    the app does not know is ignored.
-6. **Binding.** `sub` equals `Remote-User` and `Remote-Email`, and `roles`
-   equals `Remote-Roles`, byte for byte as UTF-8. A claim the assertion lacks
+6. **Binding.** `sub` equals `Remote-User`, and `roles` equals
+   `Remote-Roles`, byte for byte as UTF-8. `Remote-Email` equals `sub` for a
+   `person` and is empty for a `card` or a `network` reader. A claim the assertion lacks
    requires its header to be empty. The kind of reader is taken from the
    `reader` claim, never from a header.
 7. **Modes.** The verifier runs off, in warn mode or in enforce mode. In
