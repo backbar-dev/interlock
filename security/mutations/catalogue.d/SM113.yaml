@@ -9,6 +9,6 @@
   tests:
     - TestTOTPCommandsRecordInTheLedger
   find: |
-    	if err := guard.Wrap(st).DeleteTOTPSecret(ctx, emailAddr); err != nil {
+    	if err := guard.Wrap(st).DeleteTOTPSecret(ctx, account); err != nil {
   replace: |
-    	if err := st.DeleteTOTPSecret(ctx, emailAddr); err != nil || guard == nil {
+    	if err := st.DeleteTOTPSecret(ctx, account); err != nil || guard == nil {

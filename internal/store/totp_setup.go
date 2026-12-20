@@ -81,6 +81,17 @@ func StaffTOTPKey(email string) string {
 	return staffKeyPrefix + url.QueryEscape(email)
 }
 
+// TOTPAccount is the one key under which a person's authenticator is
+// looked up, removed or replaced: the address itself for an administrator
+// (admin true), and StaffTOTPKey for anyone else. The server, the command
+// line and the restore record all name the credential through it.
+func TOTPAccount(email string, admin bool) string {
+	if admin {
+		return email
+	}
+	return StaffTOTPKey(email)
+}
+
 // PruneStaffSetups runs on startup, when the administrator list or app roles
 // may have changed offline. Keep valid codes across ordinary restarts.
 // Collect before calling eligible because it may read the same store.
@@ -148,10 +159,7 @@ type TOTPPending struct {
 
 // Account is the key used for both the credential and its restore record.
 func (p TOTPPending) Account() string {
-	if p.Source == TOTPSourceStaff {
-		return StaffTOTPKey(p.Email)
-	}
-	return p.Email
+	return TOTPAccount(p.Email, p.Source != TOTPSourceStaff)
 }
 
 // SaveTOTPSetupCode stores a setup code, replacing any earlier code for the

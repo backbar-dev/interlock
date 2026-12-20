@@ -41,7 +41,7 @@ func main() {
 	checkConfig := flag.Bool("check-config", false, "load and check the configuration as a start would, without listening, writing the database or sending mail, and exit")
 	checkGuards := flag.String("check-guards", "", "check the Caddy catalogue at `file` (apps/auth/auth.caddy) against the guard contract its first line declares, print any difference, and exit; it needs no settings")
 	totpEnroll := flag.String("totp-enroll", "", "provision a TOTP secret for a sysadmin `email`, print the otpauth URL, and exit")
-	totpRemove := flag.String("totp-remove", "", "remove the stored TOTP secret for a sysadmin `email`, and exit")
+	totpRemove := flag.String("totp-remove", "", "remove the stored TOTP secret for a sysadmin or staff `email`, and exit")
 	genSigningKey := flag.Bool("gen-signing-key", false, "print a new AUTH_SIGNING_KEY (hex) on the first line and its signing-keys.pub line on the second, and exit")
 	genSigningKeyMLDSA87 := flag.Bool("gen-signing-key-ml-dsa-87", false, "print a new AUTH_SIGNING_KEY_ML_DSA_87 (hex) on the first line and its signing-keys-ml-dsa-87.pub line on the second, and exit")
 	initPath := flag.String("init", "", "write a new .env at `path` from an example, with new secrets, and the public signing key to signing-keys.pub beside it, and exit; - writes the .env to stdout, which must not be a terminal")
@@ -373,8 +373,9 @@ func runGenSigningKeyMLDSA87(w, stderr io.Writer) int {
 	return 0
 }
 
-// runTOTPRemove deletes an admin's stored TOTP secret. With TOTP enabled, that
-// admin cannot sign in until re-provisioned.
+// runTOTPRemove deletes a person's stored TOTP secret: an administrator's, or
+// for any other address its staff authenticator (store.TOTPAccount). With
+// TOTP enabled, that person cannot sign in until re-provisioned.
 func runTOTPRemove(rawEmail string) int {
 	emailAddr := strings.ToLower(strings.TrimSpace(rawEmail))
 	cfg, err := config.Load()
@@ -395,7 +396,8 @@ func runTOTPRemove(rawEmail string) int {
 		fmt.Fprintln(os.Stderr, "restore guard:", err)
 		return 1
 	}
-	if err := guard.Wrap(st).DeleteTOTPSecret(ctx, emailAddr); err != nil {
+	account := store.TOTPAccount(emailAddr, contains(cfg.AdminEmails, emailAddr))
+	if err := guard.Wrap(st).DeleteTOTPSecret(ctx, account); err != nil {
 		fmt.Fprintln(os.Stderr, "store:", err)
 		return 1
 	}

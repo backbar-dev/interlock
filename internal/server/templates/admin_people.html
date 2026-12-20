@@ -135,7 +135,19 @@
       <input type="hidden" name="email" value="{{$p.Email}}">
       <input type="hidden" name="account" value="staff">
       <button class="ghost small" type="submit">{{.}}</button>
-    </form>{{end}}</dd></div>{{end}}
+    </form>{{end}}
+    {{with .RemoveAuth}}<details class="confirm">
+      <summary class="rm">{{.}}<span class="vh"> the authenticator of {{$p.Email}}</span></summary>
+      <div class="confirmbody">
+        <p>Removing the authenticator signs {{$p.Email}} out everywhere.</p>
+        <form method="post" action="/admin/totp/remove">
+          <input type="hidden" name="csrf" value="{{$csrf}}">
+          <input type="hidden" name="email" value="{{$p.Email}}">
+          <input type="hidden" name="account" value="staff">
+          <button type="submit" class="danger">{{.}}</button>
+        </form>
+      </div>
+    </details>{{end}}</dd></div>{{end}}
 </dl>
 
 <div class="art art-strip">{{scene "stations-vignette"}}

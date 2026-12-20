@@ -1,0 +1,12 @@
+- id: SM730
+  control: "The -totp-remove command removes a staff member's authenticator."
+  row: G105
+  asvs: V6.3.3
+  file: main.go
+  package: ./
+  tests:
+    - TestTOTPRemoveCoversStaff
+  find: |
+    account := store.TOTPAccount(emailAddr, contains(cfg.AdminEmails, emailAddr))
+  replace: |
+    account := emailAddr

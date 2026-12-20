@@ -32,10 +32,7 @@ func (s *Server) staffAtDoor(ctx context.Context, id *session.Identity) bool {
 // A staff credential and an administrator credential stay distinct
 // across promotion, demotion, restart and rollback.
 func (s *Server) stepAccount(email string) string {
-	if s.policy.Role(email) == authz.RoleAdmin {
-		return email
-	}
-	return store.StaffTOTPKey(email)
+	return store.TOTPAccount(email, s.policy.Role(email) == authz.RoleAdmin)
 }
 
 func (s *Server) staffStepFresh(ctx context.Context, id *session.Identity) bool {

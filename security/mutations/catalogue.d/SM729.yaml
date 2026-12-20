@@ -1,0 +1,13 @@
+- id: SM729
+  control: "An administrator's Remove reaches a staff member's authenticator, so a lost one can be revoked."
+  row: G105
+  asvs: V6.3.3
+  file: internal/server/admin_totp.go
+  package: ./internal/server
+  tests:
+    - TestStaffAuthenticatorRemoveThenReplace
+    - TestStaffAuthenticatorOffboardingThenReadmission
+  find: |
+    return s.store.DeleteTOTPSecret(r.Context(), account)
+  replace: |
+    return s.store.DeleteTOTPSecret(r.Context(), emailAddr)

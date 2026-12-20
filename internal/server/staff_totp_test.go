@@ -118,20 +118,18 @@ func TestStaffAuthenticatorAtHealthApp(t *testing.T) {
 	if other.cookies[session.SessionCookie] == nil || sessionOf(t, srv, other).StaffStep <= 1 {
 		t.Fatal("no new session")
 	}
-	// First enrolment does not confer a staff replacement or recovery path.
-	// A stale form must leave both accounts and both staff sessions alone.
+	// A setup code is for a first authenticator only: replacement follows
+	// removal (TestStaffAuthenticatorRemoveThenReplace). A stale admin-scoped
+	// form must leave both accounts and both staff sessions alone.
 	adminSecret := provisionTOTP(t, srv, pkrAmy)
 	page := issuer.get(personHref(pkrAmy), nil).Body.String()
-	if strings.Contains(page, `action="/admin/totp/remove"`) || strings.Contains(page, `action="/admin/totp/code"`) {
+	if strings.Contains(page, `action="/admin/totp/code"`) {
 		t.Error("staff replacement offered")
 	}
-	for _, scope := range []string{"", "admin", "staff"} {
-		rec := issuer.postForm("/admin/totp/remove", url.Values{
-			"email": {pkrAmy}, "csrf": {extractCSRF(t, page)}, "account": {scope},
-		})
-		if rec.Code != http.StatusBadRequest {
-			t.Errorf("staff removal with scope %q returned %d", scope, rec.Code)
-		}
+	if rec := issuer.postForm("/admin/totp/remove", url.Values{
+		"email": {pkrAmy}, "csrf": {extractCSRF(t, page)}, "account": {"admin"},
+	}); rec.Code != http.StatusBadRequest {
+		t.Errorf("staff removal with scope admin returned %d", rec.Code)
 	}
 	if got, has := storedSecret(t, srv, store.StaffTOTPKey(pkrAmy)); !has || got != secret {
 		t.Error("staff credential changed")
