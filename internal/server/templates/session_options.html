@@ -1,7 +1,7 @@
 {{define "title"}}Sign out{{end}}
 {{define "content"}}
 <h1>Sign out</h1>
-<p class="sub">{{if .Identity}}You are signed in as <strong>{{.Identity}}</strong>. {{end}}You can sign out on this device, or on every device.</p>
+<p class="sub">{{if .Identity}}You are signed in as <strong>{{.Identity}}</strong>.{{if not .BreakGlass}} {{end}}{{end}}{{if not .BreakGlass}}You can sign out on this device, or on every device.{{end}}</p>
 {{template "sign-out-here" .}}
 {{if not .BreakGlass}}<form method="post" action="/_backbar/sign-out" class="secondary">{{template "sign-out-token" .}}{{if .Redirect}}<input type="hidden" name="rd" value="{{.Redirect}}">{{end}}<input type="hidden" name="everywhere" value="1"><button type="submit" class="secondary">Sign out on every device</button></form>
 <p class="hint">If you have lost a device, or think someone else is signed in as you, sign out on every device.</p>{{end}}
