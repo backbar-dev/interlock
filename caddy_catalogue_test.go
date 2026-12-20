@@ -45,7 +45,7 @@ func TestCaddyCataloguesCarryTheAssertion(t *testing.T) {
 	// name alone, so the ML-DSA-87 copy must spell it that way.
 	const copyLineMLDSA = "request_header Remote-Assertion-ML-DSA-87 {http.reverse_proxy.header.Remote-Assertion-Ml-Dsa-87}"
 	stripped := []string{"Remote-Assertion", "Remote-Assertion-ML-DSA-87"}
-	for _, path := range []string{"deploy/standalone/Caddyfile"} {
+	for _, path := range []string{"deploy/auth.caddy", "deploy/standalone/Caddyfile"} {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -121,7 +121,7 @@ func TestCaddyCataloguesKnowBothSessionNames(t *testing.T) {
 		secureMatch = "header Set-Cookie __Host-backbar-session=*"
 		strip       = `header_up Cookie "(^|;)\s*((__Secure-)?vps_auth_session|(__Host-)?backbar-(session|state))\s*=[^;]*" ""`
 	)
-	for _, path := range []string{"deploy/standalone/Caddyfile"} {
+	for _, path := range []string{"deploy/auth.caddy", "deploy/standalone/Caddyfile"} {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -231,7 +231,7 @@ func TestGuardsStripOtherProductsHeadersAndConnection(t *testing.T) {
 		upgradeOK  = "@backbar_upgrade_ok expression " + joined
 		notUpgrade = "@backbar_no_upgrade not expression " + joined
 	)
-	for _, path := range []string{"deploy/standalone/Caddyfile"} {
+	for _, path := range []string{"deploy/auth.caddy", "deploy/standalone/Caddyfile"} {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
