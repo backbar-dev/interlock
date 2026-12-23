@@ -28,6 +28,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -49,6 +50,7 @@ type DB interface {
 	MarkIncomplete(ctx context.Context, at time.Time, gen int64) error
 	OwedRemovals(ctx context.Context) ([]string, error)
 	SetOwedRemovals(ctx context.Context, owed []string) error
+	HoldsRemoved(ctx context.Context, g store.RemovedGrant) (bool, error)
 }
 
 // State is the guard's copy outside the backups.
@@ -192,39 +194,69 @@ func standing(entries []Entry) []Entry {
 	return out
 }
 
-// reach is how far the ledger provably reaches for lineage: the time of
-// the last line of the unbroken run of its numbers from the lowest one
-// opened, and whether a line is missing or unreadable after it (a number
-// that the opened lines skip, or one an unopened line carries in clear).
-func reach(opened, raw []Entry, lineage string) (time.Time, int64, bool) {
+// span is what the ledger holds of one lineage: the first line opened, the
+// last of the unbroken run of numbers from it, and whether a line is missing
+// or unreadable after that (a number that the opened lines skip, or one an
+// unopened line carries in clear).
+type span struct {
+	first, last Entry
+	found, gap  bool
+}
+
+func spanOf(opened, raw []Entry, lineage string) span {
 	have := map[int64]Entry{}
-	lowest := int64(-1)
+	var s span
 	for _, e := range opened {
 		if e.Lineage != lineage || e.Seq <= 0 {
 			continue
 		}
 		have[e.Seq] = e
-		if lowest < 0 || e.Seq < lowest {
-			lowest = e.Seq
+		if !s.found || e.Seq < s.first.Seq {
+			s.first, s.found = e, true
 		}
 	}
-	if lowest < 0 {
-		return time.Time{}, 0, false
+	if !s.found {
+		return s
 	}
-	last := lowest
+	s.last = s.first
 	for {
-		if _, ok := have[last+1]; !ok {
+		next, ok := have[s.last.Seq+1]
+		if !ok {
 			break
 		}
-		last++
+		s.last = next
 	}
-	highest := last
-	for _, e := range append(append([]Entry{}, opened...), raw...) {
-		if e.Lineage == lineage && e.Seq > highest {
-			highest = e.Seq
+	for _, list := range [][]Entry{opened, raw} {
+		for _, e := range list {
+			s.gap = s.gap || e.Lineage == lineage && e.Seq > s.last.Seq
 		}
 	}
-	return time.Unix(have[last].At, 0), last, highest > last
+	return s
+}
+
+// lacksStart reports whether lines before the first may be missing that a
+// database at generation from needs: numbers begin at 1, and the first line
+// held is neither the first nor older than from.
+func (s span) lacksStart(from int64) bool {
+	return s.found && s.first.Seq > 1 && s.first.Gen >= from
+}
+
+// lostStart reports whether the first lines are missing though they were too
+// young to be pruned: Prune leaves one line older than ledgerKeep before the
+// lines it keeps.
+func (s span) lostStart(now time.Time) bool {
+	return s.found && s.first.Seq > 1 && s.first.At >= now.Add(-ledgerKeep).Unix()
+}
+
+// lineagesOf are the lineages the lines belong to, in order.
+func lineagesOf(raw []Entry) []string {
+	var out []string
+	for _, e := range raw {
+		if !slices.Contains(out, e.Lineage) {
+			out = append(out, e.Lineage)
+		}
+	}
+	return out
 }
 
 // UpTo counts the entries a partial record reaches to: those numbered no
@@ -279,6 +311,8 @@ type Guard struct {
 	// of the entries Replay has gone through since: Settle moves past them.
 	whole  bool
 	madeTo map[string]int64
+	// restored is set by Check when it took the database as restored.
+	restored bool
 }
 
 // RequireMountPoint refuses a RESTORE_GUARD_DIR that is not a mount point of
@@ -578,7 +612,7 @@ func Open(dir string, db DB, now func() time.Time) *Guard {
 func (g *Guard) usable() bool { return g.dir != "" && g.dirErr == nil }
 
 // Prune drops the ledger's entries older than ledgerKeep. Only the gateway's
-// start calls it: a command run beside a running gateway must not rewrite a
+// start calls it, once it has answered a restore: a command run beside a running gateway must not rewrite a
 // file the gateway appends to.
 func (g *Guard) Prune() {
 	if !g.usable() {
@@ -679,7 +713,7 @@ func (g *Guard) Check(ctx context.Context) (Verdict, []Entry, error) {
 		return Verdict{}, nil, err
 	}
 	g.row = row
-	g.whole, g.madeTo = false, nil
+	g.whole, g.madeTo, g.restored = false, nil, false
 	g.mergeIncomplete(row)
 	v := judge(row, g.st, g.usable(), g.db.Created())
 	if !v.Restored || !g.usable() {
@@ -692,11 +726,11 @@ func (g *Guard) Check(ctx context.Context) (Verdict, []Entry, error) {
 		v.Known = false
 		return v, nil, nil
 	}
+	g.restored = true
 	if bad > 0 {
 		slog.Warn(LogSkipped, "lines", bad)
 	}
-	v = g.scope(ctx, v, row, entries, raw, bad)
-	_, _, gap := reach(entries, raw, v.Lineage)
+	v, gap := g.scope(ctx, v, row, entries, raw, bad)
 	g.whole = bad == 0 && !gap
 	return v, selectEntries(entries, v), nil
 }
@@ -711,8 +745,9 @@ func (g *Guard) Check(ctx context.Context) (Verdict, []Entry, error) {
 // holds none. It is partial (the email says how far it reached, and never
 // that nothing was removed) when it came from elsewhere (another lineage
 // than the directory's own), when a line is missing or unreadable, or when
-// any line could not be read or opened.
-func (g *Guard) scope(ctx context.Context, v Verdict, row *store.RestoreGuardRow, entries, raw []Entry, bad int) Verdict {
+// any line could not be read or opened. A record that lacks its first lines
+// reaches no further than the backup. It reports whether a line is missing.
+func (g *Guard) scope(ctx context.Context, v Verdict, row *store.RestoreGuardRow, entries, raw []Entry, bad int) (Verdict, bool) {
 	if !v.Known && (row == nil || row.Lineage == "") {
 		lineages := map[string]bool{}
 		for _, e := range entries {
@@ -725,14 +760,28 @@ func (g *Guard) scope(ctx context.Context, v Verdict, row *store.RestoreGuardRow
 		}
 	}
 	if !v.Known {
-		return v
+		return v, false
 	}
-	at, last, gap := reach(entries, raw, v.Lineage)
-	if at.IsZero() {
+	run := spanOf(entries, raw, v.Lineage)
+	if !run.found {
 		v.Known = false
-		return v
+		return v, false
 	}
-	v.ReachesTo, v.ReachSeq = at, last
+	v.ReachesTo, v.ReachSeq = time.Unix(run.last.At, 0), run.last.Seq
+	gap := run.gap
+	if run.lacksStart(v.From) {
+		gap = true
+		// Nothing says how much of the time after the backup is lost.
+		v.ReachSeq = run.first.Seq - 1
+		switch ev, err := g.db.ListAdminEvents(ctx, 1, 0); {
+		case !v.BackupAt.IsZero():
+			v.ReachesTo = v.BackupAt
+		case err == nil && len(ev) == 1:
+			v.ReachesTo = ev[0].CreatedAt
+		default:
+			v.ReachesTo = time.Time{} // not known: the email says so
+		}
+	}
 	v.Partial = g.st == nil || g.st.Lineage != v.Lineage || !v.Since.IsZero() || gap || bad > 0
 	// A removal made unrecorded at or after the restored database's
 	// generation: the record reaches no further than the first such.
@@ -742,7 +791,7 @@ func (g *Guard) scope(ctx context.Context, v Verdict, row *store.RestoreGuardRow
 			v.ReachesTo = since
 		}
 	}
-	return v
+	return v, gap
 }
 
 // mergeIncomplete takes up a mark of an incomplete record that the
@@ -842,6 +891,11 @@ func (g *Guard) Settle(ctx context.Context, restoredAt time.Time) error {
 	}
 	if old != nil && old.Lineage == st.Lineage && old.Gen > st.Gen {
 		st.Gen = old.Gen
+	}
+	if !g.restored {
+		if err := dropUnfinished(g.dir); err != nil {
+			slog.Error(LogUnusable, "dir", g.dir, "err", err)
+		}
 	}
 	made := g.madeTo[st.Lineage]
 	if g.st == nil {

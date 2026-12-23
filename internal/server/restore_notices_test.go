@@ -19,6 +19,7 @@ import (
 type downSender struct {
 	mu    sync.Mutex
 	down  bool
+	mute  bool // takes each message and does not say so
 	tries int
 	sent  []email.Message
 }
@@ -29,6 +30,9 @@ func (d *downSender) Send(_ context.Context, m email.Message) error {
 	d.tries++
 	if d.down {
 		return errors.New("no route to host")
+	}
+	if d.mute {
+		return fmt.Errorf("timed out: %w", email.ErrUnconfirmed)
 	}
 	d.sent = append(d.sent, m)
 	return nil
@@ -257,5 +261,70 @@ func TestOwedRemovalTakesEffectWhenMade(t *testing.T) {
 	}
 	if owed, _ := w.st.OwedRemovals(ctx); len(owed) != 1 || owed[0] != "not a removal" {
 		t.Errorf("still owed: %q", owed)
+	}
+}
+
+// TestRestoreNoticeUnconfirmed: a mail server that takes the message and does
+// not say so is given it three times, and Home does not say that the email
+// was not sent.
+func TestRestoreNoticeUnconfirmed(t *testing.T) {
+	ctx := context.Background()
+	srv, _ := testServer(t)
+	d := &downSender{down: true}
+	srv.sender = d
+	start := srv.now()
+	clock := start
+	srv.now = func() time.Time { return clock }
+	queueNotices(t, srv, start, "admin@example.com")
+	round := func() {
+		clock = clock.Add(time.Hour)
+		srv.sendRestoreNotices(ctx)
+	}
+	round()
+	round()
+	d.down, d.mute = false, true
+	round()
+	item := func(title, detail string) {
+		t.Helper()
+		items := srv.restoreNoticeItems(ctx)
+		if len(items) != 1 || items[0].Title != fmt.Sprintf(title, "admin@example.com") || items[0].Detail != fmt.Sprintf(detail, srv.noticeStamp(start)) {
+			t.Errorf("Home says %+v", items)
+		}
+	}
+	item(msgWaitRestoreUnsureTitle, msgWaitRestoreTrying)
+	for range 80 {
+		round()
+	}
+	if tries, _ := d.counts(); tries != 2+restoreNoticeUnconfirmed {
+		t.Errorf("%d attempts, want two refused and %d without an answer", tries, restoreNoticeUnconfirmed)
+	}
+	item(msgWaitRestoreUnsureTitle, msgWaitRestoreUnsure)
+}
+
+// TestRestoreNoticeAfterAClockCorrection: a date set while the clock was
+// ahead does not hold the email back, and attempts still end.
+func TestRestoreNoticeAfterAClockCorrection(t *testing.T) {
+	ctx := context.Background()
+	srv, _ := testServer(t)
+	d := &downSender{down: true}
+	srv.sender = d
+	right := srv.now()
+	queueNotices(t, srv, right.Add(300*24*time.Hour), "admin@example.com")
+	clock := right
+	srv.now = func() time.Time { return clock }
+	srv.sendRestoreNotices(ctx)
+	if tries, _ := d.counts(); tries != 1 {
+		t.Fatalf("%d attempts once the clock was right, want one", tries)
+	}
+	srv.sendRestoreNotices(ctx)
+	if tries, _ := d.counts(); tries != 1 {
+		t.Fatal("the wait after an attempt was not kept")
+	}
+	for range 200 {
+		clock = clock.Add(time.Hour)
+		srv.sendRestoreNotices(ctx)
+	}
+	if tries, _ := d.counts(); tries != restoreNoticeTries {
+		t.Errorf("%d attempts, want %d", tries, restoreNoticeTries)
 	}
 }

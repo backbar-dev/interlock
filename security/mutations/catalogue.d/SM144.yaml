@@ -9,6 +9,6 @@
   tests:
     - TestGapMakesTheRecordPartial
   find: |
-    	return time.Unix(have[last].At, 0), last, highest > last
+    			s.gap = s.gap || e.Lineage == lineage && e.Seq > s.last.Seq
   replace: |
-    	return time.Unix(have[last].At, 0), last, false
+    			s.gap = s.gap || e.Lineage == lineage && e.Seq < 0

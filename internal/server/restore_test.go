@@ -36,6 +36,8 @@ type restoreWorld struct {
 	sender *captureSender
 	// wire changes the server before it checks for a restore, when set.
 	wire func(*Server)
+	// db is the database the guard uses, when set.
+	db func(*store.SQLite) restoreguard.DB
 }
 
 func newRestoreWorld(t *testing.T) *restoreWorld {
@@ -58,12 +60,24 @@ func newRestoreWorld(t *testing.T) *restoreWorld {
 
 func (w *restoreWorld) start() {
 	w.t.Helper()
+	if err := w.tryStart(); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+// tryStart starts the gateway, and returns why it refused to serve.
+func (w *restoreWorld) tryStart() error {
+	w.t.Helper()
 	st, err := store.OpenSQLite(w.dbPath)
 	if err != nil {
 		w.t.Fatal(err)
 	}
 	w.st = st
-	w.g = restoreguard.Open(w.dir, st, time.Now)
+	var db restoreguard.DB = st
+	if w.db != nil {
+		db = w.db(st)
+	}
+	w.g = restoreguard.Open(w.dir, db, time.Now)
 	w.sender = newCaptureSender()
 	srv, err := New(w.cfg, w.g.Wrap(st), w.sender)
 	if err != nil {
@@ -75,10 +89,8 @@ func (w *restoreWorld) start() {
 	if w.wire != nil {
 		w.wire(srv)
 	}
-	if err := srv.GuardRestores(context.Background(), w.g); err != nil {
-		w.t.Fatal(err)
-	}
 	w.srv = srv
+	return srv.GuardRestores(context.Background(), w.g)
 }
 
 func (w *restoreWorld) stop() {
@@ -106,6 +118,13 @@ func (w *restoreWorld) backup() string {
 func (w *restoreWorld) restore(path string) {
 	w.t.Helper()
 	w.stop()
+	w.putBack(path)
+	w.start()
+}
+
+// putBack puts the backup at path in place of a stopped gateway's database.
+func (w *restoreWorld) putBack(path string) {
+	w.t.Helper()
 	for _, s := range []string{"", "-wal", "-shm"} {
 		os.Remove(w.dbPath + s)
 	}
@@ -116,7 +135,6 @@ func (w *restoreWorld) restore(path string) {
 	if err := os.WriteFile(w.dbPath, data, 0o600); err != nil {
 		w.t.Fatal(err)
 	}
-	w.start()
 }
 
 func (w *restoreWorld) restoreEvents() int {

@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM742
+  control: "A mail server that takes the email without confirming it is given it three times at most."
+  row: G87
+  asvs: V7.4.1
+  file: internal/server/restore_notices.go
+  package: ./internal/server
+  tests:
+    - TestRestoreNoticeUnconfirmed
+  find: |
+    		(unconfirmed && n.Unconfirmed+1 >= restoreNoticeUnconfirmed)
+  replace: |
+    		(unconfirmed && n.Tries < 0 && n.Unconfirmed+1 >= restoreNoticeUnconfirmed)

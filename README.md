@@ -924,12 +924,18 @@ The gateway keeps that email in its database until it has been sent. It tries
 again after a minute, then at growing intervals up to an hour, for three days,
 and carries on after a restart. While an email has not been sent, the gateway's
 Home page says so, and it says so for a month after the gateway stops trying.
-An email is sent twice only if the gateway stops between the mail server
-accepting it and the gateway recording that.
+An email can arrive twice if the gateway stops between the mail server
+accepting it and the gateway recording that. It can also arrive more than once
+if the mail server accepts it and does not say so. After three attempts that
+end that way, the gateway stops trying, and its Home page says that it cannot
+tell whether the email arrived.
 
 A removal that the gateway cannot repeat is named in its log and kept in the
 database as owed. The gateway tries it again at each start and every minute
-until it is made.
+until it is made. An owed removal leaves alone any access that has been given
+again since. When the gateway makes an owed removal of a passkey or a card, or
+suspends a person, it ends the sessions that began with that passkey or card,
+or that belong to that person.
 
 When the platform restores the gateway, it stops the gateway, restores the
 volume, runs `-after-restore`, and starts the gateway again:
@@ -996,7 +1002,9 @@ The detection has these limits:
 pending and whether every removal the gateway has recorded holds in the
 database. It looks in the database for what each removal took away, and passes
 as soon as the gateway has answered a restore correctly, however old the backup
-is. Access given again after its removal does not fail it, unless it was given
+is. It checks every lineage in the record for gaps, and fails if it finds one.
+The gateway keeps each line of the record, readable or not, for 400 days.
+Access given again after its removal does not fail it, unless it was given
 again in the same second. It fails while a removal is owed. It cannot look for
 a suspension older than a year, because the admin log that shows when access
 was restored is kept for a year. With no removal recorded, it exits 0 and says

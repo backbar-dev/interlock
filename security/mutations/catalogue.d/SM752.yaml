@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM752
+  control: "An owed removal of a card ends its sessions."
+  row: G87
+  asvs: V7.4.1
+  file: internal/server/restore.go
+  package: ./internal/server
+  tests:
+    - TestOwedRemovalsArePaidAtAStart
+  find: |
+    		for _, id := range o.Cards {
+  replace: |
+    		for _, id := range o.Cards[:0] {

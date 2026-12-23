@@ -4,12 +4,15 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"mime/quotedprintable"
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -32,6 +35,10 @@ type SMTPSender struct {
 	Username string
 	Password string
 	From     string
+
+	// roots are the authorities a test's relay is signed by; the system's when
+	// nil.
+	roots *x509.CertPool
 }
 
 // Send delivers a single message over an authenticated, TLS-protected channel.
@@ -41,7 +48,7 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) error {
 		return err
 	}
 	addr := fmt.Sprintf("%s:%d", s.Host, s.Port)
-	tlsCfg := &tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12}
+	tlsCfg := &tls.Config{ServerName: s.Host, RootCAs: s.roots, MinVersion: tls.VersionTLS12}
 
 	// Every step of the exchange is bounded by the context: the dial honours
 	// cancellation, the connection carries an absolute deadline, and a cancel
@@ -117,10 +124,23 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) error {
 		return fmt.Errorf("smtp write: %w", err)
 	}
 	if err := wc.Close(); err != nil {
-		return fmt.Errorf("smtp data close: %w", err)
+		var refused *textproto.Error
+		if errors.As(err, &refused) {
+			return fmt.Errorf("smtp data close: %w", err)
+		}
+		return fmt.Errorf("smtp data close: %w: %w", ErrUnconfirmed, err)
 	}
-	return client.Quit()
+	// The relay has the message now, so nothing after this is a failure to
+	// send it. QUIT is a courtesy, with a short wait of its own.
+	if soon := time.Now().Add(smtpQuitTimeout); soon.Before(deadline) {
+		_ = conn.SetDeadline(soon)
+	}
+	_ = client.Quit()
+	return nil
 }
+
+// smtpQuitTimeout bounds the wait for a relay's answer to QUIT.
+const smtpQuitTimeout = 2 * time.Second
 
 // BuildMIME is the message as SMTPSender writes it after DATA: headers,
 // sanitised, and the text and HTML parts. Another transport, such as a

@@ -61,7 +61,9 @@ When the gateway finds that its database has been restored from a backup, it
 signs everyone out, cancels every code and open invitation, repeats the
 removals made since the backup, and emails the sysadmins. If an email cannot
 be sent, the gateway keeps it and tries again for three days, and its Home page
-says that the email has not been sent. The record's
+says that the email has not been sent. If the mail server takes the email three
+times without confirming it, the gateway stops trying, and its Home page says
+that it cannot tell whether the email arrived. The record's
 lines are sealed, and the platform copies them off the server with its logs,
 so that a rebuilt host can repeat them too; the email says how far the copy
 reached, and asks the sysadmins to repeat any removal made after then.

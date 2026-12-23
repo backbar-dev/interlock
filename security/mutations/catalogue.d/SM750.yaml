@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM750
+  control: "An owed removal leaves alone what was given again."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/replay.go
+  package: ./internal/restoreguard
+  tests:
+    - TestOwedRemovalSparesWhatWasGivenAgain
+  find: |
+    		if !held {
+  replace: |
+    		if !held && r.At < 0 {

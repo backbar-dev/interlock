@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS restore_notices (
 	tries     INTEGER NOT NULL DEFAULT 0,
 	next_at   INTEGER NOT NULL,
 	failed    INTEGER NOT NULL DEFAULT 0,
-	stopped   INTEGER NOT NULL DEFAULT 0
+	stopped   INTEGER NOT NULL DEFAULT 0,
+	unconfirmed INTEGER NOT NULL DEFAULT 0
 );
 `
 
@@ -35,6 +36,9 @@ type RestoreNotice struct {
 	// Failed is set once an attempt has failed, and Stopped once no more
 	// will be made.
 	Failed, Stopped bool
+	// Unconfirmed counts the attempts after which the mail server may have
+	// the message, because it had been given and no answer came.
+	Unconfirmed int
 }
 
 // RestoreNoticeStore holds the emails about the latest restore.
@@ -48,9 +52,10 @@ type RestoreNoticeStore interface {
 	// ClaimRestoreNotice counts an attempt and puts the next one at next,
 	// before the attempt is made.
 	ClaimRestoreNotice(ctx context.Context, id int64, next time.Time) error
-	// FailRestoreNotice records that an attempt failed, and with stop that no
-	// more will be made.
-	FailRestoreNotice(ctx context.Context, id int64, stop bool) error
+	// FailRestoreNotice records that an attempt failed, with unconfirmed that
+	// the mail server may have the message, and with stop that no more
+	// attempts will be made.
+	FailRestoreNotice(ctx context.Context, id int64, unconfirmed, stop bool) error
 	// DropRestoreNotice deletes a notice, once it has been sent or is no
 	// longer wanted.
 	DropRestoreNotice(ctx context.Context, id int64) error
@@ -79,7 +84,7 @@ func (s *SQLite) QueueRestoreNotices(ctx context.Context, ns []RestoreNotice, at
 
 // RestoreNotices returns every notice held (see RestoreNoticeStore).
 func (s *SQLite) RestoreNotices(ctx context.Context) ([]RestoreNotice, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, address, subject, text, html, queued_at, tries, next_at, failed, stopped FROM restore_notices ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, address, subject, text, html, queued_at, tries, next_at, failed, stopped, unconfirmed FROM restore_notices ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +93,7 @@ func (s *SQLite) RestoreNotices(ctx context.Context) ([]RestoreNotice, error) {
 	for rows.Next() {
 		var n RestoreNotice
 		var queued, next int64
-		if err := rows.Scan(&n.ID, &n.Address, &n.Subject, &n.Text, &n.HTML, &queued, &n.Tries, &next, &n.Failed, &n.Stopped); err != nil {
+		if err := rows.Scan(&n.ID, &n.Address, &n.Subject, &n.Text, &n.HTML, &queued, &n.Tries, &next, &n.Failed, &n.Stopped, &n.Unconfirmed); err != nil {
 			return nil, err
 		}
 		n.QueuedAt, n.NextAt = time.Unix(queued, 0), time.Unix(next, 0)
@@ -104,8 +109,8 @@ func (s *SQLite) ClaimRestoreNotice(ctx context.Context, id int64, next time.Tim
 }
 
 // FailRestoreNotice records a failed attempt (see RestoreNoticeStore).
-func (s *SQLite) FailRestoreNotice(ctx context.Context, id int64, stop bool) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE restore_notices SET failed = 1, stopped = MAX(stopped, ?) WHERE id = ?`, stop, id)
+func (s *SQLite) FailRestoreNotice(ctx context.Context, id int64, unconfirmed, stop bool) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE restore_notices SET failed = 1, unconfirmed = unconfirmed + ?, stopped = MAX(stopped, ?) WHERE id = ?`, unconfirmed, stop, id)
 	return err
 }
 

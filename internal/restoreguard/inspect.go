@@ -104,12 +104,25 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 		// the database as restored.
 		unapplied = len(selectEntries(entries, v))
 		add(MsgCheckUnapplied, unapplied)
-		if at, _, gap := reach(entries, raw, v.Lineage); v.Known && !at.IsZero() {
-			add(MsgCheckReaches, stamp(at))
-			if gap {
+		if s := spanOf(entries, raw, v.Lineage); v.Known && s.found {
+			add(MsgCheckReaches, stamp(time.Unix(s.last.At, 0)))
+			if s.gap {
 				add(MsgCheckGap)
 				gaps = true
 			}
+			if s.lacksStart(v.From) || s.lostStart(time.Now()) {
+				add(MsgCheckGapStart)
+				gaps = true
+			}
+		}
+	}
+	// A restore starts a new lineage on a new server, and the removals of the
+	// earlier ones are recorded under theirs.
+	for _, l := range lineagesOf(raw) {
+		if s := spanOf(entries, raw, l); l != v.Lineage && (s.gap || s.lostStart(time.Now())) {
+			add(MsgCheckGapEarlier)
+			gaps = true
+			break
 		}
 	}
 	if bad > 0 {

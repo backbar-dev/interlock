@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -73,28 +74,45 @@ func (s *Server) GuardRestores(ctx context.Context, g *restoreguard.Guard) error
 
 // makeOwedRemovals makes the removals that a restore called for and that
 // could not be made then, and has them take effect as the restore did: the
-// cached role data is forgotten, and the sessions of an address whose access
-// or authenticator was taken away end.
+// cached role data is forgotten, and the sessions of a passkey or card taken
+// away, and of an address whose access or authenticator was, end first.
 func (s *Server) makeOwedRemovals(ctx context.Context, g *restoreguard.Guard) {
-	made, err := g.RetryOwed(ctx)
+	made, err := g.RetryOwed(ctx, func(o restoreguard.Owed, remove func() error) error {
+		var keys []string
+		var ends []func(*store.Session) bool
+		for _, id := range o.Passkeys {
+			keys = append(keys, passkeyKey(id))
+		}
+		for _, id := range o.Cards {
+			keys = append(keys, cardKey(id))
+		}
+		for _, k := range keys {
+			ends = append(ends, sessionsForKey(k))
+		}
+		switch o.Kind {
+		case restoreguard.KindSuspend, restoreguard.KindGuest, restoreguard.KindAuthenticator:
+			if len(o.Args) > 0 {
+				key := standingKey(o.Args[0])
+				keys, ends = append(keys, key), append(ends, matchPerson(key))
+			}
+		}
+		if len(keys) == 0 {
+			return remove()
+		}
+		return s.revokeAnd(ctx, keys, func(x *store.Session) bool {
+			return slices.ContainsFunc(ends, func(match func(*store.Session) bool) bool { return match(x) })
+		}, s.now(), remove)
+	})
 	if err != nil {
 		slog.Error(restoreguard.LogWrite, "err", logErr(err))
 	}
 	if len(made) == 0 {
 		return
 	}
-	now := s.now()
 	s.forgetRoles()
-	s.markGroupsChanged(now)
+	s.markGroupsChanged(s.now())
 	for _, e := range made {
 		slog.Warn(restoreguard.LogOwed, "kind", logValue(e.Kind))
-		switch e.Kind {
-		case restoreguard.KindSuspend, restoreguard.KindGuest, restoreguard.KindAuthenticator:
-			key := standingKey(e.Args[0])
-			if err := s.revokeAnd(ctx, []string{key}, matchPerson(key), now, nil); err != nil {
-				slog.Error(restoreguard.LogWrite, "err", logErr(err))
-			}
-		}
 	}
 }
 
@@ -173,7 +191,7 @@ func (s *Server) restoreParas(v restoreguard.Verdict, backupAt time.Time, voided
 		p = append(p, fmt.Sprintf(restoreguard.MsgEmailBackupAfter, s.noticeStamp(backupAt)))
 	}
 	switch {
-	case !v.Known:
+	case !v.Known, v.Partial && v.ReachesTo.IsZero():
 		p = append(p, restoreguard.MsgEmailNoRecord)
 	case v.Partial:
 		// Only the removals up to where the record provably reaches; the

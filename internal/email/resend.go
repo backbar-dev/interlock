@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"time"
 )
 
@@ -58,7 +59,14 @@ func (s *ResendSender) Send(ctx context.Context, msg Message) error {
 	if client == nil {
 		client = &http.Client{Timeout: 15 * time.Second}
 	}
+	written := false
+	req = req.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		WroteRequest: func(i httptrace.WroteRequestInfo) { written = i.Err == nil },
+	}))
 	resp, err := client.Do(req)
+	if err != nil && written {
+		return fmt.Errorf("resend send: %w: %w", ErrUnconfirmed, err)
+	}
 	if err != nil {
 		return fmt.Errorf("resend send: %w", err)
 	}

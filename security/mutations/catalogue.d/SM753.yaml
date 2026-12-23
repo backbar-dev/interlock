@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM753
+  control: "An owed suspension, guest or authenticator removal ends the person's sessions."
+  row: G87
+  asvs: V7.4.1
+  file: internal/server/restore.go
+  package: ./internal/server
+  tests:
+    - TestOwedRemovalsArePaidAtAStart
+  find: |
+    			if len(o.Args) > 0 {
+  replace: |
+    			if len(o.Args) > 9 {

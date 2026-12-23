@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM743
+  control: "No wait for the email about a restore is longer than an hour."
+  row: G87
+  asvs: V7.4.1
+  file: internal/server/restore_notices.go
+  package: ./internal/server
+  tests:
+    - TestRestoreNoticeAfterAClockCorrection
+  find: |
+    	return wait > 0 && wait <= restoreNoticeGap
+  replace: |
+    	return wait > 0
