@@ -238,6 +238,7 @@ func TestTheFileIsWhole(t *testing.T) {
 		"authenticator": `"k":"authenticator","a":["ana@example.com","p:3ff8622e8d65b12d5f31295301b0036c"]`,
 		"suspend":       `"k":"suspend","a":["cy@example.com"]`,
 		"checkpoint":    `"k":"checkpoint"}`,
+		"unrecorded":    `"k":"unrecorded","a":["4102444800","<generation>"]`,
 		"accepted":      `"k":"accepted","a":["line:8d6fe2be857d79d0d33a2a45722deb32:1","lines:<lineage>:1-1","unrecorded:4102444800:<generation>"]`,
 	} {
 		if !strings.Contains(d.Guard.Removals[kind], want) || !strings.Contains(d.Guard.Removals[kind], `"s":"sealed({`) {
@@ -246,10 +247,11 @@ func TestTheFileIsWhole(t *testing.T) {
 	}
 	// The questions about a restore are among the answers.
 	for question, want := range map[string]string{
-		"the check after a restore passes with access given again after its removal":              "yes",
-		"the check after a restore passes with access held from before its removal":               "no",
-		"the check after a restore passes with the first line of the record missing":              "no",
-		"the check after a restore passes with the first line of the record missing and accepted": "yes",
+		"the check after a restore passes with access given again after its removal":                                   "yes",
+		"the check after a restore passes with access held from before its removal":                                    "no",
+		"the check after a restore passes with the first line of the record missing":                                   "no",
+		"the check after a restore passes with the first line of the record missing and accepted":                      "yes",
+		"the check after a restore passes with the first line of the record missing and accepted for another database": "no",
 	} {
 		if d.Answers[question] != want {
 			t.Errorf("%s: %q, want %s", question, d.Answers[question], want)

@@ -20,6 +20,7 @@ type downSender struct {
 	mu    sync.Mutex
 	down  bool
 	mute  bool // takes each message and does not say so
+	stop  bool // the gateway stops in the middle of the next attempt
 	tries int
 	sent  []email.Message
 }
@@ -28,6 +29,10 @@ func (d *downSender) Send(_ context.Context, m email.Message) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.tries++
+	if d.stop {
+		d.stop = false
+		panic("stopped")
+	}
 	if d.down {
 		return errors.New("no route to host")
 	}
@@ -62,6 +67,41 @@ func held(t *testing.T, srv *Server) []store.RestoreNotice {
 		t.Fatal(err)
 	}
 	return ns
+}
+
+// TestRestoreNoticeAfterAStopInTheMiddle: an attempt is counted before it is
+// made, so a gateway that stops before it knows the result does not try again
+// at once when it is started.
+func TestRestoreNoticeAfterAStopInTheMiddle(t *testing.T) {
+	ctx := context.Background()
+	w := newRestoreWorld(t)
+	w.cfg.AdminEmails = []string{"admin@example.com"}
+	mail := &downSender{stop: true}
+	w.wire = func(s *Server) { s.sender = mail }
+	w.stop()
+	w.start()
+	clock := time.Now()
+	w.srv.now = func() time.Time { return clock }
+	queueNotices(t, w.srv, clock, "admin@example.com")
+	func() {
+		defer func() { _ = recover() }()
+		w.srv.sendRestoreNotices(ctx)
+	}()
+	if tries, sent := mail.counts(); tries != 1 || sent != 0 {
+		t.Fatalf("%d attempts and %d emails before the stop", tries, sent)
+	}
+	w.stop()
+	w.start()
+	w.srv.now = func() time.Time { return clock }
+	w.srv.sendRestoreNotices(ctx)
+	if tries, _ := mail.counts(); tries != 1 {
+		t.Fatalf("%d attempts, want none at once after the start", tries)
+	}
+	clock = clock.Add(2 * time.Minute)
+	w.srv.sendRestoreNotices(ctx)
+	if tries, sent := mail.counts(); tries != 2 || sent != 1 {
+		t.Errorf("%d attempts and %d emails, want the second to be sent", tries, sent)
+	}
 }
 
 // TestRestoreNoticeIsKeptUntilSent: the email about a restore outlives a

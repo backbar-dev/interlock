@@ -198,10 +198,10 @@ func TestAppendStartsALine(t *testing.T) {
 	}
 }
 
-// TestInterruptedAppendIsDropped: a gateway stopped in the middle of writing
-// a line made no removal, so its next start drops the part, and the check
-// holds. A whole line without its end is kept.
-func TestInterruptedAppendIsDropped(t *testing.T) {
+// TestCutShortLastLineIsAGap: a last line that was cut short stays in the
+// ledger, and fails the check until it is accepted. A whole line without its
+// end is read.
+func TestCutShortLastLineIsAGap(t *testing.T) {
 	e := newEnv(t)
 	e.kr = testKeyring(t)
 	e.start()
@@ -212,7 +212,11 @@ func TestInterruptedAppendIsDropped(t *testing.T) {
 	whole := bytes.TrimSpace(e.ledgerFile())
 	copyLedger(t, append(append([]byte{}, whole...), "\n{\"l\":\"x"...), e.dir)
 	e.start()
-	e.wantHolds(true, "after an interrupted append")
+	if r := e.inspect(); !r.GapOnly || len(r.Gaps) != 1 {
+		t.Errorf("with a last line cut short: %+v", r)
+	}
+	e.accept()
+	e.wantHolds(true, "once accepted")
 	e.stop()
 	copyLedger(t, bytes.TrimSpace(e.ledgerFile()), e.dir)
 	n := len(bytes.Split(e.ledgerFile(), []byte("\n")))

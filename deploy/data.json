@@ -327,6 +327,10 @@
         "name TEXT PRIMARY KEY",
         "first_run INTEGER NOT NULL"
       ],
+      "table restore_accepted": [
+        "name TEXT PRIMARY KEY",
+        "at INTEGER NOT NULL"
+      ],
       "table restore_guard": [
         "id INTEGER PRIMARY KEY CHECK (id = 1)",
         "lineage TEXT NOT NULL",
@@ -538,6 +542,7 @@
       "CREATE TABLE IF NOT EXISTS card_scan_logos",
       "CREATE TABLE IF NOT EXISTS restore_guard",
       "CREATE TABLE IF NOT EXISTS restore_owed",
+      "CREATE TABLE IF NOT EXISTS restore_accepted",
       "CREATE TABLE IF NOT EXISTS restore_notices",
       "CREATE TABLE IF NOT EXISTS passkey_setup_codes",
       "CREATE TABLE IF NOT EXISTS suspensions",
@@ -584,6 +589,7 @@
       "CREATE TABLE IF NOT EXISTS card_scan_logos",
       "CREATE TABLE IF NOT EXISTS restore_guard",
       "CREATE TABLE IF NOT EXISTS restore_owed",
+      "CREATE TABLE IF NOT EXISTS restore_accepted",
       "CREATE TABLE IF NOT EXISTS restore_notices",
       "CREATE TABLE IF NOT EXISTS passkey_setup_codes",
       "CREATE TABLE IF NOT EXISTS suspensions",
@@ -938,6 +944,10 @@
       "first_run": 4102444800,
       "name": "release"
     },
+    "restore_accepted": {
+      "at": 4102444800,
+      "name": "lines:<lineage>:1-1"
+    },
     "restore_guard": {
       "at": 4102444800,
       "generation": 1,
@@ -1109,6 +1119,7 @@
     "the check after a restore passes with access held from before its removal": "no",
     "the check after a restore passes with the first line of the record missing": "no",
     "the check after a restore passes with the first line of the record missing and accepted": "yes",
+    "the check after a restore passes with the first line of the record missing and accepted for another database": "no",
     "the last authenticator step is accepted again": "no"
   },
   "guard": {
@@ -1123,7 +1134,7 @@
       ]
     },
     "removals": {
-      "accepted": "{\"l\":\"<lineage>\",\"n\":18,\"g\":17,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":18,\"g\":17,\"t\":4102444800,\"k\":\"accepted\",\"a\":[\"line:8d6fe2be857d79d0d33a2a45722deb32:1\",\"lines:<lineage>:1-1\",\"unrecorded:4102444800:<generation>\"]})\"}",
+      "accepted": "{\"l\":\"<lineage>\",\"n\":19,\"g\":17,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":19,\"g\":17,\"t\":4102444800,\"k\":\"accepted\",\"a\":[\"line:8d6fe2be857d79d0d33a2a45722deb32:1\",\"lines:<lineage>:1-1\",\"unrecorded:4102444800:<generation>\"]})\"}",
       "authenticator": "{\"l\":\"<lineage>\",\"n\":5,\"g\":4,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":5,\"g\":4,\"t\":4102444800,\"k\":\"authenticator\",\"a\":[\"ana@example.com\",\"p:3ff8622e8d65b12d5f31295301b0036c\"]})\"}",
       "card": "{\"l\":\"<lineage>\",\"n\":4,\"g\":3,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":4,\"g\":3,\"t\":4102444800,\"k\":\"card\",\"a\":[\"hash of the newest\"]})\"}",
       "card-replaced": "{\"l\":\"<lineage>\",\"n\":3,\"g\":2,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":3,\"g\":2,\"t\":4102444800,\"k\":\"card-replaced\",\"a\":[\"hash of door\"]})\"}",
@@ -1139,6 +1150,7 @@
       "role-until": "{\"l\":\"<lineage>\",\"n\":14,\"g\":13,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":14,\"g\":13,\"t\":4102444800,\"k\":\"role-until\",\"a\":[\"rota\",\"user\",\"person\",\"ana@example.com\",\"4102448400\"]})\"}",
       "suspend": "{\"l\":\"<lineage>\",\"n\":13,\"g\":12,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":13,\"g\":12,\"t\":4102444800,\"k\":\"suspend\",\"a\":[\"cy@example.com\"]})\"}",
       "sync": "{\"l\":\"<lineage>\",\"n\":7,\"g\":6,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":7,\"g\":6,\"t\":4102444800,\"k\":\"sync\",\"a\":[\"ward\",\"ana@example.com\",\"bo@example.com\"]})\"}",
+      "unrecorded": "{\"l\":\"<lineage>\",\"n\":18,\"g\":17,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":18,\"g\":17,\"t\":4102444800,\"k\":\"unrecorded\",\"a\":[\"4102444800\",\"<generation>\"]})\"}",
       "void": "{\"l\":\"<lineage>\",\"n\":17,\"g\":15,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":17,\"g\":15,\"t\":4102444800,\"k\":\"void\",\"a\":[\"16\",\"15\",\"role\"]})\"}"
     }
   }

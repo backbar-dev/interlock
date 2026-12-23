@@ -9,6 +9,6 @@
   tests:
     - TestRemovalRecordedUnderTheDatabasesGeneration
   find: |
-    	e.Seq = g.lastSeq[e.Lineage] + 1
+    	e.Seq = max(g.lastSeq[e.Lineage], g.top[e.Lineage]) + 1
   replace: |
-    	e.Seq = g.lastSeq[e.Lineage] + 2
+    	e.Seq = max(g.lastSeq[e.Lineage], g.top[e.Lineage]) + 2

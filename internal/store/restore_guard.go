@@ -31,6 +31,12 @@ CREATE TABLE IF NOT EXISTS restore_owed (
 	id    INTEGER PRIMARY KEY AUTOINCREMENT,
 	entry TEXT NOT NULL
 );
+-- The gaps in the record of removals that an administrator has accepted for
+-- this database.
+CREATE TABLE IF NOT EXISTS restore_accepted (
+	name TEXT PRIMARY KEY,
+	at   INTEGER NOT NULL
+);
 `
 
 // RestoreGuardRow is the restore guard's row.
@@ -131,6 +137,44 @@ func (s *SQLite) MarkIncomplete(ctx context.Context, at time.Time, gen int64) er
 		   incomplete_since = CASE WHEN incomplete_since = 0 THEN excluded.incomplete_since ELSE incomplete_since END,
 		   incomplete_gen = MAX(incomplete_gen, excluded.incomplete_gen)`, at.Unix(), gen)
 	return err
+}
+
+// AcceptGaps records that an administrator accepted the gaps in the record of
+// removals with these names, for this database.
+func (s *SQLite) AcceptGaps(ctx context.Context, names []string, at time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	for _, name := range names {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO restore_accepted (name, at) VALUES (?, ?) ON CONFLICT(name) DO NOTHING`, name, at.Unix()); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// AcceptedGaps names the gaps accepted for this database.
+func (s *SQLite) AcceptedGaps(ctx context.Context) (map[string]bool, error) {
+	return acceptedGaps(ctx, s.db)
+}
+
+func acceptedGaps(ctx context.Context, db *sql.DB) (map[string]bool, error) {
+	rows, err := db.QueryContext(ctx, `SELECT name FROM restore_accepted`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		out[name] = true
+	}
+	return out, rows.Err()
 }
 
 // OwedRemovals returns the removals a restore called for that have not been
@@ -241,6 +285,8 @@ type RevocationCheck struct {
 	// restore called for that have not been made.
 	GrantsHeld int
 	Owed       int
+	// Accepted names the gaps accepted for this database (AcceptGaps).
+	Accepted map[string]bool
 }
 
 // RemovedGrantKind says what a RemovedGrant took away.
@@ -383,6 +429,10 @@ func CheckRevocations(path string, credentialIDs [][]byte, cardHashes []string, 
 		}
 	}
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM restore_owed`).Scan(&out.Owed); err != nil && !strings.Contains(err.Error(), "no such table") {
+		return out, err
+	}
+	out.Accepted, err = acceptedGaps(ctx, db)
+	if err != nil && !strings.Contains(err.Error(), "no such table") {
 		return out, err
 	}
 	return out, nil

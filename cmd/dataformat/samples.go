@@ -187,6 +187,7 @@ func write(ctx context.Context, st *store.SQLite, keys *secretbox.Keyring) error
 	_, err = st.FirstRun(ctx, "release", at)
 	do(err)
 	do(st.SetOwedRemovals(ctx, []string{restoreguard.OwedLine(restoreguard.Entry{Lineage: aLineage, Seq: 1, Gen: 2, At: at.Unix(), Kind: restoreguard.KindMember, Args: []string{"ward", bo}})}))
+	do(st.AcceptGaps(ctx, []string{"lines:" + aLineage + ":1-1"}, at))
 	do(st.QueueRestoreNotices(ctx, []store.RestoreNotice{{Address: ana, Subject: "subject", Text: "text", HTML: "html"}}, at))
 	return errors.Join(errs...)
 }
@@ -473,7 +474,8 @@ func guardFiles(ctx context.Context, st *store.SQLite, g *restoreguard.Guard, pa
 	if err := errors.Join(os.Remove(ledger), os.Rename(kept, ledger)); err != nil {
 		return none(err)
 	}
-	// The ledger then has a gap of every kind to accept.
+	// The ledger then has a gap of every kind to accept, and the mark is
+	// written to it first.
 	if err := spoil(vol); err != nil {
 		return none(err)
 	}
@@ -483,7 +485,9 @@ func guardFiles(ctx context.Context, st *store.SQLite, g *restoreguard.Guard, pa
 	if lines, err = read(ledgerLines); err != nil {
 		return none(err)
 	}
-	out.Removals[restoreguard.KindAccepted] = unrecordedCount.ReplaceAllString(lines[len(lines)-1], "${1}<generation>")
+	mark, accepted := lines[len(lines)-2], lines[len(lines)-1]
+	out.Removals[restoreguard.KindUnrecorded] = markCount.ReplaceAllString(mark, "${1}<generation>")
+	out.Removals[restoreguard.KindAccepted] = unrecordedCount.ReplaceAllString(accepted, "${1}<generation>")
 	kinds, err := constants(root, "internal/restoreguard")
 	if err != nil {
 		return none(err)
@@ -504,6 +508,7 @@ func guardFiles(ctx context.Context, st *store.SQLite, g *restoreguard.Guard, pa
 
 var (
 	generationCount = regexp.MustCompile(`(^\S+ \S+ |incomplete \d+ )\d+`)
+	markCount       = regexp.MustCompile(`("k":"unrecorded","a":\["\d+",")\d+`)
 	unrecordedCount = regexp.MustCompile(`(unrecorded:\d+:)\d+`)
 )
 

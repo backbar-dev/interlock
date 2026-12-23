@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM773
+  control: "The ledger holds the mark of a removal that it could not record."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestGapAndRestore
+  find: |
+    	if g.inc.IncSince == 0 || g.noted == name {
+  replace: |
+    	if g.inc.IncSince >= 0 || g.noted == name {

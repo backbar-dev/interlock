@@ -1028,9 +1028,13 @@ record may have lost, then accept the gap:
 docker compose run --rm --no-deps auth -accept-record-gap
 ```
 
-`-accept-record-gap` adds a sealed line to the record that names each gap and
-the time. The check then says when the gap was accepted, and passes. A gap that
-appears later fails the check again. The command accepts nothing until the
+`-accept-record-gap` prints each gap with the times of the lines on either side
+of it, then adds a sealed line to the record that names each gap and the time,
+and writes the same names to the database. The check then says when the gap was
+accepted, and passes. A gap that appears later fails the check again. So does
+an accepted gap after a restore of a backup from before it was accepted,
+because that backup lacks what you removed by hand. A restore whose record does
+not reach back to the backup also leaves a gap to accept. The command accepts nothing until the
 gateway has answered the restore, and it can be run while the gateway is
 running.
 

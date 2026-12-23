@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -283,17 +284,23 @@ func answers(dir string) (map[string]string, error) {
 		return nil, err
 	}
 	soon, ago := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
-	first := func(vol string, _ func() error) error { return loseFirstLine(vol) }
+	first := func(vol, _ string, _ func() error) error { return loseFirstLine(vol) }
 	for i, q := range []struct {
 		question string
 		removed  time.Time
-		change   func(vol string, accept func() error) error
+		change   func(vol, path string, accept func() error) error
 	}{
 		{"the check after a restore passes with access given again after its removal", ago, nil},
 		{"the check after a restore passes with access held from before its removal", soon, nil},
 		{"the check after a restore passes with the first line of the record missing", ago, first},
 		{"the check after a restore passes with the first line of the record missing and accepted", ago,
-			func(vol string, accept func() error) error { return errors.Join(first(vol, accept), accept()) }},
+			func(vol, path string, accept func() error) error {
+				return errors.Join(first(vol, path, accept), accept())
+			}},
+		{"the check after a restore passes with the first line of the record missing and accepted for another database", ago,
+			func(vol, path string, accept func() error) error {
+				return errors.Join(first(vol, path, accept), accept(), forgetAccepted(path))
+			}},
 	} {
 		holds, err := checkHolds(dir, fmt.Sprint("answer", i), q.removed, q.change)
 		if err != nil {
@@ -304,10 +311,21 @@ func answers(dir string) (map[string]string, error) {
 	return out, nil
 }
 
+// forgetAccepted leaves the database at path as a backup from before the
+// acceptance has it.
+func forgetAccepted(path string) error {
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		return err
+	}
+	_, err = db.Exec(`DELETE FROM restore_accepted`)
+	return errors.Join(err, db.Close())
+}
+
 // checkHolds takes someone off a list at the time removed, puts them on it
 // again now, makes change to the guard's volume, and reports whether
 // -check-revocations then passes.
-func checkHolds(dir, name string, removed time.Time, change func(vol string, accept func() error) error) (bool, error) {
+func checkHolds(dir, name string, removed time.Time, change func(vol, path string, accept func() error) error) (bool, error) {
 	ctx := context.Background()
 	path, vol := filepath.Join(dir, name+".db"), filepath.Join(dir, name)
 	keys, err := secretbox.NewKeyring(sampleKey, nil)
@@ -336,7 +354,7 @@ func checkHolds(dir, name string, removed time.Time, change func(vol string, acc
 			if change == nil {
 				return nil
 			}
-			return change(vol, func() error { _, err := g.AcceptGap(ctx, path); return err })
+			return change(vol, path, func() error { _, err := g.AcceptGap(ctx, path); return err })
 		},
 	} {
 		if err == nil {
