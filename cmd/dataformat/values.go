@@ -6,7 +6,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -59,27 +58,31 @@ var notStored = []string{
 // a package, as "package.Name" to value.
 func constants(root, dir string) (map[string]string, error) {
 	out := map[string]string{}
-	pkgs, err := parser.ParseDir(token.NewFileSet(), filepath.Join(root, dir), func(f fs.FileInfo) bool {
-		return !strings.HasSuffix(f.Name(), "_test.go")
-	}, 0)
+	files, err := filepath.Glob(filepath.Join(root, dir, "*.go"))
 	if err != nil {
 		return nil, err
 	}
-	for name, p := range pkgs {
-		for _, f := range p.Files {
-			for _, decl := range f.Decls {
-				g, ok := decl.(*ast.GenDecl)
-				if !ok || g.Tok != token.CONST {
-					continue
-				}
-				for _, s := range g.Specs {
-					v := s.(*ast.ValueSpec)
-					for i, id := range v.Names {
-						if i < len(v.Values) {
-							if text, ok := literal(v.Values[i]); ok {
-								out[name+"."+id.Name] = text
-							}
-						}
+	for _, path := range files {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			return nil, err
+		}
+		for _, decl := range f.Decls {
+			g, ok := decl.(*ast.GenDecl)
+			if !ok || g.Tok != token.CONST {
+				continue
+			}
+			for _, s := range g.Specs {
+				v := s.(*ast.ValueSpec)
+				for i, id := range v.Names {
+					if i >= len(v.Values) {
+						continue
+					}
+					if text, ok := literal(v.Values[i]); ok {
+						out[f.Name.Name+"."+id.Name] = text
 					}
 				}
 			}

@@ -21,7 +21,7 @@ RUN tags="$(sh scripts/build-tags.sh "$GATEWAY_BUILD")" && \
 
 # deploy/data.json and the image's run.backbar.data label must say how this
 # source stores its data (cmd/dataformat).
-RUN CGO_ENABLED=0 go run -tags "$(sh scripts/build-tags.sh "$GATEWAY_BUILD")" ./cmd/dataformat -check
+RUN CGO_ENABLED=0 go run -trimpath -tags "$(sh scripts/build-tags.sh "$GATEWAY_BUILD")" ./cmd/dataformat -check
 
 # Pre-create the data dir owned by the nonroot uid. When an empty named volume
 # is mounted here, Docker copies this ownership onto it, so the service can
