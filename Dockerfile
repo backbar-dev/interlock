@@ -48,10 +48,10 @@ ENTRYPOINT ["/app"]
 # deploy/data.json, or of deploy/data-demo.json. scripts/regen.sh writes the
 # digest here, and the build stage fails if either is out of date.
 FROM runtime AS runtime-standard
-LABEL run.backbar.data=sha256:da17e9da3660ae3fdb56ec2d05fb384db855253a548e341fd3ec0f3cfd111c51
+LABEL run.backbar.data=sha256:8f6f3554222443958e3050ae6a4a0b0e14a21e5bde9221cc7f97d0e135fb5691
 
 FROM runtime AS runtime-demo
-LABEL run.backbar.data=sha256:fe475679a8e935cb760c604040c9721e0f75f64de9aa4a3c723584f7c8a34240
+LABEL run.backbar.data=sha256:6e7afe2b62d99c022da1204e64b7b3e9492c88156729c0492b81e4cf1ef12108
 
 FROM runtime-$GATEWAY_BUILD
 ARG GATEWAY_BUILD=standard

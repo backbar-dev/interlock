@@ -12,14 +12,17 @@ import (
 	"go/parser"
 	"go/token"
 	"maps"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/backbar-dev/interlock/internal/breakglass"
 	"github.com/backbar-dev/interlock/internal/otp"
+	"github.com/backbar-dev/interlock/internal/restoreguard"
 	"github.com/backbar-dev/interlock/internal/secretbox"
 	"github.com/backbar-dev/interlock/internal/server"
 	"github.com/backbar-dev/interlock/internal/session"
@@ -268,12 +271,81 @@ func encodings() (map[string]string, error) {
 	return out, nil
 }
 
-// answers asks the server's fixed questions of an empty database.
+// answers asks the server's fixed questions of an empty database, and the
+// restore guard's of a record of one removal.
 func answers(dir string) (map[string]string, error) {
 	st, err := store.OpenSQLite(filepath.Join(dir, "answers.db"))
 	if err != nil {
 		return nil, err
 	}
 	out, err := server.DataAnswers(context.Background(), st, at)
-	return out, errors.Join(err, st.Close())
+	if err := errors.Join(err, st.Close()); err != nil {
+		return nil, err
+	}
+	soon, ago := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
+	first := func(vol string, _ func() error) error { return loseFirstLine(vol) }
+	for i, q := range []struct {
+		question string
+		removed  time.Time
+		change   func(vol string, accept func() error) error
+	}{
+		{"the check after a restore passes with access given again after its removal", ago, nil},
+		{"the check after a restore passes with access held from before its removal", soon, nil},
+		{"the check after a restore passes with the first line of the record missing", ago, first},
+		{"the check after a restore passes with the first line of the record missing and accepted", ago,
+			func(vol string, accept func() error) error { return errors.Join(first(vol, accept), accept()) }},
+	} {
+		holds, err := checkHolds(dir, fmt.Sprint("answer", i), q.removed, q.change)
+		if err != nil {
+			return nil, err
+		}
+		out[q.question] = map[bool]string{true: "yes", false: "no"}[holds]
+	}
+	return out, nil
+}
+
+// checkHolds takes someone off a list at the time removed, puts them on it
+// again now, makes change to the guard's volume, and reports whether
+// -check-revocations then passes.
+func checkHolds(dir, name string, removed time.Time, change func(vol string, accept func() error) error) (bool, error) {
+	ctx := context.Background()
+	path, vol := filepath.Join(dir, name+".db"), filepath.Join(dir, name)
+	keys, err := secretbox.NewKeyring(sampleKey, nil)
+	if err != nil {
+		return false, err
+	}
+	if err := os.Mkdir(vol, 0o700); err != nil {
+		return false, err
+	}
+	st, err := store.OpenSQLite(path)
+	if err != nil {
+		return false, err
+	}
+	defer st.Close()
+	g := restoreguard.Open(vol, st, func() time.Time { return removed })
+	g.SetKeyring(keys.Seal, keys.Open)
+	add := func() error { _, err := st.AddGroupMembers(ctx, "ward", []string{"ana@example.com"}); return err }
+	_, _, err = g.Check(ctx)
+	for _, step := range []func() error{
+		func() error { return g.Settle(ctx, time.Time{}) },
+		func() error { return st.CreateGroupOfKind(ctx, "ward", "Ward", store.GroupKindList) },
+		add,
+		func() error { return g.Wrap(st).RemoveGroupMember(ctx, "ward", "ana@example.com") },
+		add,
+		func() error {
+			if change == nil {
+				return nil
+			}
+			return change(vol, func() error { _, err := g.AcceptGap(ctx, path); return err })
+		},
+	} {
+		if err == nil {
+			err = step()
+		}
+	}
+	if err != nil {
+		return false, err
+	}
+	r, err := restoreguard.Inspect(vol, path, keys.Open)
+	return r.Holds, err
 }

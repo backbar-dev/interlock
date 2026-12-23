@@ -154,18 +154,24 @@ func Digest(b []byte) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
+// continued is a backslash that carries an instruction on to the next line.
+var continued = regexp.MustCompile(`\\[ \t]*\r?\n`)
+
 // setLabel gives the Dockerfile's stage for the build its label.
 func setLabel(df []byte, build, digest string) ([]byte, error) {
 	re := regexp.MustCompile(`(?m)^(FROM runtime AS runtime-` + regexp.QuoteMeta(build) + `\nLABEL run\.backbar\.data=)\S*$`)
-	// A label added elsewhere could replace this one in the image.
-	named := 0
-	for line := range bytes.Lines(df) {
-		if !bytes.HasPrefix(bytes.TrimSpace(line), []byte("#")) {
-			named += bytes.Count(line, []byte("run.backbar.data"))
+	// A label added elsewhere could replace this one in the image, also with
+	// its name split over two lines.
+	for _, text := range [][]byte{df, continued.ReplaceAll(df, nil)} {
+		named := 0
+		for line := range bytes.Lines(text) {
+			if !bytes.HasPrefix(bytes.TrimSpace(line), []byte("#")) {
+				named += bytes.Count(line, []byte("run.backbar.data"))
+			}
 		}
-	}
-	if named != 2 {
-		return nil, fmt.Errorf("the Dockerfile sets run.backbar.data %d times, want once for each build", named)
+		if named != 2 {
+			return nil, fmt.Errorf("the Dockerfile sets run.backbar.data %d times, want once for each build", named)
+		}
 	}
 	if n := len(re.FindAll(df, -1)); n != 1 {
 		return nil, fmt.Errorf("the Dockerfile has %d stages runtime-%s with a run.backbar.data label, want 1", n, build)
@@ -228,6 +234,9 @@ func build(root string) (Doc, error) {
 		return d, err
 	}
 	if d.Rows, d.Guard, err = samples(dir, d.Database, root); err != nil {
+		return d, err
+	}
+	if err := startKeepsRows(dir, store.OpenSQLite); err != nil {
 		return d, err
 	}
 	return d, d.complete()

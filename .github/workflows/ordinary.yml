@@ -56,6 +56,11 @@ jobs:
           go run ./cmd/assumptions -check
           go run ./cmd/dataformat -check
           go run -tags demo ./cmd/dataformat -check
+          go test -count=1 ./cmd/dataformat
+          go test -tags demo -count=1 ./cmd/dataformat
+          go test -count=1 -run '^TestAStartMakesTheWholeSchemaWhenItOpensTheDatabase$' .
+          go test -tags demo -count=1 -run '^TestAStartMakesTheWholeSchemaWhenItOpensTheDatabase$' .
+          go test -count=1 -run '^TestUnknownLogWordsAreShown$' ./internal/server
           go test -tags demo -count=1 -run '^TestServingWaitsForTheCaddyCheck$' .
           scripts/check-no-demo.sh
 

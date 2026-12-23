@@ -1,17 +1,14 @@
 package main
 
 import (
-	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"database/sql"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -328,96 +325,41 @@ func TestTheLabelIsSetTwice(t *testing.T) {
 	if out, err := setLabel([]byte(good), "demo", "sha256:aa"); err != nil || !strings.HasSuffix(string(out), "runtime-demo\nLABEL run.backbar.data=sha256:aa\n") {
 		t.Errorf("%q, %v", out, err)
 	}
-	for _, extra := range []string{"LABEL run.backbar.data=sha256:bb\n", "LABEL a=b \"run.backbar.data\"=c\n"} {
+	for _, extra := range []string{"LABEL run.backbar.data=sha256:bb\n", "LABEL a=b \"run.backbar.data\"=c\n", "LABEL run.backbar.\\\ndata=c\n", "# a comment \\\nLABEL run.backbar.data=c\n"} {
 		if _, err := setLabel([]byte(good+extra), "demo", "sha256:aa"); err == nil {
 			t.Errorf("a Dockerfile that ends with %q was accepted", extra)
 		}
 	}
 }
 
-// A second start changes nothing in a database that holds a row in every
-// table. A step that alters rows, wherever in the start it is, is a change
-// that an earlier release may misread, and the label does not show it: put
-// what the step makes of the old rows in the samples, or add to Meanings.
-func TestAStartLeavesEveryRowAsItIs(t *testing.T) {
+// A step of a start that alters a row is refused by the table's name, and so
+// is one that removes a table's rows. Generate makes the same check of the
+// start as it is, so -check and the image's build refuse such a step too.
+func TestAStartThatChangesARowIsRefused(t *testing.T) {
 	requireMountPoint := restoreguard.RequireMountPoint
 	restoreguard.RequireMountPoint = false
 	t.Cleanup(func() { restoreguard.RequireMountPoint = requireMountPoint })
-	dir := t.TempDir()
-	path := filepath.Join(dir, "samples.db")
-	st, _, err := sampleStore(context.Background(), path, filepath.Join(dir, "guard"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := st.Close(); err != nil {
-		t.Fatal(err)
-	}
-	before := everyRow(t, path)
-	if len(before) < 40 {
-		t.Fatalf("only %d tables hold a row", len(before))
-	}
-	st, err = store.OpenSQLite(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := st.Close(); err != nil {
-		t.Fatal(err)
-	}
-	after := everyRow(t, path)
-	if len(after) != len(before) {
-		t.Errorf("%d tables hold a row after the start, and %d before", len(after), len(before))
-	}
-	for table, rows := range before {
-		if !slices.Equal(rows, after[table]) {
-			t.Errorf("the start changed %s:\nbefore %q\nafter  %q", table, rows, after[table])
-		}
-	}
-}
-
-// everyRow is each table's rows, and refuses a table without any.
-func everyRow(t *testing.T, path string) map[string][]string {
-	t.Helper()
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	d, err := describe(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := map[string][]string{}
-	for object := range d.Objects {
-		table, ok := strings.CutPrefix(object, "table ")
-		if !ok {
-			continue
-		}
-		rows, err := db.Query(`SELECT * FROM "` + table + `" ORDER BY rowid`)
-		if err != nil {
-			t.Fatal(err)
-		}
-		cols, err := rows.Columns()
-		if err != nil {
-			t.Fatal(err)
-		}
-		for rows.Next() {
-			cells, ptrs := make([]any, len(cols)), make([]any, len(cols))
-			for i := range cells {
-				ptrs[i] = &cells[i]
+	for step, want := range map[string]string{
+		"":                                      "",
+		`UPDATE groups SET label = 'Later'`:     "groups",
+		`DELETE FROM suspensions`:               "suspensions",
+		`UPDATE passkeys SET label = 'x' || id`: "passkeys",
+	} {
+		err := startKeepsRows(t.TempDir(), func(path string) (*store.SQLite, error) {
+			db, err := sql.Open("sqlite", path)
+			if err != nil {
+				return nil, err
 			}
-			if err := rows.Scan(ptrs...); err != nil {
-				t.Fatal(err)
+			defer db.Close()
+			if _, err := db.Exec(step); err != nil {
+				return nil, err
 			}
-			out[table] = append(out[table], fmt.Sprintf("%#v", cells))
-		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-			t.Fatal(err)
-		}
-		if len(out[table]) == 0 {
-			t.Errorf("%s has no row", table)
+			return store.OpenSQLite(path)
+		})
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("%q: %v", step, err)
 		}
 	}
-	return out
 }
 
 // A table without a sample row is refused by name.

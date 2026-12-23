@@ -91,7 +91,8 @@ holds the following:
   with each sealed value opened
 - a sample of each hash and seal
 - the answers to a few fixed questions about how the server reads what is
-  stored, such as whether a role with an end date of zero is in force
+  stored, such as whether a role with an end date of zero is in force, and
+  whether the check after a restore passes when the record has a gap
 - the files on the restore guard's volume, and one opened line of the record
   for each kind of removal
 - the changes in meaning that an author has listed
@@ -104,9 +105,10 @@ cases:
   a column or listed as not stored.
 - The restore guard's volume holds a file that has no sample.
 - A new seal does not open as plain AES-256-GCM without additional data.
+- Opening the database a second time changes any of the sample rows.
 
-One test fails when a second start changes any of the sample rows, and
-another fails when a step after the database is opened changes a table.
+A test that runs before every merge fails when a step after the database is
+opened changes a table.
 
 The following changes can leave everything in the file as it was, so the
 author must recognise them and add a sentence to `Meanings` in
@@ -114,7 +116,8 @@ author must recognise them and add a sentence to `Meanings` in
 
 - A release reads an existing value differently in a way that none of the
   fixed questions asks about. The author can add a question to `DataAnswers`
-  in `internal/server/data_format.go` instead.
+  in `internal/server/data_format.go`, or to `answers` in
+  `cmd/dataformat/values.go`, instead.
 - A release relies on a new rule that an earlier release does not keep, such as
   one row that must always be deleted with another.
 - The server gives an existing text column a new form in a place that neither

@@ -33,7 +33,7 @@ func TestDamagedLineIsPrunedInItsTurn(t *testing.T) {
 			b.WriteString("{damaged\n")
 			continue
 		}
-		b.WriteString(owedLine(e) + "\n")
+		b.WriteString(OwedLine(e) + "\n")
 	}
 	copyLedger(t, b.Bytes(), dir)
 	for _, c := range []struct {

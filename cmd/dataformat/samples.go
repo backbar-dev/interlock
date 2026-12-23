@@ -1,13 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -54,7 +55,7 @@ func samples(dir string, d Database, root string) (map[string]map[string]any, Gu
 	if err != nil {
 		return none(err)
 	}
-	guard, err := guardFiles(ctx, st, g, vol, root, row.Lineage)
+	guard, err := guardFiles(ctx, st, g, path, vol, root, row.Lineage)
 	return rows, guard, err
 }
 
@@ -185,11 +186,107 @@ func write(ctx context.Context, st *store.SQLite, keys *secretbox.Keyring) error
 	do(err)
 	_, err = st.FirstRun(ctx, "release", at)
 	do(err)
-	owed, err := json.Marshal(restoreguard.Entry{Lineage: aLineage, Seq: 1, Gen: 2, At: at.Unix(), Kind: restoreguard.KindMember, Args: []string{"ward", bo}})
-	do(err)
-	do(st.SetOwedRemovals(ctx, []string{string(owed)}))
+	do(st.SetOwedRemovals(ctx, []string{restoreguard.OwedLine(restoreguard.Entry{Lineage: aLineage, Seq: 1, Gen: 2, At: at.Unix(), Kind: restoreguard.KindMember, Args: []string{"ward", bo}})}))
 	do(st.QueueRestoreNotices(ctx, []store.RestoreNotice{{Address: ana, Subject: "subject", Text: "text", HTML: "html"}}, at))
 	return errors.Join(errs...)
+}
+
+// loseFirstLine drops the first line of the ledger in vol.
+func loseFirstLine(vol string) error {
+	path := filepath.Join(vol, filepath.FromSlash(ledgerLines))
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	_, rest, _ := bytes.Cut(b, []byte("\n"))
+	return os.WriteFile(path, rest, 0o600)
+}
+
+// startKeepsRows writes a row to every table, closes the database, opens it
+// again with open, and refuses a row that has changed. A step of the start
+// that alters rows is a change that an earlier release may misread, and
+// nothing else in the file shows it: put what the step makes of the old rows
+// in the samples, or add to Meanings.
+func startKeepsRows(dir string, open func(path string) (*store.SQLite, error)) error {
+	path := filepath.Join(dir, "reopened.db")
+	st, _, err := sampleStore(context.Background(), path, filepath.Join(dir, "reopened-guard"))
+	if err != nil {
+		return err
+	}
+	if err := st.Close(); err != nil {
+		return err
+	}
+	before, err := everyRow(path)
+	if err != nil {
+		return err
+	}
+	if st, err = open(path); err != nil {
+		return err
+	}
+	if err := st.Close(); err != nil {
+		return err
+	}
+	after, err := everyRow(path)
+	if err != nil {
+		return err
+	}
+	for _, table := range slices.Sorted(maps.Keys(before)) {
+		if !slices.Equal(before[table], after[table]) {
+			return fmt.Errorf("a start changed the rows of %s, which the file does not show: put what it makes of the old rows in cmd/dataformat/samples.go, or add to Meanings", table)
+		}
+	}
+	return nil
+}
+
+// everyRow is each table's rows, and refuses a table without any.
+func everyRow(path string) (map[string][]string, error) {
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	d, err := describe(db)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for object := range d.Objects {
+		table, ok := strings.CutPrefix(object, "table ")
+		if !ok {
+			continue
+		}
+		if out[table], err = tableRows(db, table); err != nil {
+			return nil, err
+		}
+		if len(out[table]) == 0 {
+			return nil, fmt.Errorf("%s holds no row", table)
+		}
+	}
+	return out, nil
+}
+
+func tableRows(db *sql.DB, table string) ([]string, error) {
+	rows, err := db.Query(`SELECT * FROM "` + table + `" ORDER BY rowid`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for rows.Next() {
+		cells, ptrs := make([]any, len(cols)), make([]any, len(cols))
+		for i := range cells {
+			ptrs[i] = &cells[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			return nil, err
+		}
+		out = append(out, fmt.Sprintf("%#v", cells))
+	}
+	return out, rows.Err()
 }
 
 // lastRows is the newest row of each table, by column.
@@ -266,7 +363,7 @@ func cell(v any) any {
 }
 
 // guardFiles makes every kind of removal and reads the volume back.
-func guardFiles(ctx context.Context, st *store.SQLite, g *restoreguard.Guard, vol, root, lineage string) (Guard, error) {
+func guardFiles(ctx context.Context, st *store.SQLite, g *restoreguard.Guard, path, vol, root, lineage string) (Guard, error) {
 	none := func(err error) (Guard, error) { return Guard{}, err }
 	const ana, bo, cy = "ana@example.com", "bo@example.com", "cy@example.com"
 	var errs []error
@@ -344,6 +441,17 @@ func guardFiles(ctx context.Context, st *store.SQLite, g *restoreguard.Guard, vo
 			out.Removals[e.Kind] = lines[i]
 		}
 	}
+	// With its first line lost, the ledger has a gap to accept.
+	if err := loseFirstLine(vol); err != nil {
+		return none(err)
+	}
+	if r, err := g.AcceptGap(ctx, path); err != nil || len(r.Gaps) != 0 {
+		return none(fmt.Errorf("the sample gap was not accepted: %q, %v", r.Gaps, err))
+	}
+	if lines, err = read(ledgerLines); err != nil {
+		return none(err)
+	}
+	out.Removals[restoreguard.KindAccepted] = lines[len(lines)-1]
 	kinds, err := constants(root, "internal/restoreguard")
 	if err != nil {
 		return none(err)

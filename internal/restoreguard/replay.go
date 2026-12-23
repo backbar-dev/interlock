@@ -51,7 +51,7 @@ func (g *Guard) Replay(ctx context.Context, entries []Entry) Replayed {
 	}
 	given := map[string]bool{}
 	for _, e := range entries {
-		given[owedLine(e)] = true
+		given[OwedLine(e)] = true
 	}
 	var owed []string
 	for _, line := range before {
@@ -68,7 +68,7 @@ func (g *Guard) Replay(ctx context.Context, entries []Entry) Replayed {
 	for _, e := range entries {
 		if err := g.replayOne(ctx, e, &out); err != nil {
 			out.Failed++
-			owed = append(owed, owedLine(e))
+			owed = append(owed, OwedLine(e))
 			logReplayFailed(e, err)
 		}
 		madeTo[e.Lineage] = max(madeTo[e.Lineage], e.Gen)
@@ -90,8 +90,8 @@ func logReplayFailed(e Entry, err error) {
 	slog.Error(LogReplayFailed, "kind", logsafe.Value(e.Kind), "args", args, "err", logsafe.Err(err))
 }
 
-// owedLine is e as the database keeps it while it is owed.
-func owedLine(e Entry) string {
+// OwedLine is e as the database keeps it while it is owed.
+func OwedLine(e Entry) string {
 	b, _ := json.Marshal(e) // strings and numbers alone: it cannot fail
 	return string(b)
 }
