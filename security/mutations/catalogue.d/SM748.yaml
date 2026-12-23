@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM748
+  control: "An unfinished last line is kept when the start is a restore."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestCheckReadsEveryLineage
+  find: |
+    	if !g.restored {
+  replace: |
+    	if true {

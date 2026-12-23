@@ -407,12 +407,15 @@ func TestUnusableDirectoryNeverStopsAStart(t *testing.T) {
 	}
 }
 
+// TestLedgerSkipsBadLinesAndPrunes: pruning keeps the newest of the lines past
+// their time, and a line that cannot be read while nothing later has expired.
 func TestLedgerSkipsBadLinesAndPrunes(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Now()
-	old := Entry{Lineage: "L", Gen: 1, At: now.Add(-401 * 24 * time.Hour).Unix(), Kind: KindMember, Args: []string{"a", "b"}}
-	recent := Entry{Lineage: "L", Gen: 2, At: now.Unix(), Kind: KindGroup, Args: []string{"g"}}
-	for _, e := range []Entry{old, recent} {
+	older := Entry{Lineage: "L", Seq: 1, Gen: 1, At: now.Add(-402 * 24 * time.Hour).Unix(), Kind: KindMember, Args: []string{"a", "b"}}
+	old := Entry{Lineage: "L", Seq: 2, Gen: 1, At: now.Add(-401 * 24 * time.Hour).Unix(), Kind: KindMember, Args: []string{"a", "b"}}
+	recent := Entry{Lineage: "L", Seq: 3, Gen: 2, At: now.Unix(), Kind: KindGroup, Args: []string{"g"}}
+	for _, e := range []Entry{older, old, recent} {
 		if err := appendLedger(dir, e); err != nil {
 			t.Fatal(err)
 		}
@@ -421,14 +424,14 @@ func TestLedgerSkipsBadLinesAndPrunes(t *testing.T) {
 	f.WriteString(`{"l":"L","g":3,"t"`)
 	f.Close()
 	got, bad, err := readLedger(dir)
-	if err != nil || len(got) != 2 || bad != 1 {
+	if err != nil || len(got) != 3 || bad != 1 {
 		t.Fatalf("read %d entries and %d bad lines: %v", len(got), bad, err)
 	}
 	if err := pruneLedger(dir, now); err != nil {
 		t.Fatal(err)
 	}
 	got, bad, _ = readLedger(dir)
-	if len(got) != 1 || got[0].Kind != KindGroup || bad != 0 {
+	if len(got) != 2 || got[0].Seq != 2 || got[1].Kind != KindGroup || bad != 1 {
 		t.Fatalf("after pruning: %+v, %d bad", got, bad)
 	}
 	if fi, _ := os.Stat(ledgerPath(dir)); fi.Mode().Perm() != 0o600 {

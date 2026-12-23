@@ -336,7 +336,7 @@ func TestFailedRemovalStaysOwed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if made, err := e.g.RetryOwed(ctx); err != nil || len(made) != 0 {
+	if made, err := e.g.RetryOwed(ctx, payAtOnce); err != nil || len(made) != 0 {
 		t.Fatalf("made %v, %v", made, err)
 	}
 	e.wantHolds(false, "after 40 minutes")
@@ -344,7 +344,7 @@ func TestFailedRemovalStaysOwed(t *testing.T) {
 	e.stop()
 	e.start()
 	e.wantHolds(false, "after a restart")
-	if made, err := e.g.RetryOwed(ctx); err != nil || len(made) != 1 || made[0].Kind != KindMember {
+	if made, err := e.g.RetryOwed(ctx, payAtOnce); err != nil || len(made) != 1 || made[0].Kind != KindMember {
 		t.Fatalf("made %v, %v, want the one owed", made, err)
 	}
 	e.wantHolds(true, "once the removal was made")
@@ -360,7 +360,7 @@ func TestFailedRemovalStaysOwed(t *testing.T) {
 	}
 	e.wantHolds(false, "after restoring a backup that owes a removal")
 	on = false
-	if made, _ := e.g.RetryOwed(ctx); len(made) != 1 {
+	if made, _ := e.g.RetryOwed(ctx, payAtOnce); len(made) != 1 {
 		t.Fatalf("made %v", made)
 	}
 	e.wantHolds(true, "once it was made")

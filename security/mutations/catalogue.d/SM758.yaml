@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM758
+  control: "A void line cancels only an entry of its own lineage."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestVoidCancelsOnlyItsOwnIntent
+  find: |
+    				voided[key{e.Lineage, n, gen, e.Args[2]}] = true
+  replace: |
+    				voided[key{"L", n, gen, e.Args[2]}] = true

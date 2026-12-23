@@ -4,6 +4,7 @@ package email
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -81,3 +82,7 @@ func New(cfg Config) (Sender, error) {
 		return nil, fmt.Errorf("email: unknown backend %q", cfg.Backend)
 	}
 }
+
+// ErrUnconfirmed is in the error of a send that gave the mail server the whole
+// message and had no answer: the message may be delivered all the same.
+var ErrUnconfirmed = errors.New("the mail server did not confirm the message")

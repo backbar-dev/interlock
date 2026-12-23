@@ -147,7 +147,6 @@ func run() error {
 	// store with every removal recorded outside the backups, and a restore
 	// is answered before anything is served.
 	guard := restoreguard.Open(cfg.RestoreGuardDir, st, time.Now)
-	guard.Prune()
 	// The ledger's lines are opened with both keys during a rotation, and
 	// sealed again under the current key before the server's start retires
 	// the previous one, so that no line becomes unreadable.
@@ -167,6 +166,8 @@ func run() error {
 	if err := srv.GuardRestores(context.Background(), guard); err != nil {
 		return fmt.Errorf("restore: %w", err)
 	}
+	// Only once a restore has been answered from the whole record.
+	guard.Prune()
 
 	httpServer := &http.Server{
 		Addr:              cfg.ListenAddr,

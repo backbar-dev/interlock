@@ -58,7 +58,8 @@ func (g *Guard) Replay(ctx context.Context, entries []Entry) Replayed {
 		if given[line] {
 			continue
 		}
-		if _, ok := g.pay(ctx, line); !ok {
+		if e, _, err := g.pay(ctx, line, payAtOnce); err != nil {
+			logReplayFailed(e, err)
 			owed = append(owed, line)
 			out.Failed++
 		}
@@ -97,24 +98,116 @@ func owedLine(e Entry) string {
 	return string(b)
 }
 
-// pay makes an owed removal, and reports whether it did. A line that cannot
-// be read stays owed, since nothing says what it asked for.
-func (g *Guard) pay(ctx context.Context, line string) (Entry, bool) {
-	var e Entry
-	err := json.Unmarshal([]byte(line), &e)
-	if err == nil {
-		err = g.replayOne(ctx, e, &Replayed{})
-	}
-	if err != nil {
-		logReplayFailed(e, err)
-	}
-	return e, err == nil
+// Owed is an owed removal about to be made, with the row IDs of the passkeys
+// and cards it takes away, whose sessions end with it.
+type Owed struct {
+	Entry
+	Passkeys, Cards []int64
 }
 
-// RetryOwed makes the removals a replay could not make, and returns those it
-// made: at each start and each minute, until none is owed. A removal
-// an administrator has made by hand is paid by finding nothing to remove.
-func (g *Guard) RetryOwed(ctx context.Context) ([]Entry, error) {
+// Pay makes one owed removal: it calls remove, after whatever has to happen
+// first.
+type Pay func(o Owed, remove func() error) error
+
+// pay makes an owed removal through do. It reports whether anything was left
+// to remove, and an error leaves the removal owed. A line that cannot be read
+// stays owed, since nothing says what it asked for.
+func (g *Guard) pay(ctx context.Context, line string, do Pay) (Entry, bool, error) {
+	var e Entry
+	if err := json.Unmarshal([]byte(line), &e); err != nil {
+		return e, false, err
+	}
+	left, err := g.leftOf(ctx, e)
+	if err != nil || len(left) == 0 {
+		return e, false, err
+	}
+	o := Owed{Entry: e}
+	for _, x := range left {
+		if len(x.Args) != 1 {
+			continue
+		}
+		switch x.Kind {
+		case KindPasskey:
+			id, err := base64.RawURLEncoding.DecodeString(x.Args[0])
+			if err != nil {
+				return e, false, err
+			}
+			p, ok, err := g.db.PasskeyByCredentialID(ctx, id)
+			if err != nil {
+				return e, false, err
+			}
+			if ok {
+				o.Passkeys = append(o.Passkeys, p.ID)
+			}
+		case KindCard, KindCardReplaced:
+			c, ok, err := g.db.LookupBreakGlassByTokenHash(ctx, x.Args[0])
+			if err != nil {
+				return e, false, err
+			}
+			if ok {
+				o.Cards = append(o.Cards, c.ID)
+			}
+		}
+	}
+	return e, true, do(o, func() error {
+		for _, x := range left {
+			if err := g.replayOne(ctx, x, &Replayed{}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// leftOf is what an owed removal still has to take away. An owed removal may
+// be made long after it was recorded, so what was given again since is left
+// alone, by the test that -check-revocations uses (removedGrants). A removal
+// that test does not cover names one thing for ever, such as a passkey, and
+// is made as it stands.
+func (g *Guard) leftOf(ctx context.Context, e Entry) ([]Entry, error) {
+	if e.Kind == KindAuthenticator {
+		return []Entry{e}, nil
+	}
+	grants := removedGrants(e, nil)
+	if len(grants) == 0 {
+		return []Entry{e}, nil
+	}
+	var out []Entry
+	for _, r := range grants {
+		held, err := g.db.HoldsRemoved(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		if !held {
+			continue
+		}
+		part := e
+		switch r.Kind {
+		case store.RemovedMember:
+			part.Kind, part.Args = KindMember, r.Args
+		case store.RemovedPasskeysOf:
+			ps, err := g.db.ListPasskeys(ctx, r.Args[0])
+			if err != nil {
+				return nil, err
+			}
+			for _, p := range ps {
+				if p.CreatedAt.Unix() <= e.At {
+					part.Kind, part.Args = KindPasskey, []string{base64.RawURLEncoding.EncodeToString(p.CredentialID)}
+					out = append(out, part)
+				}
+			}
+			continue
+		}
+		out = append(out, part)
+	}
+	return out, nil
+}
+
+// RetryOwed makes the removals a replay could not make, each through do, and
+// returns those it made: at each start and each minute, until none is owed. A
+// removal an administrator has made by hand, and one whose access has been
+// given again, is paid by finding nothing to remove.
+func (g *Guard) RetryOwed(ctx context.Context, do Pay) ([]Entry, error) {
 	owed, err := g.db.OwedRemovals(ctx)
 	if err != nil || len(owed) == 0 {
 		return nil, err
@@ -122,17 +215,25 @@ func (g *Guard) RetryOwed(ctx context.Context) ([]Entry, error) {
 	var made []Entry
 	var left []string
 	for _, line := range owed {
-		if e, ok := g.pay(ctx, line); ok {
-			made = append(made, e)
-		} else {
+		e, any, err := g.pay(ctx, line, do)
+		switch {
+		case err != nil:
+			logReplayFailed(e, err)
 			left = append(left, line)
+		case any:
+			made = append(made, e)
+		default:
+			slog.Info(LogOwedGone, "kind", logsafe.Value(e.Kind))
 		}
 	}
-	if len(made) == 0 {
+	if len(left) == len(owed) {
 		return nil, nil
 	}
 	return made, g.db.SetOwedRemovals(ctx, left)
 }
+
+// payAtOnce is the Pay of an answer to a restore, which ends every session.
+func payAtOnce(_ Owed, remove func() error) error { return remove() }
 
 // extraKind is a removal a build adds to the ledger (RegisterReplay).
 type extraKind struct {

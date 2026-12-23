@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM749
+  control: "An append starts a line of its own."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/journal.go
+  package: ./internal/restoreguard
+  tests:
+    - TestAppendStartsALine
+  find: |
+    		if _, err = f.ReadAt(last, fi.Size()-1); err == nil && last[0] != '\n' {
+  replace: |
+    		if _, err = f.ReadAt(last, fi.Size()-1); err == nil && last[0] == 0 {

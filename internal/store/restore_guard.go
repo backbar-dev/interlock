@@ -264,6 +264,12 @@ type RemovedGrant struct {
 	Same func(sealed string) bool
 }
 
+// HoldsRemoved reports whether the database holds what g took away, and has
+// not been given it again since.
+func (s *SQLite) HoldsRemoved(ctx context.Context, g RemovedGrant) (bool, error) {
+	return g.held(ctx, s.db)
+}
+
 // held reports whether the database holds what g took away. A row given
 // after the removal is a new grant; one given in the same second cannot be
 // told apart from the old, and counts as held.

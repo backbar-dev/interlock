@@ -1,0 +1,16 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM754
+  control: "A gateway that cannot save the removals it owes does not serve."
+  row: G87
+  asvs: V7.4.1
+  file: internal/server/restore.go
+  package: ./internal/server
+  tests:
+    - TestAnAnswerNotSavedIsGivenAgain
+  find: |
+    	if rep.Unsaved != nil {
+    		return rep.Unsaved
+  replace: |
+    	if rep.Unsaved != nil {
+    		slog.Error("unsaved")

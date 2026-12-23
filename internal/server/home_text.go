@@ -80,8 +80,10 @@ const (
 	msgWaitOpenTOTP   = "Open Admin 2FA"
 	// The email about a restore that could not be sent (restoreNoticeItems).
 	// %s: the addresses, then the time of the restore.
-	msgWaitRestoreTitle   = "The gateway could not send the email about a restore to %s."
-	msgWaitRestoreTrying  = "The gateway signed everyone out after the restore on %s, and is still trying to send the email."
-	msgWaitRestoreStopped = "The gateway signed everyone out after the restore on %s, and stopped trying to send the email after three days."
-	msgWaitOpenAudit      = "Open Admin audit"
+	msgWaitRestoreTitle       = "The gateway could not send the email about a restore to %s."
+	msgWaitRestoreUnsureTitle = "The gateway cannot tell whether the email about a restore reached %s."
+	msgWaitRestoreUnsure      = "The gateway signed everyone out after the restore on %s. The mail server did not confirm that it had accepted the email, and the gateway has stopped trying to send it."
+	msgWaitRestoreTrying      = "The gateway signed everyone out after the restore on %s, and is still trying to send the email."
+	msgWaitRestoreStopped     = "The gateway signed everyone out after the restore on %s, and stopped trying to send the email after three days."
+	msgWaitOpenAudit          = "Open Admin audit"
 )
