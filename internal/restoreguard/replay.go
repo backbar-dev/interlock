@@ -3,6 +3,7 @@ package restoreguard
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -25,6 +26,9 @@ type Replayed struct {
 	CardsLost      int // cards withdrawn because their replacement was lost
 	Authenticators int // authenticators removed again
 	Suspensions    int // suspensions made again
+	// Unsaved is set when the owed removals (Replay) could not be saved, so
+	// that the restore must not be settled.
+	Unsaved error
 }
 
 // Replay makes each entry's removal again, in order, on the database
@@ -32,20 +36,102 @@ type Replayed struct {
 // idempotent: one already made, or of something the restored database does
 // not hold, changes nothing. A removal that fails is logged and counted, and
 // the rest carry on.
+//
+// The removals that failed are owed: the database keeps them, RetryOwed
+// tries them again, and -check-revocations fails while there is one. A
+// restored database may hold some owed from an earlier restore, which are
+// tried here too.
 func (g *Guard) Replay(ctx context.Context, entries []Entry) Replayed {
 	registryFrozen.Store(true)
 	out := Replayed{Entries: len(entries)}
+	before, err := g.db.OwedRemovals(ctx)
+	if err != nil {
+		out.Unsaved = err
+		return out
+	}
+	given := map[string]bool{}
+	for _, e := range entries {
+		given[owedLine(e)] = true
+	}
+	var owed []string
+	for _, line := range before {
+		if given[line] {
+			continue
+		}
+		if _, ok := g.pay(ctx, line); !ok {
+			owed = append(owed, line)
+			out.Failed++
+		}
+	}
+	madeTo := map[string]int64{}
 	for _, e := range entries {
 		if err := g.replayOne(ctx, e, &out); err != nil {
 			out.Failed++
-			args := make([]string, len(e.Args))
-			for i, a := range e.Args {
-				args[i] = logsafe.Value(a)
-			}
-			slog.Error(LogReplayFailed, "kind", logsafe.Value(e.Kind), "args", args, "err", logsafe.Err(err))
+			owed = append(owed, owedLine(e))
+			logReplayFailed(e, err)
 		}
+		madeTo[e.Lineage] = max(madeTo[e.Lineage], e.Gen)
+	}
+	if out.Unsaved = g.db.SetOwedRemovals(ctx, owed); out.Unsaved != nil {
+		return out
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.whole {
+		g.madeTo = madeTo
 	}
 	return out
+}
+
+func logReplayFailed(e Entry, err error) {
+	args := make([]string, len(e.Args))
+	for i, a := range e.Args {
+		args[i] = logsafe.Value(a)
+	}
+	slog.Error(LogReplayFailed, "kind", logsafe.Value(e.Kind), "args", args, "err", logsafe.Err(err))
+}
+
+// owedLine is e as the database keeps it while it is owed.
+func owedLine(e Entry) string {
+	b, _ := json.Marshal(e) // strings and numbers alone: it cannot fail
+	return string(b)
+}
+
+// pay makes an owed removal, and reports whether it did. A line that cannot
+// be read stays owed, since nothing says what it asked for.
+func (g *Guard) pay(ctx context.Context, line string) (Entry, bool) {
+	var e Entry
+	err := json.Unmarshal([]byte(line), &e)
+	if err == nil {
+		err = g.replayOne(ctx, e, &Replayed{})
+	}
+	if err != nil {
+		logReplayFailed(e, err)
+	}
+	return e, err == nil
+}
+
+// RetryOwed makes the removals a replay could not make, and returns those it
+// made: at each start and each minute, until none is owed. A removal
+// an administrator has made by hand is paid by finding nothing to remove.
+func (g *Guard) RetryOwed(ctx context.Context) ([]Entry, error) {
+	owed, err := g.db.OwedRemovals(ctx)
+	if err != nil || len(owed) == 0 {
+		return nil, err
+	}
+	var made []Entry
+	var left []string
+	for _, line := range owed {
+		if e, ok := g.pay(ctx, line); ok {
+			made = append(made, e)
+		} else {
+			left = append(left, line)
+		}
+	}
+	if len(made) == 0 {
+		return nil, nil
+	}
+	return made, g.db.SetOwedRemovals(ctx, left)
 }
 
 // extraKind is a removal a build adds to the ledger (RegisterReplay).

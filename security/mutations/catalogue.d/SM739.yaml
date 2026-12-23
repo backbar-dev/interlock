@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM739
+  control: "The email about a restore is sent once."
+  row: G87
+  asvs: V7.4.1
+  file: internal/server/restore_notices.go
+  package: ./internal/server
+  tests:
+    - TestRestoreNoticeIsKeptUntilSent
+  find: |
+    	if err := s.store.ClaimRestoreNotice(ctx, n.ID, next); err != nil {
+  replace: |
+    	if err := s.store.ClaimRestoreNotice(ctx, n.ID, now); err != nil {

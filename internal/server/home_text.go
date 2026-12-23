@@ -78,4 +78,10 @@ const (
 	msgWaitTOTPTitle  = "%s has not set up two-factor sign-in."
 	msgWaitTOTPDetail = "A sysadmin can create a setup code on the Admin 2FA page."
 	msgWaitOpenTOTP   = "Open Admin 2FA"
+	// The email about a restore that could not be sent (restoreNoticeItems).
+	// %s: the addresses, then the time of the restore.
+	msgWaitRestoreTitle   = "The gateway could not send the email about a restore to %s."
+	msgWaitRestoreTrying  = "The gateway signed everyone out after the restore on %s, and is still trying to send the email."
+	msgWaitRestoreStopped = "The gateway signed everyone out after the restore on %s, and stopped trying to send the email after three days."
+	msgWaitOpenAudit      = "Open Admin audit"
 )

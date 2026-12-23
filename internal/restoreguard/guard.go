@@ -47,6 +47,8 @@ type DB interface {
 	Created() bool
 	VoidOutstanding(ctx context.Context, now time.Time) (store.Voided, error)
 	MarkIncomplete(ctx context.Context, at time.Time, gen int64) error
+	OwedRemovals(ctx context.Context) ([]string, error)
+	SetOwedRemovals(ctx context.Context, owed []string) error
 }
 
 // State is the guard's copy outside the backups.
@@ -145,24 +147,9 @@ func selectEntries(entries []Entry, v Verdict) []Entry {
 	if !v.Known {
 		return nil
 	}
-	// A void names its intent by number, generation and kind.
-	type key struct {
-		seq, gen int64
-		kind     string
-	}
-	voided := map[key]bool{}
-	for _, e := range entries {
-		if e.Kind == KindVoid && e.Lineage == v.Lineage && len(e.Args) == 3 {
-			n, err1 := strconv.ParseInt(e.Args[0], 10, 64)
-			gen, err2 := strconv.ParseInt(e.Args[1], 10, 64)
-			if err1 == nil && err2 == nil {
-				voided[key{n, gen, e.Args[2]}] = true
-			}
-		}
-	}
 	var out []Entry
-	for _, e := range entries {
-		if e.Kind == KindCheckpoint || e.Kind == KindVoid || e.Lineage != v.Lineage || voided[key{e.Seq, e.Gen, e.Kind}] {
+	for _, e := range standing(entries) {
+		if e.Lineage != v.Lineage {
 			continue
 		}
 		switch {
@@ -171,6 +158,34 @@ func selectEntries(entries []Entry, v Verdict) []Entry {
 				out = append(out, e)
 			}
 		case v.All || e.Gen >= v.From:
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// standing keeps the removals that were made: not the checkpoints, nor the
+// intents a void line of their own lineage says failed.
+func standing(entries []Entry) []Entry {
+	// A void names its intent by number, generation and kind.
+	type key struct {
+		lineage  string
+		seq, gen int64
+		kind     string
+	}
+	voided := map[key]bool{}
+	for _, e := range entries {
+		if e.Kind == KindVoid && len(e.Args) == 3 {
+			n, err1 := strconv.ParseInt(e.Args[0], 10, 64)
+			gen, err2 := strconv.ParseInt(e.Args[1], 10, 64)
+			if err1 == nil && err2 == nil {
+				voided[key{e.Lineage, n, gen, e.Args[2]}] = true
+			}
+		}
+	}
+	var out []Entry
+	for _, e := range entries {
+		if e.Kind != KindCheckpoint && e.Kind != KindVoid && !voided[key{e.Lineage, e.Seq, e.Gen, e.Kind}] {
 			out = append(out, e)
 		}
 	}
@@ -259,6 +274,11 @@ type Guard struct {
 	st    *State                 // the directory's copy; nil when empty or unusable
 	row   *store.RestoreGuardRow // the database's row as last read or written
 	stale bool                   // the directory lags the database by one write
+	// whole is set by Check when it read every line of the ledger, with none
+	// missing, and madeTo is then the highest generation, for each lineage,
+	// of the entries Replay has gone through since: Settle moves past them.
+	whole  bool
+	madeTo map[string]int64
 }
 
 // RequireMountPoint refuses a RESTORE_GUARD_DIR that is not a mount point of
@@ -659,6 +679,7 @@ func (g *Guard) Check(ctx context.Context) (Verdict, []Entry, error) {
 		return Verdict{}, nil, err
 	}
 	g.row = row
+	g.whole, g.madeTo = false, nil
 	g.mergeIncomplete(row)
 	v := judge(row, g.st, g.usable(), g.db.Created())
 	if !v.Restored || !g.usable() {
@@ -675,6 +696,8 @@ func (g *Guard) Check(ctx context.Context) (Verdict, []Entry, error) {
 		slog.Warn(LogSkipped, "lines", bad)
 	}
 	v = g.scope(ctx, v, row, entries, raw, bad)
+	_, _, gap := reach(entries, raw, v.Lineage)
+	g.whole = bad == 0 && !gap
 	return v, selectEntries(entries, v), nil
 }
 
@@ -779,6 +802,16 @@ func (g *Guard) Incomplete() (time.Time, int64) {
 // directory that cannot be written, never leaves a database with a guard
 // over an empty directory: that is the sign of a rebuilt host. If that
 // first write fails, the database is left as it was.
+//
+// After a restore, the generation also moves past every entry Replay went
+// through. A new host's directory starts at the backup's generation, and the
+// ledger put back holds higher ones; without this, those entries would read
+// as not yet applied, and would be made again over later changes, until the
+// minutes had caught up with them. A higher generation cannot hide a later
+// restore: a restore is a database behind the directory, and this only moves
+// the directory further ahead of every backup taken before. It moves past
+// nothing Replay was not given, and not at all when a line of the ledger was
+// missing or could not be read (Check).
 func (g *Guard) Settle(ctx context.Context, restoredAt time.Time) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -810,6 +843,7 @@ func (g *Guard) Settle(ctx context.Context, restoredAt time.Time) error {
 	if old != nil && old.Lineage == st.Lineage && old.Gen > st.Gen {
 		st.Gen = old.Gen
 	}
+	made := g.madeTo[st.Lineage]
 	if g.st == nil {
 		if err := writeStateFile(g.dir, st); err != nil {
 			// The database keeps its guard, but a marker is cleared and a
@@ -825,7 +859,7 @@ func (g *Guard) Settle(ctx context.Context, restoredAt time.Time) error {
 		first := st
 		g.st = &first
 	}
-	st.Gen++
+	st.Gen = max(st.Gen, made) + 1
 	next.Lineage, next.Gen, next.At = st.Lineage, st.Gen, g.now()
 	if err := g.swap(ctx, old, next); err != nil {
 		return err
@@ -875,6 +909,12 @@ func (g *Guard) Advance(ctx context.Context) error {
 
 func (g *Guard) advanceLocked(ctx context.Context) error {
 	if !g.usable() || g.row == nil || g.row.Lineage == "" {
+		return nil
+	}
+	// A restored database keeps the generation of its backup until the
+	// restore has been answered, whether a command beside the gateway or an
+	// orderly stop asks: it is what the removals to make again are chosen by.
+	if !g.stale && judge(g.row, g.st, true, false).Restored {
 		return nil
 	}
 	if g.stale {

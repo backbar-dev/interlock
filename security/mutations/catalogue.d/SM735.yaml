@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM735
+  control: "A removal that could not be made again is kept as owed."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/replay.go
+  package: ./internal/restoreguard
+  tests:
+    - TestFailedRemovalStaysOwed
+  find: |
+    			owed = append(owed, owedLine(e))
+  replace: |
+    			_ = owedLine(e)

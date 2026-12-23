@@ -1,0 +1,15 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM731
+  control: "A correct restore is accepted at once: the generation settles past the removals made again."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestCheckHoldsAsSoonAsARestoreSettles
+    - TestCheckHoldsAfterTwoRestoresInARow
+  find: |
+    	st.Gen = max(st.Gen, made) + 1
+  replace: |
+    	st.Gen = max(st.Gen, made*0) + 1

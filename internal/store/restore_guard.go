@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -23,6 +24,12 @@ CREATE TABLE IF NOT EXISTS restore_guard (
 	restored_at INTEGER NOT NULL DEFAULT 0,
 	incomplete_since INTEGER NOT NULL DEFAULT 0,
 	incomplete_gen   INTEGER NOT NULL DEFAULT 0
+);
+-- The removals a restore called for that could not be made, each as the guard
+-- wrote it, until one of its later tries makes it.
+CREATE TABLE IF NOT EXISTS restore_owed (
+	id    INTEGER PRIMARY KEY AUTOINCREMENT,
+	entry TEXT NOT NULL
 );
 `
 
@@ -120,6 +127,43 @@ func (s *SQLite) MarkIncomplete(ctx context.Context, at time.Time, gen int64) er
 	return err
 }
 
+// OwedRemovals returns the removals a restore called for that have not been
+// made, in the order they were recorded.
+func (s *SQLite) OwedRemovals(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT entry FROM restore_owed ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var e string
+		if err := rows.Scan(&e); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// SetOwedRemovals replaces the owed removals.
+func (s *SQLite) SetOwedRemovals(ctx context.Context, owed []string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	if _, err := tx.ExecContext(ctx, `DELETE FROM restore_owed`); err != nil {
+		return err
+	}
+	for _, e := range owed {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO restore_owed (entry) VALUES (?)`, e); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // Created reports whether this open made the database: it had no tables.
 func (s *SQLite) Created() bool { return s.created }
 
@@ -186,14 +230,108 @@ type RevocationCheck struct {
 	// still active.
 	PasskeysPresent int
 	CardsActive     int
+	// GrantsHeld counts the removed grants that the database holds and that
+	// were not given again after their removal, and Owed the removals a
+	// restore called for that have not been made.
+	GrantsHeld int
+	Owed       int
+}
+
+// RemovedGrantKind says what a RemovedGrant took away.
+type RemovedGrantKind int
+
+// The kinds, and their arguments.
+const (
+	RemovedMember        RemovedGrantKind = iota // list, address
+	RemovedPasskeysOf                            // address: every passkey added before
+	RemovedGroup                                 // name
+	RemovedInclude                               // group, included group
+	RemovedDomain                                // group, domain
+	RemovedReader                                // app, group
+	RemovedRole                                  // app, role, kind, holder
+	RemovedRoleUntil                             // app, role, kind, holder, the end it was given (Unix seconds)
+	RemovedStanding                              // address suspended
+	RemovedAuthenticator                         // address; Same tells the secret
+)
+
+// RemovedGrant is a removal recorded outside the database, to be looked for
+// in it: Same is set for an authenticator, and reports whether a stored
+// secret is the one removed.
+type RemovedGrant struct {
+	Kind RemovedGrantKind
+	Args []string
+	At   int64 // when it was removed, in Unix seconds
+	Same func(sealed string) bool
+}
+
+// held reports whether the database holds what g took away. A row given
+// after the removal is a new grant; one given in the same second cannot be
+// told apart from the old, and counts as held.
+func (g RemovedGrant) held(ctx context.Context, db *sql.DB) (bool, error) {
+	a := g.Args
+	count := func(q string, args ...any) (bool, error) {
+		var n int
+		err := db.QueryRowContext(ctx, q, args...).Scan(&n)
+		return n > 0, err
+	}
+	switch g.Kind {
+	case RemovedMember:
+		return count(`SELECT COUNT(*) FROM group_members WHERE group_name = ? COLLATE NOCASE AND email = ? AND created_at <= ?`, canonGroup(a[0]), a[1], g.At)
+	case RemovedPasskeysOf:
+		return count(`SELECT COUNT(*) FROM passkeys WHERE email = ? AND created_at <= ?`, a[0], g.At)
+	case RemovedGroup:
+		return count(`SELECT COUNT(*) FROM groups WHERE name = ? COLLATE NOCASE AND created_at <= ?`, canonGroup(a[0]), g.At)
+	case RemovedInclude:
+		return count(`SELECT COUNT(*) FROM group_includes WHERE group_name = ? COLLATE NOCASE AND included = ? COLLATE NOCASE AND created_at <= ?`, canonGroup(a[0]), canonGroup(a[1]), g.At)
+	case RemovedDomain:
+		return count(`SELECT COUNT(*) FROM group_domains WHERE group_name = ? COLLATE NOCASE AND domain = ? AND created_at <= ?`, canonGroup(a[0]), a[1], g.At)
+	case RemovedReader:
+		return count(`SELECT COUNT(*) FROM member_reader_approvals WHERE app = ? AND group_name = ? COLLATE NOCASE AND approved_at <= ?`, a[0], canonGroup(a[1]), g.At)
+	case RemovedRole, RemovedRoleUntil:
+		q := `SELECT COUNT(*) FROM role_assignments WHERE app = ? AND role = ? AND kind = ? AND created_at <= ? AND ref = ?`
+		ref := strings.ToLower(strings.TrimSpace(a[3]))
+		switch a[2] {
+		case AssignPerson:
+		case AssignList, AssignDomainGroup:
+			q, ref = q+` COLLATE NOCASE`, canonGroup(a[3])
+		default:
+			ref = a[3]
+		}
+		args := []any{a[0], a[1], a[2], g.At, ref}
+		if g.Kind == RemovedRoleUntil {
+			until, err := strconv.ParseInt(a[4], 10, 64)
+			if err != nil {
+				return true, nil
+			}
+			q += ` AND (until = 0 OR until > ?)`
+			args = append(args, until)
+		}
+		return count(q, args...)
+	case RemovedStanding:
+		suspended, err := count(`SELECT COUNT(*) FROM suspensions WHERE email = ?`, strings.ToLower(a[0]))
+		if err != nil || suspended {
+			return false, err
+		}
+		lifted, err := count(`SELECT COUNT(*) FROM admin_events WHERE action = ? AND target = ? AND created_at >= ?`, AdminActionAccessRestore, a[0], g.At)
+		return !lifted, err
+	case RemovedAuthenticator:
+		var sealed string
+		err := db.QueryRowContext(ctx, `SELECT secret FROM totp_secrets WHERE email = ?`, a[0]).Scan(&sealed)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return err == nil && g.Same(sealed), err
+	}
+	return true, nil
 }
 
 // CheckRevocations opens the database at path read-only, as CheckSchema
 // does, and reads the restore guard's row and whether each of the removed
 // passkeys (by credential ID) and withdrawn or replaced card tokens (by
-// hash) is still there. It never writes the database. A database from
-// before the restore guard has no row.
-func CheckRevocations(path string, credentialIDs [][]byte, cardHashes []string) (RevocationCheck, error) {
+// hash) is still there, whether each of grants is held, and how many removals
+// are owed. It never writes the database. A database from before the restore
+// guard has no row.
+func CheckRevocations(path string, credentialIDs [][]byte, cardHashes []string, grants []RemovedGrant) (RevocationCheck, error) {
 	var out RevocationCheck
 	db, err := openReadOnly(path)
 	if err != nil {
@@ -222,6 +360,18 @@ func CheckRevocations(path string, credentialIDs [][]byte, cardHashes []string) 
 		if n > 0 {
 			out.CardsActive++
 		}
+	}
+	for _, g := range grants {
+		held, err := g.held(ctx, db)
+		if err != nil && !strings.Contains(err.Error(), "no such table") {
+			return out, err
+		}
+		if held {
+			out.GrantsHeld++
+		}
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM restore_owed`).Scan(&out.Owed); err != nil && !strings.Contains(err.Error(), "no such table") {
+		return out, err
 	}
 	return out, nil
 }

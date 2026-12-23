@@ -34,6 +34,8 @@ type restoreWorld struct {
 	g      *restoreguard.Guard
 	srv    *Server
 	sender *captureSender
+	// wire changes the server before it checks for a restore, when set.
+	wire func(*Server)
 }
 
 func newRestoreWorld(t *testing.T) *restoreWorld {
@@ -70,6 +72,9 @@ func (w *restoreWorld) start() {
 	srv.guestsReleasedAt = time.Time{}
 	testServers.Store(w.sender, srv)
 	w.t.Cleanup(func() { testServers.Delete(w.sender) })
+	if w.wire != nil {
+		w.wire(srv)
+	}
 	if err := srv.GuardRestores(context.Background(), w.g); err != nil {
 		w.t.Fatal(err)
 	}

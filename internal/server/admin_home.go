@@ -160,7 +160,7 @@ func (s *Server) handleAdminHome(w http.ResponseWriter, r *http.Request) {
 		}
 		lines = append(lines, l)
 	}
-	var items []waitItem
+	items := s.restoreNoticeItems(ctx)
 	for _, l := range lines {
 		items = append(items, l.Item)
 	}

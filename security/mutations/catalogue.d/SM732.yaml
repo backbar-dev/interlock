@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM732
+  control: "The generation settles past nothing when a line of the ledger was missing or could not be read."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/replay.go
+  package: ./internal/restoreguard
+  tests:
+    - TestSettlesPastOnlyAWholeLedger
+  find: |
+    	if g.whole {
+  replace: |
+    	if true {

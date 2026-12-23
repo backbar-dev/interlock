@@ -1,0 +1,15 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM737
+  control: "A command run on a restored database leaves the generation of its backup, so the restore is still found and every removal made again."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestCommandBeforeTheAnswerHidesNothing
+    - TestRemovalWhileSettling
+  find: |
+    	if !g.stale && judge(g.row, g.st, true, false).Restored {
+  replace: |
+    	if false {

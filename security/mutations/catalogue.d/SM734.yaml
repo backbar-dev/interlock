@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM734
+  control: "The check fails while a removal that a restore called for is still owed."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/inspect.go
+  package: ./internal/restoreguard
+  tests:
+    - TestOwedAloneFailsTheCheck
+  find: |
+    		chk.PasskeysPresent == 0 && chk.CardsActive == 0 && chk.GrantsHeld == 0 && chk.Owed == 0
+  replace: |
+    		chk.PasskeysPresent == 0 && chk.CardsActive == 0 && chk.GrantsHeld == 0

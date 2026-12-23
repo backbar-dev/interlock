@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"time"
 
+	"github.com/backbar-dev/interlock/internal/config"
 	"github.com/backbar-dev/interlock/internal/store"
 )
 
@@ -55,7 +56,9 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 	}
 	var creds [][]byte
 	var cards []string
-	for _, e := range entries {
+	var others []store.RemovedGrant
+	for _, e := range standing(entries) {
+		others = append(others, removedGrants(e, open)...)
 		switch {
 		case e.Kind == KindPasskey && len(e.Args) == 1:
 			if id, err := base64.RawURLEncoding.DecodeString(e.Args[0]); err == nil {
@@ -65,7 +68,7 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 			cards = append(cards, e.Args[0])
 		}
 	}
-	chk, err := store.CheckRevocations(dbPath, creds, cards)
+	chk, err := store.CheckRevocations(dbPath, creds, cards, others)
 	if errors.Is(err, fs.ErrNotExist) {
 		add(MsgCheckNoDB, dbPath)
 		return r, nil
@@ -138,16 +141,78 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 	}
 	add(MsgCheckPasskeys, chk.PasskeysPresent)
 	add(MsgCheckCards, chk.CardsActive)
+	add(MsgCheckOthers, chk.GrantsHeld)
+	if chk.Owed > 0 {
+		add(MsgCheckOwed, chk.Owed)
+	}
 	// A line the keys given cannot open, or a gap in the numbers, fails
 	// the check as it makes the gateway's own start report a partial record.
 	r.Holds = (dir == "" || usable) && !v.Restored && unapplied == 0 && bad == 0 && !gaps && !incomplete &&
-		chk.PasskeysPresent == 0 && chk.CardsActive == 0
+		chk.PasskeysPresent == 0 && chk.CardsActive == 0 && chk.GrantsHeld == 0 && chk.Owed == 0
 	if r.Holds {
 		add(MsgCheckHolds)
 	} else {
 		add(MsgCheckFails)
 	}
 	return r, nil
+}
+
+// removedGrants is what the removal e took away, for the check that the
+// database does not hold it. The generation alone does not prove that: an
+// entry the gateway could not read when it answered the restore was never
+// made again, and the minutes then carry the generation past it. What was
+// given again after the removal is not counted, by the time it was given.
+//
+// A kind a build registered (RegisterReplay) is not checked here, and
+// neither is a suspension older than the admin log keeps the entry that
+// would show it was lifted; both rest on the generation and on what is owed.
+func removedGrants(e Entry, open func(string) (string, error)) []store.RemovedGrant {
+	a := e.Args
+	grant := func(kind store.RemovedGrantKind, args ...string) []store.RemovedGrant {
+		return []store.RemovedGrant{{Kind: kind, Args: args, At: e.At}}
+	}
+	members := func(address string, lists []string) []store.RemovedGrant {
+		var out []store.RemovedGrant
+		for _, l := range lists {
+			out = append(out, grant(store.RemovedMember, l, address)...)
+		}
+		return out
+	}
+	switch {
+	case e.Kind == KindMember && len(a) == 2:
+		return grant(store.RemovedMember, a...)
+	case e.Kind == KindSync && len(a) > 1:
+		var out []store.RemovedGrant
+		for _, address := range a[1:] {
+			out = append(out, members(address, a[:1])...)
+		}
+		return out
+	case e.Kind == KindGuest && len(a) > 0:
+		return append(members(a[0], a[1:]), grant(store.RemovedPasskeysOf, a[0])...)
+	case e.Kind == KindGroup && len(a) == 1:
+		return grant(store.RemovedGroup, a...)
+	case e.Kind == KindInclude && len(a) == 2:
+		return grant(store.RemovedInclude, a...)
+	case e.Kind == KindDomain && len(a) == 2:
+		return grant(store.RemovedDomain, a...)
+	case e.Kind == KindReader && len(a) == 2:
+		return grant(store.RemovedReader, a...)
+	case e.Kind == KindRole && len(a) == 4:
+		return grant(store.RemovedRole, a...)
+	case e.Kind == KindRoleUntil && len(a) == 5:
+		return grant(store.RemovedRoleUntil, a...)
+	case e.Kind == KindSuspend && len(a) == 1 && time.Since(time.Unix(e.At, 0)) < config.AuditRetention:
+		return grant(store.RemovedStanding, a...)
+	case e.Kind == KindAuthenticator && len(a) == 2:
+		id := sealedID
+		if open != nil {
+			id = SecretIDWith(open)
+		}
+		g := grant(store.RemovedAuthenticator, a[0])
+		g[0].Same = func(sealed string) bool { return id(sealed) == a[1] }
+		return g
+	}
+	return nil
 }
 
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") }

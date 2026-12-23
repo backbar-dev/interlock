@@ -920,6 +920,17 @@ invitation, repeats the removals made since the backup from the record it
 keeps in the guard's volume, and emails the sysadmins. An outage of any
 length, a restart and a fresh install are not treated as restores.
 
+The gateway keeps that email in its database until it has been sent. It tries
+again after a minute, then at growing intervals up to an hour, for three days,
+and carries on after a restart. While an email has not been sent, the gateway's
+Home page says so, and it says so for a month after the gateway stops trying.
+An email is sent twice only if the gateway stops between the mail server
+accepting it and the gateway recording that.
+
+A removal that the gateway cannot repeat is named in its log and kept in the
+database as owed. The gateway tries it again at each start and every minute
+until it is made.
+
 When the platform restores the gateway, it stops the gateway, restores the
 volume, runs `-after-restore`, and starts the gateway again:
 
@@ -983,8 +994,14 @@ The detection has these limits:
 
 `-check-revocations` reports, without writing anything, whether a restore is
 pending and whether every removal the gateway has recorded holds in the
-database. It prints counts and times only, and exits 1 if not, so a restore
-drill can run it once the gateway has started:
+database. It looks in the database for what each removal took away, and passes
+as soon as the gateway has answered a restore correctly, however old the backup
+is. Access given again after its removal does not fail it, unless it was given
+again in the same second. It fails while a removal is owed. It cannot look for
+a suspension older than a year, because the admin log that shows when access
+was restored is kept for a year. It prints counts and times only, and exits 1
+if a removal does not hold, so a restore drill can run it once the gateway has
+started:
 
 ```sh
 docker compose run --rm --no-deps auth -check-revocations

@@ -433,6 +433,9 @@ type Store interface {
 	PasskeySetupStore
 	// StandingStore holds the suspensions of access (standing.go).
 	StandingStore
+	// RestoreNoticeStore holds the emails a restore calls for until they are
+	// sent (restore_notices.go).
+	RestoreNoticeStore
 
 	// Close releases underlying resources.
 	Close() error

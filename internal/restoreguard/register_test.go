@@ -17,7 +17,7 @@ func TestRegisterReplay(t *testing.T) {
 		return nil
 	})
 	t.Cleanup(func() { delete(extraKinds, "test-extra") })
-	g := &Guard{}
+	g := &Guard{db: noDebts{}}
 	out := g.Replay(context.Background(), []Entry{
 		{Kind: "test-extra", Args: []string{"a", "b"}},
 		{Kind: "test-extra", Args: []string{"only one"}},
@@ -61,9 +61,15 @@ func TestRegisterReplayAfterOpenPanics(t *testing.T) {
 }
 
 func TestReplayOfAnUnknownKindFails(t *testing.T) {
-	g := &Guard{}
+	g := &Guard{db: noDebts{}}
 	out := g.Replay(context.Background(), []Entry{{Kind: "never-registered", Args: []string{"x"}}})
 	if out.Failed != 1 {
 		t.Errorf("an unknown kind: %d failed, want 1", out.Failed)
 	}
 }
+
+// noDebts is a store that only keeps what is owed, and forgets it.
+type noDebts struct{ DB }
+
+func (noDebts) OwedRemovals(context.Context) ([]string, error)  { return nil, nil }
+func (noDebts) SetOwedRemovals(context.Context, []string) error { return nil }

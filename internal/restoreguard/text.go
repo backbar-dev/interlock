@@ -55,6 +55,8 @@ const (
 	LogWrite        = "restore: the gateway could not write its guard, and will try again in a minute"
 	LogCheck        = "restore: the gateway could not check for a restore"
 	LogRecord       = "restore: the gateway could not record a removal outside the backups"
+	LogNotice       = "restore: the gateway could not send the administrators' email about a restore"
+	LogOwed         = "restore: the gateway has made a removal that it could not repeat when the restore was answered"
 	LogReplayFailed = "restore: the gateway could not repeat a recorded removal"
 	LogResealed     = "restore: the gateway has sealed its record of removals again under DATA_ENCRYPTION_KEY"
 	LogSkipped      = "restore: the gateway skipped lines of its record of removals that it could not read"
@@ -91,6 +93,8 @@ const (
 	MsgCheckUnapplied = "%d recorded removals are not yet applied to the database."
 	MsgCheckPasskeys  = "%d removed passkeys are still in the database."
 	MsgCheckCards     = "%d withdrawn or replaced card codes are still active."
+	MsgCheckOthers    = "%d other removed grants, such as roles, list memberships and authenticators, are still in the database."
+	MsgCheckOwed      = "%d recorded removals could not be repeated after a restore, and the gateway tries them again every minute."
 	MsgCheckHolds     = "Every recorded removal holds."
 	MsgCheckFails     = "Not every recorded removal holds."
 )

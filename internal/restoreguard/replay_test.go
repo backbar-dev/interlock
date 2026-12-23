@@ -60,9 +60,14 @@ func TestLedgerIsReplayedAfterARestore(t *testing.T) {
 	h := seed(t, ctx, st)
 	// Before the backup: kim is taken off the list and put back. The
 	// backup holds kim on the list, which a replay must not undo.
+	// The store's clock is the real one, so the removal is dated a minute
+	// ago: put back in the same second, kim could not be told apart from
+	// someone the removal never reached.
+	e.clock = e.clock.Add(-time.Minute)
 	if err := st.RemoveGroupMember(ctx, "ward", "kim@example.com"); err != nil {
 		t.Fatal(err)
 	}
+	e.clock = e.clock.Add(time.Minute)
 	if _, err := st.AddGroupMembers(ctx, "ward", []string{"kim@example.com"}); err != nil {
 		t.Fatal(err)
 	}
