@@ -1,11 +1,17 @@
 package main
 
 import (
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -15,7 +21,9 @@ import (
 	"github.com/backbar-dev/interlock/internal/breakglass"
 	"github.com/backbar-dev/interlock/internal/otp"
 	"github.com/backbar-dev/interlock/internal/secretbox"
+	"github.com/backbar-dev/interlock/internal/server"
 	"github.com/backbar-dev/interlock/internal/session"
+	"github.com/backbar-dev/interlock/internal/store"
 )
 
 // stored maps a column to the constants whose values it holds, as patterns
@@ -44,18 +52,28 @@ var stored = map[string][]string{
 	"admin_events.action":    {"store.AdminActionAccessRestore"},
 }
 
-// notStored are the other string constants of the store. The words of the
+// notStored are the other constants of the three packages. The words of the
 // logs are here, since a release shows a word it does not know as it is
 // (TestUnknownLogWordsAreShown), and so are the wording and names that no
 // later start reads back.
 var notStored = []string{
 	"store.AdminAction.*", "store.AuthEvent.*", "store.AuthOutcome.*", "store.Outcome.*",
+	"store.Consume.*", "store.Removed.*", "store.demoBuild", "store.SchemaVersion", "store.staffDomainPattern",
 	"store.DefaultDesign.*", "store.StandardDesignName", "store.BrandingLogo", "store.baselineRelease",
 	"store..*(Schema|Cols|SQL|Select|Columns)",
+	// The cookies, which the browser holds and not the server, and the
+	// parts of a passkey as the browser sends it.
+	"session..*Cookie", "session.typ.*", "session.legacyFlowNames",
+	"session.(HandoffTTL|maxHandoffs|SignedOutTTL)",
+	"passkey.(flag|cose).*", "passkey.maxCredentialID",
 }
 
-// constants are the string and integer constants declared at the top level of
-// a package, as "package.Name" to value.
+// madeUp stands for the value of a constant that is made from another, or
+// by iota, which no column may hold.
+const madeUp = "(made)"
+
+// constants are the constants declared at the top level of a package, as
+// "package.Name" to value.
 func constants(root, dir string) (map[string]string, error) {
 	out := map[string]string{}
 	files, err := filepath.Glob(filepath.Join(root, dir, "*.go"))
@@ -78,12 +96,13 @@ func constants(root, dir string) (map[string]string, error) {
 			for _, s := range g.Specs {
 				v := s.(*ast.ValueSpec)
 				for i, id := range v.Names {
-					if i >= len(v.Values) {
-						continue
+					// With no value of its own, a constant repeats the
+					// expression above it.
+					value := madeUp
+					if i < len(v.Values) {
+						value = literal(v.Values[i])
 					}
-					if text, ok := literal(v.Values[i]); ok {
-						out[f.Name.Name+"."+id.Name] = text
-					}
+					out[f.Name.Name+"."+id.Name] = value
 				}
 			}
 		}
@@ -91,27 +110,29 @@ func constants(root, dir string) (map[string]string, error) {
 	return out, nil
 }
 
-// literal is the value of a string or integer constant. One made from
-// another is "(made)", which no column may hold.
-func literal(e ast.Expr) (string, bool) {
+// literal is the value of a string or integer constant, written plainly or
+// as a conversion such as Kind("list"), and madeUp for any other.
+func literal(e ast.Expr) string {
 	switch x := e.(type) {
 	case *ast.BasicLit:
-		switch x.Kind {
-		case token.STRING:
-			s, err := strconv.Unquote(x.Value)
-			return s, err == nil
-		case token.INT:
-			return x.Value, true
+		if x.Kind != token.STRING {
+			return x.Value
 		}
+		if s, err := strconv.Unquote(x.Value); err == nil {
+			return s
+		}
+	case *ast.ParenExpr:
+		return literal(x.X)
 	case *ast.UnaryExpr:
-		if s, ok := literal(x.X); ok && x.Op == token.SUB {
-			return "-" + s, true
+		if s := literal(x.X); x.Op == token.SUB && s != madeUp {
+			return "-" + s
 		}
-	case *ast.BinaryExpr:
-		_, ok := literal(x.X)
-		return "(made)", ok
+	case *ast.CallExpr:
+		if len(x.Args) == 1 {
+			return literal(x.Args[0])
+		}
 	}
-	return "", false
+	return madeUp
 }
 
 func values(root string) (map[string][]string, error) {
@@ -129,7 +150,7 @@ func values(root string) (map[string][]string, error) {
 }
 
 // columnValues gives each column its values, and refuses a pattern that
-// matches nothing and a constant of the store that no pattern matches.
+// matches nothing and a constant that no pattern matches.
 func columnValues(all map[string]string) (map[string][]string, error) {
 	out := map[string][]string{"card_designs.size": slices.Clone(breakglass.SizeOrder)}
 	claimed := map[string]bool{}
@@ -156,7 +177,7 @@ func columnValues(all map[string]string) (map[string][]string, error) {
 			if err != nil {
 				return nil, err
 			}
-			if slices.Contains(found, "(made)") {
+			if slices.Contains(found, madeUp) {
 				return nil, fmt.Errorf("a constant for %s is made from another; write its value out", column)
 			}
 			out[column] = append(out[column], found...)
@@ -169,8 +190,8 @@ func columnValues(all map[string]string) (map[string][]string, error) {
 		}
 	}
 	var missed []string
-	for name, v := range all {
-		if _, err := strconv.Atoi(v); err != nil && strings.HasPrefix(name, "store.") && !claimed[name] {
+	for name := range all {
+		if !claimed[name] {
 			missed = append(missed, name)
 		}
 	}
@@ -181,14 +202,45 @@ func columnValues(all map[string]string) (map[string][]string, error) {
 	return out, nil
 }
 
-// sealedSample is "sample" sealed under a key of 32 zero bytes. An earlier
-// release's values must still open.
+// sealedSample is "sample" sealed under sampleKey. An earlier release's
+// values must still open.
 const sealedSample = "v1:Aj69aZ4FAs2ifVUUEeLpi_w8A-thad_q9OTTOKi7dqEQdw"
 
-// encodings are what the layers above the store make of a secret before it
-// is stored.
+// sampleKey is the at-rest key that the samples are sealed with.
+var sampleKey = make([]byte, 32)
+
+var sealedValue = regexp.MustCompile(`v1:[A-Za-z0-9_-]{38,}`)
+
+// opened puts what each sealed value in text holds in its place. It opens
+// them with the standard library alone, as AES-256-GCM with a 12-byte nonce
+// in front and no additional data, so a seal made in any other way is
+// refused here even when this release's own secretbox opens it.
+func opened(text string) (string, error) {
+	block, err := aes.NewCipher(sampleKey)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	var bad error
+	out := sealedValue.ReplaceAllStringFunc(text, func(v string) string {
+		b, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(v, "v1:"))
+		if err == nil {
+			b, err = gcm.Open(nil, b[:12], b[12:], nil)
+		}
+		if err != nil {
+			bad = fmt.Errorf("a sealed value is not plain AES-256-GCM, so an earlier release could not open it: %w", err)
+		}
+		return "sealed(" + string(b) + ")"
+	})
+	return out, bad
+}
+
+// encodings are what the server makes of a value before it is stored.
 func encodings() (map[string]string, error) {
-	box, err := secretbox.New(make([]byte, 32))
+	box, err := secretbox.New(sampleKey)
 	if err != nil {
 		return nil, err
 	}
@@ -199,12 +251,29 @@ func encodings() (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	prefix, body, _ := strings.Cut(sealed, ":")
-	return map[string]string{
-		"card, invitation and setup code hash":    otp.Hash("sample"),
-		"emailed code hash, under a key of zeros": otp.HashKeyed("123456", make([]byte, 32)),
-		"session token hash":                      hex.EncodeToString(session.TokenHash("sample")),
-		"sealed value":                            fmt.Sprintf("%s: and %d characters for sample", prefix, len(body)),
-		"sealed value, opened by this release":    sealedSample,
-	}, nil
+	fresh, err := opened(sealed)
+	if err != nil {
+		return nil, err
+	}
+	if fresh != "sealed(sample)" {
+		return nil, errors.New("secretbox seals in a form that opened does not know")
+	}
+	out := map[string]string{
+		"card, invitation and setup code hash": otp.Hash("sample"),
+		"session token hash":                   hex.EncodeToString(session.TokenHash("sample")),
+		"sealed value":                         "v1: AES-256-GCM, a 12-byte nonce in front, no additional data, base64url without padding",
+		"sealed value, opened by this release": sealedSample,
+	}
+	maps.Copy(out, server.DataForms(at))
+	return out, nil
+}
+
+// answers asks the server's fixed questions of an empty database.
+func answers(dir string) (map[string]string, error) {
+	st, err := store.OpenSQLite(filepath.Join(dir, "answers.db"))
+	if err != nil {
+		return nil, err
+	}
+	out, err := server.DataAnswers(context.Background(), st, at)
+	return out, errors.Join(err, st.Close())
 }

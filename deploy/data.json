@@ -6,6 +6,13 @@
   "database": {
     "engine": "sqlite",
     "version": 1,
+    "pragmas": {
+      "application_id": "0",
+      "encoding": "UTF-8",
+      "foreign_keys": "1",
+      "journal_mode": "wal",
+      "recursive_triggers": "0"
+    },
     "objects": {
       "index idx_admin_events_actor": [
         "CREATE INDEX idx_admin_events_actor ON admin_events(actor, created_at)"
@@ -453,98 +460,147 @@
       ]
     }
   },
-  "upgrade": [
-    "CREATE TABLE IF NOT EXISTS codes",
-    "CREATE TABLE IF NOT EXISTS code_attempts",
-    "CREATE TABLE IF NOT EXISTS totp_secrets",
-    "CREATE TABLE IF NOT EXISTS totp_failures",
-    "CREATE TABLE IF NOT EXISTS groups",
-    "CREATE TABLE IF NOT EXISTS group_members",
-    "CREATE INDEX IF NOT EXISTS idx_group_members_email",
-    "CREATE TABLE IF NOT EXISTS group_includes",
-    "CREATE INDEX IF NOT EXISTS idx_group_includes_included",
-    "CREATE TABLE IF NOT EXISTS group_domains",
-    "CREATE TABLE IF NOT EXISTS role_assignments",
-    "CREATE INDEX IF NOT EXISTS idx_role_assignments_ref",
-    "CREATE TABLE IF NOT EXISTS group_sync_state",
-    "CREATE TABLE IF NOT EXISTS break_glass_codes",
-    "CREATE INDEX IF NOT EXISTS idx_bg_codes_status",
-    "CREATE TABLE IF NOT EXISTS break_glass_events",
-    "CREATE INDEX IF NOT EXISTS idx_bg_events_code",
-    "CREATE TABLE IF NOT EXISTS pdf_branding",
-    "CREATE TABLE IF NOT EXISTS app_settings",
-    "CREATE TABLE IF NOT EXISTS auth_events",
-    "CREATE INDEX IF NOT EXISTS idx_auth_events_email",
-    "CREATE INDEX IF NOT EXISTS idx_auth_events_created",
-    "CREATE INDEX IF NOT EXISTS idx_auth_events_login",
-    "CREATE TABLE IF NOT EXISTS app_access",
-    "CREATE INDEX IF NOT EXISTS idx_app_access_email",
-    "CREATE INDEX IF NOT EXISTS idx_app_access_created",
-    "CREATE TABLE IF NOT EXISTS used_challenges",
-    "CREATE TABLE IF NOT EXISTS session_cutoffs",
-    "CREATE TABLE IF NOT EXISTS releases",
-    "CREATE TABLE IF NOT EXISTS declared_apps",
-    "CREATE TABLE IF NOT EXISTS member_reads",
-    "CREATE INDEX IF NOT EXISTS idx_member_reads_last",
-    "CREATE TABLE IF NOT EXISTS member_reader_approvals",
-    "CREATE TABLE IF NOT EXISTS admin_events",
-    "CREATE INDEX IF NOT EXISTS idx_admin_events_created",
-    "CREATE INDEX IF NOT EXISTS idx_admin_events_actor",
-    "CREATE TABLE IF NOT EXISTS passkeys",
-    "CREATE INDEX IF NOT EXISTS idx_passkeys_email",
-    "CREATE TABLE IF NOT EXISTS card_designs",
-    "CREATE TABLE IF NOT EXISTS break_glass_retired",
-    "CREATE TABLE IF NOT EXISTS invitations",
-    "CREATE INDEX IF NOT EXISTS idx_invitations_email",
-    "CREATE TABLE IF NOT EXISTS role_reminders",
-    "CREATE TABLE IF NOT EXISTS sessions",
-    "CREATE INDEX IF NOT EXISTS idx_sessions_expires",
-    "DROP TABLE IF EXISTS migrated_sessions",
-    "PRAGMA user_version = 1",
-    "DROP TABLE team_unused_notices",
-    "DROP TABLE team_use",
-    "DROP TABLE team_choices",
-    "DROP TABLE team_roles",
-    "DROP TABLE team_members",
-    "DROP TABLE teams",
-    "DROP TABLE workspace_unused_notices",
-    "DROP TABLE workspace_use",
-    "DROP TABLE workspace_choices",
-    "DROP TABLE workspace_roles",
-    "DROP TABLE workspace_members",
-    "DROP TABLE workspaces",
-    "ALTER TABLE sessions DROP COLUMN team",
-    "ALTER TABLE sessions DROP COLUMN tenant",
-    "CREATE TABLE IF NOT EXISTS totp_setup_codes",
-    "CREATE TABLE IF NOT EXISTS totp_pending",
-    "CREATE TABLE IF NOT EXISTS totp_setup_spent",
-    "CREATE TABLE IF NOT EXISTS ended_sessions",
-    "CREATE TABLE IF NOT EXISTS code_wrong_days",
-    "CREATE TABLE IF NOT EXISTS secret_reseals",
-    "CREATE TABLE IF NOT EXISTS key_check",
-    "CREATE TABLE IF NOT EXISTS new_browser_notices",
-    "CREATE TABLE IF NOT EXISTS role_use",
-    "CREATE TABLE IF NOT EXISTS unused_notices",
-    "CREATE TABLE IF NOT EXISTS access_summaries",
-    "CREATE TABLE IF NOT EXISTS card_scan_logos",
-    "CREATE TABLE IF NOT EXISTS restore_guard",
-    "CREATE TABLE IF NOT EXISTS restore_owed",
-    "CREATE TABLE IF NOT EXISTS restore_notices",
-    "CREATE TABLE IF NOT EXISTS passkey_setup_codes",
-    "CREATE TABLE IF NOT EXISTS suspensions",
-    "CREATE TABLE IF NOT EXISTS session_addresses",
-    "CREATE INDEX IF NOT EXISTS idx_session_addresses_session",
-    "DELETE FROM ended_sessions WHERE hash IN (SELECT hash FROM sessions UNION ALL SELECT hash FROM session_addresses)",
-    "ALTER TABLE groups ADD COLUMN address_form TEXT",
-    "ALTER TABLE totp_secrets ADD COLUMN last_step INTEGER NOT NULL DEFAULT 0",
-    "ALTER TABLE passkeys ADD COLUMN alg INTEGER NOT NULL DEFAULT -7",
-    "ALTER TABLE restore_guard ADD COLUMN incomplete_since INTEGER NOT NULL DEFAULT 0",
-    "ALTER TABLE restore_guard ADD COLUMN incomplete_gen INTEGER NOT NULL DEFAULT 0",
-    "ALTER TABLE passkeys ADD COLUMN verified INTEGER NOT NULL DEFAULT 0",
-    "ALTER TABLE sessions ADD COLUMN passkey_verified INTEGER NOT NULL DEFAULT 0",
-    "ALTER TABLE sessions ADD COLUMN staff_step INTEGER NOT NULL DEFAULT 0",
-    "INSERT INTO card_designs (name, header, accent, stripe, bar1, bar2, bar3, logo_source, logo_mode, logo, logo_type, title, steps, size, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-  ],
+  "upgrade": {
+    "from version 0": [
+      "CREATE TABLE IF NOT EXISTS codes",
+      "CREATE TABLE IF NOT EXISTS code_attempts",
+      "CREATE TABLE IF NOT EXISTS totp_secrets",
+      "CREATE TABLE IF NOT EXISTS totp_failures",
+      "CREATE TABLE IF NOT EXISTS groups",
+      "CREATE TABLE IF NOT EXISTS group_members",
+      "CREATE INDEX IF NOT EXISTS idx_group_members_email",
+      "CREATE TABLE IF NOT EXISTS group_includes",
+      "CREATE INDEX IF NOT EXISTS idx_group_includes_included",
+      "CREATE TABLE IF NOT EXISTS group_domains",
+      "CREATE TABLE IF NOT EXISTS role_assignments",
+      "CREATE INDEX IF NOT EXISTS idx_role_assignments_ref",
+      "CREATE TABLE IF NOT EXISTS group_sync_state",
+      "CREATE TABLE IF NOT EXISTS break_glass_codes",
+      "CREATE INDEX IF NOT EXISTS idx_bg_codes_status",
+      "CREATE TABLE IF NOT EXISTS break_glass_events",
+      "CREATE INDEX IF NOT EXISTS idx_bg_events_code",
+      "CREATE TABLE IF NOT EXISTS pdf_branding",
+      "CREATE TABLE IF NOT EXISTS app_settings",
+      "CREATE TABLE IF NOT EXISTS auth_events",
+      "CREATE INDEX IF NOT EXISTS idx_auth_events_email",
+      "CREATE INDEX IF NOT EXISTS idx_auth_events_created",
+      "CREATE INDEX IF NOT EXISTS idx_auth_events_login",
+      "CREATE TABLE IF NOT EXISTS app_access",
+      "CREATE INDEX IF NOT EXISTS idx_app_access_email",
+      "CREATE INDEX IF NOT EXISTS idx_app_access_created",
+      "CREATE TABLE IF NOT EXISTS used_challenges",
+      "CREATE TABLE IF NOT EXISTS session_cutoffs",
+      "CREATE TABLE IF NOT EXISTS releases",
+      "CREATE TABLE IF NOT EXISTS declared_apps",
+      "CREATE TABLE IF NOT EXISTS member_reads",
+      "CREATE INDEX IF NOT EXISTS idx_member_reads_last",
+      "CREATE TABLE IF NOT EXISTS member_reader_approvals",
+      "CREATE TABLE IF NOT EXISTS admin_events",
+      "CREATE INDEX IF NOT EXISTS idx_admin_events_created",
+      "CREATE INDEX IF NOT EXISTS idx_admin_events_actor",
+      "CREATE TABLE IF NOT EXISTS passkeys",
+      "CREATE INDEX IF NOT EXISTS idx_passkeys_email",
+      "CREATE TABLE IF NOT EXISTS card_designs",
+      "CREATE TABLE IF NOT EXISTS break_glass_retired",
+      "CREATE TABLE IF NOT EXISTS invitations",
+      "CREATE INDEX IF NOT EXISTS idx_invitations_email",
+      "CREATE TABLE IF NOT EXISTS role_reminders",
+      "CREATE TABLE IF NOT EXISTS sessions",
+      "CREATE INDEX IF NOT EXISTS idx_sessions_expires",
+      "DROP TABLE IF EXISTS migrated_sessions",
+      "PRAGMA user_version = 1",
+      "DROP TABLE team_unused_notices",
+      "DROP TABLE team_use",
+      "DROP TABLE team_choices",
+      "DROP TABLE team_roles",
+      "DROP TABLE team_members",
+      "DROP TABLE teams",
+      "DROP TABLE workspace_unused_notices",
+      "DROP TABLE workspace_use",
+      "DROP TABLE workspace_choices",
+      "DROP TABLE workspace_roles",
+      "DROP TABLE workspace_members",
+      "DROP TABLE workspaces",
+      "ALTER TABLE sessions DROP COLUMN team",
+      "ALTER TABLE sessions DROP COLUMN tenant",
+      "CREATE TABLE IF NOT EXISTS totp_setup_codes",
+      "CREATE TABLE IF NOT EXISTS totp_pending",
+      "CREATE TABLE IF NOT EXISTS totp_setup_spent",
+      "CREATE TABLE IF NOT EXISTS ended_sessions",
+      "CREATE TABLE IF NOT EXISTS code_wrong_days",
+      "CREATE TABLE IF NOT EXISTS secret_reseals",
+      "CREATE TABLE IF NOT EXISTS key_check",
+      "CREATE TABLE IF NOT EXISTS new_browser_notices",
+      "CREATE TABLE IF NOT EXISTS role_use",
+      "CREATE TABLE IF NOT EXISTS unused_notices",
+      "CREATE TABLE IF NOT EXISTS access_summaries",
+      "CREATE TABLE IF NOT EXISTS card_scan_logos",
+      "CREATE TABLE IF NOT EXISTS restore_guard",
+      "CREATE TABLE IF NOT EXISTS restore_owed",
+      "CREATE TABLE IF NOT EXISTS restore_notices",
+      "CREATE TABLE IF NOT EXISTS passkey_setup_codes",
+      "CREATE TABLE IF NOT EXISTS suspensions",
+      "CREATE TABLE IF NOT EXISTS session_addresses",
+      "CREATE INDEX IF NOT EXISTS idx_session_addresses_session",
+      "DELETE FROM ended_sessions WHERE hash IN (SELECT hash FROM sessions UNION ALL SELECT hash FROM session_addresses)",
+      "ALTER TABLE groups ADD COLUMN address_form TEXT",
+      "ALTER TABLE totp_secrets ADD COLUMN last_step INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE passkeys ADD COLUMN alg INTEGER NOT NULL DEFAULT -7",
+      "ALTER TABLE restore_guard ADD COLUMN incomplete_since INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE restore_guard ADD COLUMN incomplete_gen INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE passkeys ADD COLUMN verified INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE sessions ADD COLUMN passkey_verified INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE sessions ADD COLUMN staff_step INTEGER NOT NULL DEFAULT 0",
+      "INSERT INTO card_designs (name, header, accent, stripe, bar1, bar2, bar3, logo_source, logo_mode, logo, logo_type, title, steps, size, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "with [\"Standard\",\"#003a5c\",\"#0b7bbf\",1,\"#fdb913\",\"#f26c52\",\"#82c341\",\"site\",\"white\",null,\"\",\"Emergency access\",\"Open your phone's camera and point it at the code.\\nTap the link that appears.\\nPress Continue to open the app.\",\"A6\",\"\\u003cnow, in Unix seconds\\u003e\",\"\\u003cnow, in Unix seconds\\u003e\"]"
+    ],
+    "from version 1": [
+      "DROP TABLE team_unused_notices",
+      "DROP TABLE team_use",
+      "DROP TABLE team_choices",
+      "DROP TABLE team_roles",
+      "DROP TABLE team_members",
+      "DROP TABLE teams",
+      "DROP TABLE workspace_unused_notices",
+      "DROP TABLE workspace_use",
+      "DROP TABLE workspace_choices",
+      "DROP TABLE workspace_roles",
+      "DROP TABLE workspace_members",
+      "DROP TABLE workspaces",
+      "ALTER TABLE sessions DROP COLUMN team",
+      "ALTER TABLE sessions DROP COLUMN tenant",
+      "CREATE TABLE IF NOT EXISTS totp_setup_codes",
+      "CREATE TABLE IF NOT EXISTS totp_pending",
+      "CREATE TABLE IF NOT EXISTS totp_setup_spent",
+      "CREATE TABLE IF NOT EXISTS ended_sessions",
+      "CREATE TABLE IF NOT EXISTS code_wrong_days",
+      "CREATE TABLE IF NOT EXISTS secret_reseals",
+      "CREATE TABLE IF NOT EXISTS key_check",
+      "CREATE TABLE IF NOT EXISTS new_browser_notices",
+      "CREATE TABLE IF NOT EXISTS role_use",
+      "CREATE TABLE IF NOT EXISTS unused_notices",
+      "CREATE TABLE IF NOT EXISTS access_summaries",
+      "CREATE TABLE IF NOT EXISTS card_scan_logos",
+      "CREATE TABLE IF NOT EXISTS restore_guard",
+      "CREATE TABLE IF NOT EXISTS restore_owed",
+      "CREATE TABLE IF NOT EXISTS restore_notices",
+      "CREATE TABLE IF NOT EXISTS passkey_setup_codes",
+      "CREATE TABLE IF NOT EXISTS suspensions",
+      "CREATE TABLE IF NOT EXISTS session_addresses",
+      "CREATE INDEX IF NOT EXISTS idx_session_addresses_session",
+      "DELETE FROM ended_sessions WHERE hash IN (SELECT hash FROM sessions UNION ALL SELECT hash FROM session_addresses)",
+      "ALTER TABLE groups ADD COLUMN address_form TEXT",
+      "ALTER TABLE totp_secrets ADD COLUMN last_step INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE passkeys ADD COLUMN alg INTEGER NOT NULL DEFAULT -7",
+      "ALTER TABLE restore_guard ADD COLUMN incomplete_since INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE restore_guard ADD COLUMN incomplete_gen INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE passkeys ADD COLUMN verified INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE sessions ADD COLUMN passkey_verified INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE sessions ADD COLUMN staff_step INTEGER NOT NULL DEFAULT 0",
+      "INSERT INTO card_designs (name, header, accent, stripe, bar1, bar2, bar3, logo_source, logo_mode, logo, logo_type, title, steps, size, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "with [\"Standard\",\"#003a5c\",\"#0b7bbf\",1,\"#fdb913\",\"#f26c52\",\"#82c341\",\"site\",\"white\",null,\"\",\"Emergency access\",\"Open your phone's camera and point it at the code.\\nTap the link that appears.\\nPress Continue to open the app.\",\"A6\",\"\\u003cnow, in Unix seconds\\u003e\",\"\\u003cnow, in Unix seconds\\u003e\"]"
+    ]
+  },
   "values": {
     "admin_events.action": [
       "access_restore"
@@ -691,7 +747,7 @@
       "status": "active",
       "target_group": "",
       "tested_at": 4102444800,
-      "token_enc": "sealed",
+      "token_enc": "sealed(token of door)",
       "token_hash": "hash of door",
       "updated_at": "<now, in Unix seconds>"
     },
@@ -745,7 +801,7 @@
     },
     "codes": {
       "attempts": 1,
-      "code_hash": "code-hash",
+      "code_hash": "840da6c96dc8c2348e71909846fb8de1ed898e9506721f6a16c23b043f1e8820",
       "email": "ana@example.com",
       "expires_at": 4102448400
     },
@@ -814,7 +870,7 @@
     },
     "key_check": {
       "id": 1,
-      "sealed": "sealed"
+      "sealed": "sealed(vps-auth key check v1)"
     },
     "member_reader_approvals": {
       "app": "rota",
@@ -930,7 +986,7 @@
       "last_used": 4102444800
     },
     "secret_reseals": {
-      "done_at": 4102444800,
+      "done_at": "<now, in Unix seconds>",
       "name": "derived-key"
     },
     "session_addresses": {
@@ -976,14 +1032,14 @@
       "code_hash": "pending-hash",
       "email": "ana@example.com",
       "expires_at": 4102617600,
-      "secret": "sealed",
+      "secret": "sealed(pending secret)",
       "session_id": 2,
       "source": "code"
     },
     "totp_secrets": {
       "email": "ana@example.com",
       "last_step": 136748160,
-      "secret": "sealed"
+      "secret": "sealed(ana's authenticator secret)"
     },
     "totp_setup_codes": {
       "code_hash": "setup-hash",
@@ -1005,91 +1061,78 @@
       "sent_at": 4102444800
     },
     "used_challenges": {
-      "hash": "bytes 6368616c6c656e6765",
-      "until": 4102448400
+      "hash": "bytes 2dd00bd77e0222ced882665481a9c1d9f907309d16e05ed007a1ea63928477a9",
+      "until": 4102445400
     }
   },
   "encodings": {
     "card, invitation and setup code hash": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
-    "emailed code hash, under a key of zeros": "840da6c96dc8c2348e71909846fb8de1ed898e9506721f6a16c23b043f1e8820",
-    "sealed value": "v1: and 46 characters for sample",
+    "cutoff key for a change of lists": "groups",
+    "cutoff key for a restore": "restore",
+    "cutoff key for everyone": "everyone",
+    "day of a wrong code": "2100-01-01",
+    "hash of a feed's addresses": "198e5cae09473cebd6953b3ccc8b0d6298ae12aba0f5fcc7f7817ccd1490f610",
+    "key of a suspended address": "ana@example.com",
+    "key of passkey setup attempts": "pksetup:ana@example.com",
+    "sealed value": "v1: AES-256-GCM, a 12-byte nonce in front, no additional data, base64url without padding",
     "sealed value, opened by this release": "v1:Aj69aZ4FAs2ifVUUEeLpi_w8A-thad_q9OTTOKi7dqEQdw",
-    "session token hash": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf"
+    "session token hash": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+    "week of an access summary": "2099-W53"
+  },
+  "answers": {
+    "a cutoff in the future is brought back to now": "yes",
+    "a later authenticator step is accepted": "yes",
+    "a member of an included list is on the list that includes it": "yes",
+    "a new passkey challenge is accepted": "yes",
+    "a role is in force at its end date": "no",
+    "a role is in force before its end date": "yes",
+    "a role with an end date of zero is in force": "yes",
+    "a session is live at its expiry": "no",
+    "a session is live before its expiry": "yes",
+    "a session is live with an expiry of zero": "no",
+    "a session with passkey zero counts as made with a verified passkey": "no",
+    "a session's lifetime is in seconds": "yes",
+    "a suspension applies to an address in ADMIN_EMAILS": "no",
+    "a suspension applies to another tag of it": "yes",
+    "a suspension applies to the plain address": "yes",
+    "a used passkey challenge is accepted": "no",
+    "an authenticator step is accepted after a last step of zero": "yes",
+    "an earlier authenticator step is accepted": "no",
+    "an emailed code is accepted a second after its expiry": "no",
+    "an emailed code is accepted at its expiry": "yes",
+    "an invitation is open at its expiry": "no",
+    "an invitation with zero acceptance and withdrawal dates is open": "yes",
+    "an undelivered invitation is open": "no",
+    "the last authenticator step is accepted again": "no"
   },
   "guard": {
     "files": {
       "generation": [
-        "v1 <lineage> <generation>\n",
-        "v1 <lineage> <generation> incomplete 4102444800 <generation>\n"
+        "v1 <lineage> <generation>",
+        "v1 <lineage> <generation> incomplete 4102444800 <generation>"
       ],
+      "ledger/.lock": [],
       "ledger/revocations.jsonl": [
-        "{\"l\":\"<lineage>\",\"n\":1,\"g\":1,\"t\":4102444800,\"s\":\"sealed:{\\\"l\\\":\\\"<lineage>\\\",\\\"n\\\":1,\\\"g\\\":1,\\\"t\\\":4102444800,\\\"k\\\":\\\"checkpoint\\\"}\"}\n"
+        "{\"l\":\"<lineage>\",\"n\":1,\"g\":1,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":1,\"g\":1,\"t\":4102444800,\"k\":\"checkpoint\"})\"}"
       ]
     },
     "removals": {
-      "authenticator": [
-        "ana@example.com",
-        "<the secret's name>"
-      ],
-      "card": [
-        "hash of the newest"
-      ],
-      "card-replaced": [
-        "hash of door"
-      ],
-      "checkpoint": [],
-      "domain": [
-        "clinic",
-        "example.org"
-      ],
-      "group": [
-        "inner"
-      ],
-      "guest": [
-        "cy@example.com",
-        "ward"
-      ],
-      "include": [
-        "ward",
-        "inner"
-      ],
-      "member": [
-        "ward",
-        "bo@example.com"
-      ],
-      "passkey": [
-        "Y3JlZGVudGlhbA"
-      ],
-      "reader": [
-        "rota",
-        "ward"
-      ],
-      "role": [
-        "rota",
-        "user",
-        "person",
-        "ana@example.com"
-      ],
-      "role-until": [
-        "rota",
-        "user",
-        "person",
-        "ana@example.com",
-        "4102448400"
-      ],
-      "suspend": [
-        "cy@example.com"
-      ],
-      "sync": [
-        "ward",
-        "ana@example.com",
-        "bo@example.com"
-      ],
-      "void": [
-        "16",
-        "15",
-        "role"
-      ]
+      "authenticator": "{\"l\":\"<lineage>\",\"n\":5,\"g\":4,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":5,\"g\":4,\"t\":4102444800,\"k\":\"authenticator\",\"a\":[\"ana@example.com\",\"p:3ff8622e8d65b12d5f31295301b0036c\"]})\"}",
+      "card": "{\"l\":\"<lineage>\",\"n\":4,\"g\":3,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":4,\"g\":3,\"t\":4102444800,\"k\":\"card\",\"a\":[\"hash of the newest\"]})\"}",
+      "card-replaced": "{\"l\":\"<lineage>\",\"n\":3,\"g\":2,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":3,\"g\":2,\"t\":4102444800,\"k\":\"card-replaced\",\"a\":[\"hash of door\"]})\"}",
+      "checkpoint": "{\"l\":\"<lineage>\",\"n\":1,\"g\":1,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":1,\"g\":1,\"t\":4102444800,\"k\":\"checkpoint\"})\"}",
+      "domain": "{\"l\":\"<lineage>\",\"n\":9,\"g\":8,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":9,\"g\":8,\"t\":4102444800,\"k\":\"domain\",\"a\":[\"clinic\",\"example.org\"]})\"}",
+      "group": "{\"l\":\"<lineage>\",\"n\":12,\"g\":11,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":12,\"g\":11,\"t\":4102444800,\"k\":\"group\",\"a\":[\"inner\"]})\"}",
+      "guest": "{\"l\":\"<lineage>\",\"n\":11,\"g\":10,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":11,\"g\":10,\"t\":4102444800,\"k\":\"guest\",\"a\":[\"cy@example.com\",\"ward\"]})\"}",
+      "include": "{\"l\":\"<lineage>\",\"n\":8,\"g\":7,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":8,\"g\":7,\"t\":4102444800,\"k\":\"include\",\"a\":[\"ward\",\"inner\"]})\"}",
+      "member": "{\"l\":\"<lineage>\",\"n\":6,\"g\":5,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":6,\"g\":5,\"t\":4102444800,\"k\":\"member\",\"a\":[\"ward\",\"bo@example.com\"]})\"}",
+      "passkey": "{\"l\":\"<lineage>\",\"n\":2,\"g\":1,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":2,\"g\":1,\"t\":4102444800,\"k\":\"passkey\",\"a\":[\"Y3JlZGVudGlhbA\"]})\"}",
+      "reader": "{\"l\":\"<lineage>\",\"n\":10,\"g\":9,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":10,\"g\":9,\"t\":4102444800,\"k\":\"reader\",\"a\":[\"rota\",\"ward\"]})\"}",
+      "role": "{\"l\":\"<lineage>\",\"n\":15,\"g\":14,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":15,\"g\":14,\"t\":4102444800,\"k\":\"role\",\"a\":[\"rota\",\"user\",\"person\",\"ana@example.com\"]})\"}",
+      "role-until": "{\"l\":\"<lineage>\",\"n\":14,\"g\":13,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":14,\"g\":13,\"t\":4102444800,\"k\":\"role-until\",\"a\":[\"rota\",\"user\",\"person\",\"ana@example.com\",\"4102448400\"]})\"}",
+      "suspend": "{\"l\":\"<lineage>\",\"n\":13,\"g\":12,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":13,\"g\":12,\"t\":4102444800,\"k\":\"suspend\",\"a\":[\"cy@example.com\"]})\"}",
+      "sync": "{\"l\":\"<lineage>\",\"n\":7,\"g\":6,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":7,\"g\":6,\"t\":4102444800,\"k\":\"sync\",\"a\":[\"ward\",\"ana@example.com\",\"bo@example.com\"]})\"}",
+      "void": "{\"l\":\"<lineage>\",\"n\":17,\"g\":15,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":17,\"g\":15,\"t\":4102444800,\"k\":\"void\",\"a\":[\"16\",\"15\",\"role\"]})\"}"
     }
   }
 }

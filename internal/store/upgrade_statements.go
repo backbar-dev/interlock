@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"regexp"
 )
 
 // schemaTx is the transaction openSchema works in. The start-up steps take
@@ -14,26 +15,52 @@ type schemaTx interface {
 	QueryRow(query string, args ...any) *sql.Row
 }
 
-// recordingTx passes on each statement that is run, and keeps its text.
+// Statement is one that openSchema ran, with its arguments.
+type Statement struct {
+	SQL  string
+	Args []any
+}
+
+// recordingTx passes on each statement that is run, and keeps those that
+// can write. INSERT ... RETURNING writes through Query and QueryRow, so only
+// a plain SELECT is left out.
 type recordingTx struct {
 	*sql.Tx
-	record func(string)
+	record func(Statement)
+}
+
+var onlyReads = regexp.MustCompile(`(?i)^\s*SELECT\b`)
+
+func (r recordingTx) keep(query string, args []any) {
+	if !onlyReads.MatchString(query) {
+		r.record(Statement{query, args})
+	}
 }
 
 func (r recordingTx) Exec(query string, args ...any) (sql.Result, error) {
-	r.record(query)
+	r.keep(query, args)
 	return r.Tx.Exec(query, args...)
 }
 
-// UpgradeStatements makes, at path, which must not exist, a database as the
-// oldest release this one accepts could have left it, and opens it. It
-// returns the statements that the open ran, in order. The database has every
-// table a start drops and lacks every column a start adds, so that each step
-// of openSchema has something to do. A new step that acts on something else
-// needs that made here too.
+func (r recordingTx) Query(query string, args ...any) (*sql.Rows, error) {
+	r.keep(query, args)
+	return r.Tx.Query(query, args...)
+}
+
+func (r recordingTx) QueryRow(query string, args ...any) *sql.Row {
+	r.keep(query, args)
+	return r.Tx.QueryRow(query, args...)
+}
+
+// UpgradeStatements makes, at path, which must not exist, a database as an
+// earlier release could have left it at schema version from, 0 or 1, and
+// opens it. It returns the statements of openSchema that can write, in
+// order. The database has every table a start drops and lacks every column a
+// start adds, so that each step has something to do, but it holds no rows. A
+// new step that acts on something else needs that made here too.
 //
 // Only cmd/dataformat calls it, for deploy/data.json.
-func UpgradeStatements(path string) ([]string, error) {
+func UpgradeStatements(path string, from int) ([]Statement, error) {
 	if _, err := os.Stat(path); err == nil {
 		return nil, fmt.Errorf("%s exists", path)
 	}
@@ -42,7 +69,7 @@ func UpgradeStatements(path string) ([]string, error) {
 		return nil, err
 	}
 	defer db.Close()
-	old := []string{baselineSchema, laterSchema}
+	old := []string{baselineSchema, laterSchema, fmt.Sprintf("PRAGMA user_version = %d", from)}
 	if demoBuild {
 		old = append(old, demoMarkerSchema)
 	}
@@ -70,10 +97,25 @@ func UpgradeStatements(path string) ([]string, error) {
 			return nil, err
 		}
 	}
-	var ran []string
-	s := &SQLite{db: db, record: func(q string) { ran = append(ran, q) }}
+	var ran []Statement
+	s := &SQLite{db: db, record: func(q Statement) { ran = append(ran, q) }}
 	if err := s.openSchema(); err != nil {
 		return nil, err
 	}
 	return ran, nil
+}
+
+// Pragmas are the settings of the database and of the store's connection to
+// it that decide what a write does or whether a release may open the file.
+// Only cmd/dataformat calls it.
+func (s *SQLite) Pragmas() (map[string]string, error) {
+	out := map[string]string{}
+	for _, name := range []string{"application_id", "encoding", "foreign_keys", "journal_mode", "recursive_triggers"} {
+		var v string
+		if err := s.db.QueryRow("PRAGMA " + name).Scan(&v); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		out[name] = v
+	}
+	return out, nil
 }

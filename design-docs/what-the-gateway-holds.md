@@ -78,34 +78,47 @@ for the demonstration build. `scripts/regen.sh` generates both files, and the
 image's build fails when either the file or the label is out of date. The file
 holds the following:
 
-- every table, index, trigger and view of an empty database after a start
-- every statement that a start runs on the oldest database it accepts, in order
+- every table, index, trigger and view of an empty database after a start, and
+  the database's settings
+- each statement that can write which a start runs while it opens an old
+  database, in order and with its arguments, for each schema version that it
+  accepts; the old database has no rows
 - the fixed values a column may hold, and the log entries that a query reads
   to decide something
-- one row of each table, as the release writes it
+- one row of each table, as the store and the server write it from fixed input,
+  with each sealed value opened
 - a sample of each hash and seal
-- the files on the restore guard's volume, and each kind of removal in the
-  record
+- the answers to a few fixed questions about how the server reads what is
+  stored, such as whether a role with an end date of zero is in force
+- the files on the restore guard's volume, and one opened line of the record
+  for each kind of removal
 - the changes in meaning that an author has listed
 
-A change to any of these changes the label. The build also fails when a new
-table has no sample row, when a new stored value has not been assigned to a
-column, and when a new kind of removal has no sample. A test fails when a step
-after the database is opened changes a table.
+A change to any of these changes the label. The build also fails in these
+cases:
 
-The following changes leave everything in the file as it was, so the author
-must recognise them and add a sentence to `Meanings` in
+- A new table has no sample row, or a new kind of removal has no sample line.
+- A constant of the store, session or passkey package has not been assigned to
+  a column or listed as not stored.
+- The restore guard's volume holds a file that has no sample.
+- A new seal does not open as plain AES-256-GCM without additional data.
+
+One test fails when a second start changes any of the sample rows, and
+another fails when a step after the database is opened changes a table.
+
+The following changes can leave everything in the file as it was, so the
+author must recognise them and add a sentence to `Meanings` in
 `cmd/dataformat/main.go`:
 
-- A release reads an existing value differently. For example, an end date of
-  zero comes to mean "ended" and no longer "no end date".
+- A release reads an existing value differently in a way that none of the
+  fixed questions asks about. The author can add a question to `DataAnswers`
+  in `internal/server/data_format.go` instead.
 - A release relies on a new rule that an earlier release does not keep, such as
   one row that must always be deleted with another.
-- The server, and not the store, gives an existing free-text column a new
-  form. The sample rows show how the store writes a value that it is given,
-  and not every value that the server gives it.
-- A start alters rows that the oldest database in `UpgradeStatements` does not
-  contain, or alters rows outside `openSchema`.
+- The server gives an existing text column a new form in a place that neither
+  `WriteDataSamples` nor `DataForms` runs.
+- A start alters rows of a kind that the sample rows do not include, or alters
+  rows after the database is opened.
 
 `scripts/data-rollback.py` tests two source trees together: it starts the
 earlier release on data that the later one wrote. It cannot show that a

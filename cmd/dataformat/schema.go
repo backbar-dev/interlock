@@ -2,6 +2,9 @@ package main
 
 import (
 	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -16,7 +19,8 @@ func emptyDatabase(dir string) (Database, error) {
 	if err != nil {
 		return Database{}, err
 	}
-	if err := st.Close(); err != nil {
+	pragmas, err := st.Pragmas()
+	if err := errors.Join(err, st.Close()); err != nil {
 		return Database{}, err
 	}
 	db, err := sql.Open("sqlite", path)
@@ -24,7 +28,9 @@ func emptyDatabase(dir string) (Database, error) {
 		return Database{}, err
 	}
 	defer db.Close()
-	return describe(db)
+	d, err := describe(db)
+	d.Pragmas = pragmas
+	return d, err
 }
 
 // describe reads the whole schema: every table, index, trigger and view.
@@ -49,18 +55,36 @@ func describe(db *sql.DB) (Database, error) {
 	return d, rows.Err()
 }
 
-// upgrade is what a start runs on the oldest database, as Doc.Upgrade has it.
-func upgrade(dir string) ([]string, error) {
-	ran, err := store.UpgradeStatements(filepath.Join(dir, "old.db"))
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, q := range split(oneLine(strings.Join(ran, ";")), ';') {
-		if m := makes.FindString(q); m != "" {
-			q = m
+// upgrade is what a start runs on an old database, as Doc.Upgrade has it.
+func upgrade(dir string) (map[string][]string, error) {
+	out := map[string][]string{}
+	for v := 0; v <= store.SchemaVersion; v++ {
+		ran, err := store.UpgradeStatements(filepath.Join(dir, fmt.Sprintf("old-%d.db", v)), v)
+		if err != nil {
+			return nil, err
 		}
-		out = append(out, q)
+		var list []string
+		for _, s := range ran {
+			for _, q := range split(oneLine(s.SQL), ';') {
+				if m := makes.FindString(q); m != "" {
+					q = m
+				}
+				list = append(list, q)
+			}
+			if len(s.Args) == 0 {
+				continue
+			}
+			args := make([]any, len(s.Args))
+			for i, a := range s.Args {
+				args[i] = cell(a)
+			}
+			b, err := json.Marshal(args)
+			if err != nil {
+				return nil, err
+			}
+			list = append(list, "with "+string(b))
+		}
+		out[fmt.Sprintf("from version %d", v)] = list
 	}
 	return out, nil
 }

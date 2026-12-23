@@ -6,9 +6,9 @@
 //
 // The file must therefore change whenever an earlier release could no longer
 // work safely with the data. Everything in it but Meanings is worked out from
-// what the release does: the database it makes, the statements a start runs
-// on an old one, the rows and guard files it writes, and the constants it
-// stores. design-docs/what-the-gateway-holds.md says what that catches and
+// what the release does: the database it makes, the statements that opening an
+// old one runs, the rows and guard files it writes, the constants it stores,
+// and its answers to fixed questions about what is stored. design-docs/what-the-gateway-holds.md says what that catches and
 // what it cannot.
 //
 // Run it from the module root:
@@ -31,9 +31,12 @@ import (
 	"log/slog"
 	"os"
 	"regexp"
+	"slices"
+	"strings"
 
 	"github.com/backbar-dev/interlock/internal/config"
 	"github.com/backbar-dev/interlock/internal/restoreguard"
+	"github.com/backbar-dev/interlock/internal/store"
 )
 
 // Meanings lists the changes in what stored data means that nothing else in
@@ -53,10 +56,11 @@ type Doc struct {
 	Build    string   `json:"build"`
 	Meanings []string `json:"meanings"`
 	Database Database `json:"database"`
-	// Upgrade is every statement a start runs on the oldest database it
-	// accepts, in order. A statement that makes a table or an index is given
-	// by name, since Database holds what it makes.
-	Upgrade []string `json:"upgrade"`
+	// Upgrade is every statement that can write which opening a database
+	// runs, in order, on an old database without rows at each schema version
+	// a start accepts. A statement that makes a table or an index is given by
+	// name, since Database holds what it makes.
+	Upgrade map[string][]string `json:"upgrade"`
 	// Values are the fixed values a column may hold, and the log entries
 	// that a query reads to decide something.
 	Values map[string][]string `json:"values"`
@@ -66,13 +70,18 @@ type Doc struct {
 	// Encodings are the hashes and seals that stored values are made with,
 	// for fixed input.
 	Encodings map[string]string `json:"encodings"`
-	Guard     Guard             `json:"guard"`
+	// Answers say how the server reads what is stored, for a few fixed
+	// questions.
+	Answers map[string]string `json:"answers"`
+	Guard   Guard             `json:"guard"`
 }
 
 // Database is the schema of an empty database after a start.
 type Database struct {
 	Engine  string `json:"engine"`
 	Version int    `json:"version"` // PRAGMA user_version
+	// Pragmas are the database's other settings, and its connection's.
+	Pragmas map[string]string `json:"pragmas"`
 	// Objects maps "table groups" and the like to its definition, one
 	// column or constraint to a line.
 	Objects map[string][]string `json:"objects"`
@@ -80,10 +89,12 @@ type Database struct {
 
 // Guard is the restore guard's volume.
 type Guard struct {
-	// Files maps each file to a sample of its lines.
+	// Files maps each file to a sample of its lines, and an empty file to
+	// none.
 	Files map[string][]string `json:"files"`
-	// Removals maps each kind of ledger entry to a sample of its arguments.
-	Removals map[string][]string `json:"removals"`
+	// Removals maps each kind of ledger entry to a line of the ledger, with
+	// its sealed part opened.
+	Removals map[string]string `json:"removals"`
 }
 
 func main() {
@@ -146,6 +157,16 @@ func Digest(b []byte) string {
 // setLabel gives the Dockerfile's stage for the build its label.
 func setLabel(df []byte, build, digest string) ([]byte, error) {
 	re := regexp.MustCompile(`(?m)^(FROM runtime AS runtime-` + regexp.QuoteMeta(build) + `\nLABEL run\.backbar\.data=)\S*$`)
+	// A label added elsewhere could replace this one in the image.
+	named := 0
+	for line := range bytes.Lines(df) {
+		if !bytes.HasPrefix(bytes.TrimSpace(line), []byte("#")) {
+			named += bytes.Count(line, []byte("run.backbar.data"))
+		}
+	}
+	if named != 2 {
+		return nil, fmt.Errorf("the Dockerfile sets run.backbar.data %d times, want once for each build", named)
+	}
 	if n := len(re.FindAll(df, -1)); n != 1 {
 		return nil, fmt.Errorf("the Dockerfile has %d stages runtime-%s with a run.backbar.data label, want 1", n, build)
 	}
@@ -203,6 +224,43 @@ func build(root string) (Doc, error) {
 	if d.Encodings, err = encodings(); err != nil {
 		return d, err
 	}
-	d.Rows, d.Guard, err = samples(dir, d.Database, root)
-	return d, err
+	if d.Answers, err = answers(dir); err != nil {
+		return d, err
+	}
+	if d.Rows, d.Guard, err = samples(dir, d.Database, root); err != nil {
+		return d, err
+	}
+	return d, d.complete()
+}
+
+// complete refuses a file with a part missing, which would otherwise be a
+// valid file that says less.
+func (d Doc) complete() error {
+	var missing []string
+	need := func(part string, held bool) {
+		if !held {
+			missing = append(missing, part)
+		}
+	}
+	need("database.pragmas", len(d.Database.Pragmas) > 0)
+	need("database.objects", len(d.Database.Objects) > 0)
+	for v := 0; v <= store.SchemaVersion; v++ {
+		part := fmt.Sprintf("from version %d", v)
+		need("upgrade."+part, len(d.Upgrade[part]) > 0)
+	}
+	need("values", len(d.Values) > 0)
+	need("encodings", len(d.Encodings) > 0)
+	need("answers", len(d.Answers) > 0)
+	for object := range d.Database.Objects {
+		if table, ok := strings.CutPrefix(object, "table "); ok {
+			need("rows."+table, len(d.Rows[table]) > 0)
+		}
+	}
+	need("guard.files", len(d.Guard.Files["generation"]) == 2 && len(d.Guard.Files[ledgerLines]) > 0)
+	need("guard.removals", len(d.Guard.Removals) > 0)
+	if len(missing) > 0 {
+		slices.Sort(missing)
+		return fmt.Errorf("the file would hold nothing for %s", strings.Join(missing, ", "))
+	}
+	return nil
 }
