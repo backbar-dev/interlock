@@ -121,8 +121,9 @@ func TestRoleGuardLoginHint(t *testing.T) {
 		{
 			name: "the user role counts every role in the app", app: "enquiries", role: "user",
 			setup: func(t *testing.T, srv *Server) {
-				assignDomains(t, srv, "enquiries", "admin", "rdh", "rdh.org.example")
+				// mdh first, as above.
 				assignDomains(t, srv, "enquiries", "user", "mdh", "metrohealth.example")
+				assignDomains(t, srv, "enquiries", "admin", "rdh", "rdh.org.example")
 			},
 			want: hint{rqd: "metrohealth.example rdh.org.example"},
 		},
