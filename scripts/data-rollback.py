@@ -192,7 +192,7 @@ def main():
 
             for g in (earlier, later):
                 held = g.command("-check-revocations")
-                step(held.returncode == 0, f"{g.name} finds that the recorded removals hold: {held.stdout.strip()[-300:]}")
+                step(held.returncode == 0, f"{g.name} finds that the recorded removals hold: {held.stdout.strip().splitlines()[-1] if held.stdout.strip() else ""}")
                 g.start()
                 people.append(use(g, admin, people))
                 g.stop()
