@@ -45,7 +45,8 @@ func runAfterRestore(stdout, stderr io.Writer) int {
 // runCheckRevocations is -check-revocations, for a restore drill: it reads
 // the guard directory and the database, never writing either, and prints
 // counts and times only. It returns 1 when a restore is pending or a
-// recorded removal does not hold.
+// recorded removal does not hold, and exitRecordGap when only a gap in the
+// record that nobody has accepted keeps it from passing.
 func runCheckRevocations(stdout, stderr io.Writer) int {
 	cfg, err := config.Load()
 	if err != nil {
@@ -62,13 +63,55 @@ func runCheckRevocations(stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "store:", err)
 		return 1
 	}
+	return printReport(stdout, r)
+}
+
+// exitRecordGap is -check-revocations's exit code for a gap alone. The
+// platform's restore reads it, to warn and carry on.
+const exitRecordGap = 3
+
+func printReport(stdout io.Writer, r restoreguard.Report) int {
 	for _, l := range r.Lines {
 		fmt.Fprintln(stdout, l)
 	}
-	if !r.Holds {
+	switch {
+	case r.Holds:
+		return 0
+	case r.GapOnly:
+		return exitRecordGap
+	}
+	return 1
+}
+
+// runAcceptRecordGap is -accept-record-gap: it records, outside the backups,
+// that an administrator accepts the gaps the check finds now, then prints the
+// check's report and returns its code. A gap found later fails the check
+// again.
+func runAcceptRecordGap(stdout, stderr io.Writer) int {
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(stderr, "config:", err)
 		return 1
 	}
-	return 0
+	st, err := store.OpenSQLite(cfg.SQLitePath)
+	if err != nil {
+		fmt.Fprintln(stderr, "store:", err)
+		return 1
+	}
+	defer st.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	guard, err := cliGuard(ctx, cfg, st)
+	if err != nil {
+		fmt.Fprintln(stderr, "restore guard:", err)
+		return 1
+	}
+	r, err := guard.AcceptGap(ctx, cfg.SQLitePath)
+	if err != nil {
+		fmt.Fprintln(stderr, "restore guard:", err)
+		return 1
+	}
+	return printReport(stdout, r)
 }
 
 // cliGuard opens the restore guard for a command that changes an

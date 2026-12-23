@@ -9,8 +9,8 @@
   tests:
     - TestCheckReadsEveryLineage
   find: |
-    		if s := spanOf(entries, raw, l); l != v.Lineage && (s.gap || s.lostStart(time.Now())) {
-    			add(MsgCheckGapEarlier)
+    		gaps = append(gaps, s.missing...)
+    		earlier = earlier || len(s.missing) > 0
   replace: |
-    		if s := spanOf(entries, raw, l); l != v.Lineage && (s.gap && s.first.Seq < 0 || s.lostStart(time.Now())) {
-    			add(MsgCheckGapEarlier)
+    		gaps = append(gaps, s.missing[:0]...)
+    		earlier = earlier || len(s.missing) > 0

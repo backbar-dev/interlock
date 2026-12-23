@@ -9,6 +9,6 @@
   tests:
     - TestGapMakesTheRecordPartial
   find: |
-    			s.gap = s.gap || e.Lineage == lineage && e.Seq > s.last.Seq
+    	s.gap = len(s.missing) > 0
   replace: |
-    			s.gap = s.gap || e.Lineage == lineage && e.Seq < 0
+    	s.gap = len(s.missing) < 0

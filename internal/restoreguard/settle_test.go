@@ -430,20 +430,23 @@ func TestRemovalNotReadAtTheAnswerFailsTheCheck(t *testing.T) {
 	}
 }
 
-// TestSettlesPastOnlyAWholeLedger: with a line missing, the generation does
-// not move past the entries after the gap.
-func TestSettlesPastOnlyAWholeLedger(t *testing.T) {
-	ctx := context.Background()
+// TestGapAloneIsLeftToFail: with a line missing, or one that cannot be read,
+// the removals after it are made again and settled, so that the gap alone
+// fails the check.
+func TestGapAloneIsLeftToFail(t *testing.T) {
 	kr := testKeyring(t)
 	backup, ledger := oldHost(t, kr, 5)
 	lines := strings.SplitAfter(string(ledger), "\n")
-	e, entries := rebuild(t, kr, backup, []byte(strings.Join(append(append([]string{}, lines[:3]...), lines[4:]...), "")))
-	from, _, _ := e.st.RestoreGuard(ctx)
-	e.respond(entries)
-	if to, _, _ := e.st.RestoreGuard(ctx); to.Gen != from.Gen+1 {
-		t.Errorf("settled at %d from %d, past a ledger with a line missing", to.Gen, from.Gen)
+	for name, seen := range map[string]string{
+		"missing": strings.Join(lines[:3], "") + strings.Join(lines[4:], ""),
+		"damaged": "{damaged\n" + string(ledger),
+	} {
+		e, entries := rebuild(t, kr, backup, []byte(seen))
+		e.respond(entries)
+		if r := e.inspect(); r.Holds || !r.GapOnly || len(r.Gaps) != 1 {
+			t.Errorf("%s: %+v", name, r)
+		}
 	}
-	e.wantHolds(false, "with a line missing")
 }
 
 // TestCheckLooksForEveryKind: with the generation past every entry, each kind
@@ -514,13 +517,13 @@ func TestCheckLooksForEveryKind(t *testing.T) {
 				row, _, _ := e.st.RestoreGuard(ctx)
 				x := c.entry
 				x.Lineage, x.Gen, x.At = row.Lineage, row.Gen-1, when.at.Unix()
-				if _, err := e.g.appendLocked(x); err != nil {
+				if _, err := e.g.appendLocked(context.Background(), x); err != nil {
 					t.Fatal(err)
 				}
 				e.wantHolds(want, c.name)
 				// Voided, it was never made, and is not looked for.
 				x.Seq = 2
-				e.g.voidLocked([]Entry{x})
+				e.g.voidLocked(context.Background(), []Entry{x})
 				e.wantHolds(true, c.name+", voided")
 			})
 		}
@@ -543,7 +546,7 @@ func TestSameSecondIsNotTakenForGivenAgain(t *testing.T) {
 		at   time.Time
 		want bool
 	}{{at.Add(-time.Second), true}, {at, false}} {
-		if _, err := e.g.appendLocked(Entry{Lineage: row.Lineage, Gen: row.Gen - 1, At: c.at.Unix(), Kind: KindRole, Args: []string{"clinic", "user", store.AssignPerson, "mo@example.com"}}); err != nil {
+		if _, err := e.g.appendLocked(context.Background(), Entry{Lineage: row.Lineage, Gen: row.Gen - 1, At: c.at.Unix(), Kind: KindRole, Args: []string{"clinic", "user", store.AssignPerson, "mo@example.com"}}); err != nil {
 			t.Fatal(err)
 		}
 		e.wantHolds(c.want, fmt.Sprintf("removed %s after it was given", c.at.Sub(at)))
@@ -558,7 +561,7 @@ func TestOwedAloneFailsTheCheck(t *testing.T) {
 	e.start()
 	row, _, _ := e.st.RestoreGuard(context.Background())
 	odd := Entry{Lineage: row.Lineage, Gen: row.Gen - 1, At: e.clock.Unix(), Kind: "not-a-kind", Args: []string{"x"}}
-	if _, err := e.g.appendLocked(odd); err != nil {
+	if _, err := e.g.appendLocked(context.Background(), odd); err != nil {
 		t.Fatal(err)
 	}
 	e.wantHolds(true, "before a restore asks for it")

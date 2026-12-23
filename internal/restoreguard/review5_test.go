@@ -110,8 +110,8 @@ func TestMissingStartIsPartial(t *testing.T) {
 		t.Fatal(err)
 	}
 	row, _, _ := st.RestoreGuard(context.Background())
-	if !v.Known || !v.Partial || !v.ReachesTo.Equal(row.At) || UpTo(entries, v) != 0 || len(entries) == 0 || e.g.whole {
-		t.Errorf("verdict %+v, %d entries, %d counted, whole %v", v, len(entries), UpTo(entries, v), e.g.whole)
+	if !v.Known || !v.Partial || !v.ReachesTo.Equal(row.At) || UpTo(entries, v) != 0 || len(entries) == 0 {
+		t.Errorf("verdict %+v, %d entries, %d counted", v, len(entries), UpTo(entries, v))
 	}
 }
 
@@ -128,11 +128,12 @@ func TestLacksStart(t *testing.T) {
 		lacks bool
 		lost  bool
 	}{
-		{"the first line", s(1, 9, 0), false, false},
+		{"the first line", s(1, 5, 0), false, false},
 		{"older than the backup", s(4, 4, ledgerKeep+time.Hour), false, false},
 		{"at the backup's generation", s(4, 5, ledgerKeep+time.Hour), true, false},
 		{"newer than the backup, and young", s(4, 9, time.Hour), true, true},
 		{"older than the backup, and young", s(4, 4, time.Hour), false, true},
+		{"a first line newer than the backup", s(1, 9, 0), true, false},
 		{"nothing", span{}, false, false},
 	} {
 		if got, lost := c.s.lacksStart(5), c.s.lostStart(now); got != c.lacks || lost != c.lost {
@@ -219,21 +220,6 @@ func TestInterruptedAppendIsDropped(t *testing.T) {
 	e.wantHolds(true, "after a last line without its end")
 	if got := len(bytes.Split(bytes.TrimSpace(e.ledgerFile()), []byte("\n"))); got != n+1 {
 		t.Errorf("%d lines, want the %d and a checkpoint", got, n)
-	}
-}
-
-// TestUnreadableLineKeepsTheGeneration: one line that cannot be read, with no
-// number missing, is enough to keep the generation from moving past the
-// record.
-func TestUnreadableLineKeepsTheGeneration(t *testing.T) {
-	ctx := context.Background()
-	kr := testKeyring(t)
-	backup, ledger := oldHost(t, kr, 5)
-	e, entries := rebuild(t, kr, backup, append([]byte("{damaged\n"), ledger...))
-	from, _, _ := e.st.RestoreGuard(ctx)
-	e.respond(entries)
-	if to, _, _ := e.st.RestoreGuard(ctx); to.Gen != from.Gen+1 {
-		t.Errorf("settled at %d from %d", to.Gen, from.Gen)
 	}
 }
 

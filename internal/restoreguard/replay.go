@@ -78,9 +78,7 @@ func (g *Guard) Replay(ctx context.Context, entries []Entry) Replayed {
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.whole {
-		g.madeTo = madeTo
-	}
+	g.madeTo = madeTo
 	return out
 }
 
@@ -263,7 +261,7 @@ func RegisterReplay(kind string, args int, fn func(ctx context.Context, db DB, a
 	}
 	switch kind {
 	case KindPasskey, KindCard, KindCardReplaced, KindAuthenticator, KindMember, KindSync, KindGroup,
-		KindInclude, KindDomain, KindRole, KindRoleUntil, KindReader, KindGuest, KindSuspend, KindCheckpoint, KindVoid, "":
+		KindInclude, KindDomain, KindRole, KindRoleUntil, KindReader, KindGuest, KindSuspend, KindCheckpoint, KindVoid, KindAccepted, "":
 		panic("restoreguard: " + kind + " is a built-in kind")
 	}
 	if removedKinds[kind] {

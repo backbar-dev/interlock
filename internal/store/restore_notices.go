@@ -52,10 +52,11 @@ type RestoreNoticeStore interface {
 	// ClaimRestoreNotice counts an attempt and puts the next one at next,
 	// before the attempt is made.
 	ClaimRestoreNotice(ctx context.Context, id int64, next time.Time) error
-	// FailRestoreNotice records that an attempt failed, with unconfirmed that
+	// FailRestoreNotice records that an attempt failed and puts the next one
+	// at next, with unconfirmed that
 	// the mail server may have the message, and with stop that no more
 	// attempts will be made.
-	FailRestoreNotice(ctx context.Context, id int64, unconfirmed, stop bool) error
+	FailRestoreNotice(ctx context.Context, id int64, next time.Time, unconfirmed, stop bool) error
 	// DropRestoreNotice deletes a notice, once it has been sent or is no
 	// longer wanted.
 	DropRestoreNotice(ctx context.Context, id int64) error
@@ -109,8 +110,8 @@ func (s *SQLite) ClaimRestoreNotice(ctx context.Context, id int64, next time.Tim
 }
 
 // FailRestoreNotice records a failed attempt (see RestoreNoticeStore).
-func (s *SQLite) FailRestoreNotice(ctx context.Context, id int64, unconfirmed, stop bool) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE restore_notices SET failed = 1, unconfirmed = unconfirmed + ?, stopped = MAX(stopped, ?) WHERE id = ?`, unconfirmed, stop, id)
+func (s *SQLite) FailRestoreNotice(ctx context.Context, id int64, next time.Time, unconfirmed, stop bool) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE restore_notices SET failed = 1, next_at = ?, unconfirmed = unconfirmed + ?, stopped = MAX(stopped, ?) WHERE id = ?`, next.Unix(), unconfirmed, stop, id)
 	return err
 }
 

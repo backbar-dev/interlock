@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM764
+  control: "Each unrecorded removal marks the record anew."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestUnrecordedRemovalFailsTheCheckUntilAccepted
+  find: |
+    	g.inc.IncGen = max(g.inc.IncGen+1, gen)
+  replace: |
+    	g.inc.IncGen = max(g.inc.IncGen, gen)
