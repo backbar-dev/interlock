@@ -58,9 +58,9 @@ jobs:
           go run -tags demo ./cmd/dataformat -check
           go test -count=1 ./cmd/dataformat
           go test -tags demo -count=1 ./cmd/dataformat
-          go test -count=1 -run '^TestAStartMakesTheWholeSchemaWhenItOpensTheDatabase$' .
-          go test -tags demo -count=1 -run '^TestAStartMakesTheWholeSchemaWhenItOpensTheDatabase$' .
-          go test -count=1 -run '^TestUnknownLogWordsAreShown$' ./internal/server
+          scripts/test-named.sh -count=1 -run '^TestAStartMakesTheWholeSchemaWhenItOpensTheDatabase$' .
+          scripts/test-named.sh -tags demo -count=1 -run '^TestAStartMakesTheWholeSchemaWhenItOpensTheDatabase$' .
+          scripts/test-named.sh -count=1 -run '^TestUnknownLogWordsAreShown$' ./internal/server
           scripts/test-named.sh -tags demo -count=1 -run '^TestCIRunsTheDemonstrationEndToEnd$' .
           scripts/check-no-demo.sh
 
