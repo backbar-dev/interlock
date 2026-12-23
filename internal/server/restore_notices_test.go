@@ -284,6 +284,11 @@ func TestRestoreNoticeUnconfirmed(t *testing.T) {
 	round()
 	d.down, d.mute = false, true
 	round()
+	clock = clock.Add(-time.Minute)
+	round()
+	if tries, _ := d.counts(); tries != 3 {
+		t.Errorf("%d attempts, want the next an hour after one without an answer", tries)
+	}
 	item := func(title, detail string) {
 		t.Helper()
 		items := srv.restoreNoticeItems(ctx)

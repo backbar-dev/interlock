@@ -262,11 +262,11 @@ func TestNoGuardRowAcceptsOneLineageOnly(t *testing.T) {
 	if err := e.st.RecordAdminEvent(context.Background(), store.AdminEvent{Actor: "a", Action: "x", CreatedAt: at}); err != nil {
 		t.Fatal(err)
 	}
-	v2, _ := e.g.scope(context.Background(), Verdict{}, nil, two, two, 0)
+	v2 := e.g.scope(context.Background(), Verdict{}, nil, two, two, 0)
 	if v2.Known {
 		t.Errorf("a ledger of two lineages was taken for a database without a guard: %+v", v2)
 	}
-	v3, _ := e.g.scope(context.Background(), Verdict{}, nil, one, one, 0)
+	v3 := e.g.scope(context.Background(), Verdict{}, nil, one, one, 0)
 	if !v3.Known || v3.Lineage != "L" || !v3.Partial {
 		t.Errorf("a ledger of one lineage: %+v", v3)
 	}
@@ -296,11 +296,11 @@ func TestBadLinesMakeTheRecordPartial(t *testing.T) {
 	entries := removalsIn(t, e.dir)
 	raw, _, _ := readLedger(e.dir)
 	all := append(entries, raw...)
-	v, _ := e.g.scope(context.Background(), Verdict{Known: true, Lineage: row.Lineage, From: row.Gen}, &row, all, raw, 0)
+	v := e.g.scope(context.Background(), Verdict{Known: true, Lineage: row.Lineage, From: row.Gen}, &row, all, raw, 0)
 	if !v.Known || v.Partial {
 		t.Fatalf("an unbroken local ledger: %+v", v)
 	}
-	v, _ = e.g.scope(context.Background(), Verdict{Known: true, Lineage: row.Lineage, From: row.Gen}, &row, all, raw, 1)
+	v = e.g.scope(context.Background(), Verdict{Known: true, Lineage: row.Lineage, From: row.Gen}, &row, all, raw, 1)
 	if !v.Partial {
 		t.Errorf("a bad line left the record whole: %+v", v)
 	}

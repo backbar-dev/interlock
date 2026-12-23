@@ -1,14 +1,14 @@
 # Restore detection and the revocation ledger (G87)
 
 - id: SM747
-  control: "Pruning keeps a line that cannot be read."
+  control: "Pruning keeps a line that cannot be read for as long as the next line that can."
   row: G87
   asvs: V7.4.1
   file: internal/restoreguard/journal.go
   package: ./internal/restoreguard
   tests:
-    - TestCheckReadsEveryLineage
+    - TestDamagedLineIsPrunedInItsTurn
   find: |
-    		keep := i < lastKept || i > lastRead
+    		if keep {
   replace: |
-    		keep := lastKept < -9 || i > lastRead
+    		if _, ok := parseLine(line); ok && keep {

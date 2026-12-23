@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM766
+  control: "An email that the mail server may have is tried again after an hour."
+  row: G87
+  asvs: V7.4.1
+  file: internal/server/restore_notices.go
+  package: ./internal/server
+  tests:
+    - TestRestoreNoticeUnconfirmed
+  find: |
+    		next = now.Add(restoreNoticeGap)
+  replace: |
+    		next = next.Add(0)

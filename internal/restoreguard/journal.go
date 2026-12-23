@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -36,6 +37,9 @@ const (
 	// KindVoid voids the intent line whose number it names: the removal it
 	// announced failed.
 	KindVoid = "void"
+	// KindAccepted records that an administrator accepted the gaps it names
+	// (AcceptGap): the check passes over those, and over no other.
+	KindAccepted = "accepted"
 )
 
 // Entry is one recorded removal, or a checkpoint: a line of the ledger.
@@ -200,8 +204,8 @@ func appendLedger(dir string, e Entry) error {
 // lineage, rewriting the file only when there is something to drop. The
 // newest of them is kept while a later line is, so that a lineage that does
 // not begin at its first line begins at one older than ledgerKeep, unless
-// lines have been lost (span). A line that cannot be read is kept as long as
-// the lines after it are, since only it shows that something is missing.
+// lines have been lost (span). A line that cannot be read has no date, so it
+// is dropped with the next line that can.
 func pruneLedger(dir string, now time.Time) error {
 	data, err := os.ReadFile(ledgerPath(dir))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -215,15 +219,12 @@ func pruneLedger(dir string, now time.Time) error {
 	// Where each lineage is kept from: the line of it before its first line
 	// to keep, so that dates out of order leave no gap.
 	from, before := map[string]int{}, map[string]int{}
-	lastKept, lastRead := -1, -1
 	for i, line := range lines {
 		e, ok := parseLine(line)
 		if !ok {
 			continue
 		}
-		lastRead = i
 		if e.At >= cut {
-			lastKept = i
 			if _, found := from[e.Lineage]; !found {
 				from[e.Lineage] = i
 				if b, older := before[e.Lineage]; older {
@@ -233,19 +234,18 @@ func pruneLedger(dir string, now time.Time) error {
 		}
 		before[e.Lineage] = i
 	}
-	var b bytes.Buffer
-	dropped := false
-	for i, line := range lines {
+	var kept [][]byte
+	dropped, keep := false, true
+	for i, line := range slices.Backward(lines) {
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
-		keep := i < lastKept || i > lastRead
 		if e, ok := parseLine(line); ok {
 			at, found := from[e.Lineage]
 			keep = found && i >= at
 		}
 		if keep {
-			b.Write(line)
+			kept = append(kept, line)
 		} else {
 			dropped = true
 		}
@@ -253,7 +253,8 @@ func pruneLedger(dir string, now time.Time) error {
 	if !dropped {
 		return nil
 	}
-	return writeAtomic(filepath.Join(dir, ledgerDir), ledgerFile, b.Bytes())
+	slices.Reverse(kept)
+	return writeAtomic(filepath.Join(dir, ledgerDir), ledgerFile, bytes.Join(kept, nil))
 }
 
 // parseLine reads one line of the ledger.

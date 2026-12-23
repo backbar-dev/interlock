@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM762
+  control: "A gap is not accepted before the gateway has answered the restore."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/gap.go
+  package: ./internal/restoreguard
+  tests:
+    - TestAcceptGap
+  find: |
+    	case r.Pending:
+  replace: |
+    	case r.Pending && !r.Pending:

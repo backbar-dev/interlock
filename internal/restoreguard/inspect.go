@@ -16,6 +16,12 @@ import (
 type Report struct {
 	Lines []string
 	Holds bool
+	// Pending is set when the next start would take the database as restored.
+	Pending bool
+	// Gaps names the gaps in the record that nobody has accepted, and GapOnly
+	// is set when they alone keep Holds from being set.
+	Gaps    []string
+	GapOnly bool
 }
 
 // Inspect is -check-revocations: it reads the guard directory and the
@@ -33,18 +39,14 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 	usable := dir != ""
 	var st *State
 	var entries, raw []Entry
-	bad := 0
+	var damaged []string
 	if dir == "" {
 		add(MsgCheckNoDir)
 	} else {
 		err := CheckDir(dir)
 		if err == nil {
 			if st, err = readState(dir); err == nil {
-				if raw, bad, err = readLedger(dir); err == nil {
-					var unopened int
-					entries, unopened = openEntries(raw, open)
-					bad += unopened
-				}
+				raw, entries, damaged, err = readRecord(dir, open)
 			}
 		}
 		if err != nil {
@@ -82,6 +84,7 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 		row = &chk.Row
 	}
 	v := judge(row, st, usable, false)
+	r.Pending = v.Restored
 	if v.Restored {
 		add(MsgCheckPending, v.Reason)
 	} else {
@@ -93,7 +96,7 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 		add(MsgCheckNever)
 	}
 	unapplied := 0
-	gaps := false
+	gaps := damaged
 	if len(entries) == 0 {
 		add(MsgCheckEmpty)
 	} else {
@@ -108,28 +111,36 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 			add(MsgCheckReaches, stamp(time.Unix(s.last.At, 0)))
 			if s.gap {
 				add(MsgCheckGap)
-				gaps = true
+				gaps = append(gaps, s.missing...)
 			}
 			if s.lacksStart(v.From) || s.lostStart(time.Now()) {
 				add(MsgCheckGapStart)
-				gaps = true
+				gaps = append(gaps, missingLines(v.Lineage, 1, s.first.Seq-1))
 			}
 		}
 	}
 	// A restore starts a new lineage on a new server, and the removals of the
 	// earlier ones are recorded under theirs.
+	earlier := false
 	for _, l := range lineagesOf(raw) {
-		if s := spanOf(entries, raw, l); l != v.Lineage && (s.gap || s.lostStart(time.Now())) {
-			add(MsgCheckGapEarlier)
-			gaps = true
-			break
+		if l == v.Lineage {
+			continue
 		}
+		s := spanOf(entries, raw, l)
+		if s.lostStart(time.Now()) {
+			s.missing = append(s.missing, missingLines(l, 1, s.first.Seq-1))
+		}
+		gaps = append(gaps, s.missing...)
+		earlier = earlier || len(s.missing) > 0
 	}
-	if bad > 0 {
-		add(MsgCheckSkipped, bad)
+	if earlier {
+		add(MsgCheckGapEarlier)
+	}
+	if len(damaged) > 0 {
+		add(MsgCheckSkipped, len(damaged))
 	}
 	// A removal made unrecorded, as the generation file or the database
-	// marks it: it fails the check while the database is at or before it.
+	// marks it, whatever generation the database has reached since.
 	var inc State
 	if st != nil {
 		inc = State{IncSince: st.IncSince, IncGen: st.IncGen}
@@ -142,10 +153,19 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 			inc.IncGen = row.IncompleteGen
 		}
 	}
-	incomplete := false
 	if inc.IncSince != 0 {
 		add(MsgCheckIncomplete, stamp(time.Unix(inc.IncSince, 0)))
-		incomplete = row == nil || row.Gen <= inc.IncGen
+		gaps = append(gaps, unrecordedGap(inc))
+	}
+	accepted, days := acceptedGaps(entries), map[int64]bool{}
+	for _, name := range gaps {
+		at, ok := accepted[name]
+		if !ok {
+			r.Gaps = append(r.Gaps, name)
+		} else if !days[at] {
+			days[at] = true
+			add(MsgCheckAccepted, stamp(time.Unix(at, 0)))
+		}
 	}
 	add(MsgCheckPasskeys, chk.PasskeysPresent)
 	add(MsgCheckCards, chk.CardsActive)
@@ -154,10 +174,14 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 		add(MsgCheckOwed, chk.Owed)
 	}
 	// A line the keys given cannot open, or a gap in the numbers, fails
-	// the check as it makes the gateway's own start report a partial record.
-	r.Holds = (dir == "" || usable) && !v.Restored && unapplied == 0 && bad == 0 && !gaps && !incomplete &&
+	// the check as it makes the gateway's own start report a partial record,
+	// until an administrator accepts it.
+	made := (dir == "" || usable) && !v.Restored && unapplied == 0 &&
 		chk.PasskeysPresent == 0 && chk.CardsActive == 0 && chk.GrantsHeld == 0 && chk.Owed == 0
+	r.Holds, r.GapOnly = made && len(r.Gaps) == 0, made && len(r.Gaps) > 0
 	switch {
+	case r.GapOnly:
+		add(MsgCheckGapOnly)
 	case !r.Holds:
 		add(MsgCheckFails)
 	case len(recorded) == 0:

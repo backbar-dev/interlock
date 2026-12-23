@@ -926,8 +926,9 @@ and carries on after a restart. While an email has not been sent, the gateway's
 Home page says so, and it says so for a month after the gateway stops trying.
 An email can arrive twice if the gateway stops between the mail server
 accepting it and the gateway recording that. It can also arrive more than once
-if the mail server accepts it and does not say so. After three attempts that
-end that way, the gateway stops trying, and its Home page says that it cannot
+if the mail server accepts it and does not say so. The gateway waits an hour
+after such an attempt. After three attempts that end that way, the gateway stops
+trying, and its Home page says that it cannot
 tell whether the email arrived.
 
 A removal that the gateway cannot repeat is named in its log and kept in the
@@ -1003,7 +1004,8 @@ pending and whether every removal the gateway has recorded holds in the
 database. It looks in the database for what each removal took away, and passes
 as soon as the gateway has answered a restore correctly, however old the backup
 is. It checks every lineage in the record for gaps, and fails if it finds one.
-The gateway keeps each line of the record, readable or not, for 400 days.
+The gateway keeps each line of the record for 400 days. A line that cannot be
+read goes with the next line that can.
 Access given again after its removal does not fail it, unless it was given
 again in the same second. It fails while a removal is owed. It cannot look for
 a suspension older than a year, because the admin log that shows when access
@@ -1015,6 +1017,22 @@ started:
 ```sh
 docker compose run --rm --no-deps auth -check-revocations
 ```
+
+It exits 3 when every removal in the record holds and only a gap in the record
+keeps it from passing. A gap is a line that is missing or cannot be read, or a
+removal that the gateway made and could not write to the record. The gateway
+cannot fill a gap by itself. Remove again by hand any access whose removal the
+record may have lost, then accept the gap:
+
+```sh
+docker compose run --rm --no-deps auth -accept-record-gap
+```
+
+`-accept-record-gap` adds a sealed line to the record that names each gap and
+the time. The check then says when the gap was accepted, and passes. A gap that
+appears later fails the check again. The command accepts nothing until the
+gateway has answered the restore, and it can be run while the gateway is
+running.
 
 #### Who is staff
 

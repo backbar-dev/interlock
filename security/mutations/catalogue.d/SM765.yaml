@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM765
+  control: "A record of removals lost whole marks the record incomplete."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestLostLedgerFailsTheCheck
+  find: |
+    	if g.kept && len(g.lastSeq) == 0 {
+  replace: |
+    	if g.kept && len(g.lastSeq) < 0 {

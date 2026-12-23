@@ -1,0 +1,15 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM761
+  control: "An accepted gap covers itself and no other."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/inspect.go
+  package: ./internal/restoreguard
+  tests:
+    - TestAcceptGap
+  find: |
+    		at, ok := accepted[name]
+  replace: |
+    		at, ok := accepted[name]
+    		ok = ok || len(accepted) > 0

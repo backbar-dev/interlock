@@ -116,6 +116,12 @@ func (s *SQLite) MarkRestored(ctx context.Context) error {
 	return err
 }
 
+// ClearIncomplete takes off MarkIncomplete's mark.
+func (s *SQLite) ClearIncomplete(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE restore_guard SET incomplete_since = 0, incomplete_gen = 0`)
+	return err
+}
+
 // MarkIncomplete records that a removal was made at gen that the ledger
 // could not record: the first time is kept, and the latest generation.
 func (s *SQLite) MarkIncomplete(ctx context.Context, at time.Time, gen int64) error {

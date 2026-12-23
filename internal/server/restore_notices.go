@@ -100,10 +100,14 @@ func (s *Server) sendRestoreNotice(ctx context.Context, n store.RestoreNotice, n
 		return s.store.DropRestoreNotice(ctx, n.ID)
 	}
 	unconfirmed := errors.Is(err, email.ErrUnconfirmed)
+	if unconfirmed {
+		// The message may have arrived, so the next attempt is not hurried.
+		next = now.Add(restoreNoticeGap)
+	}
 	stop := next.Sub(n.QueuedAt) > restoreNoticeFor || n.Tries+1 >= restoreNoticeTries ||
 		(unconfirmed && n.Unconfirmed+1 >= restoreNoticeUnconfirmed)
 	slog.Error(restoreguard.LogNotice, "tries", n.Tries+1, "last", stop, "err", logErr(err))
-	return s.store.FailRestoreNotice(ctx, n.ID, unconfirmed, stop)
+	return s.store.FailRestoreNotice(ctx, n.ID, next, unconfirmed, stop)
 }
 
 // restoreNoticeItems are Home's lines for the notices that have not reached

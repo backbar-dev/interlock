@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM767
+  control: "A command that opens the database beside a gateway that is writing waits for it."
+  row: G87
+  asvs: V7.4.1
+  file: internal/store/sqlite.go
+  package: ./internal/store
+  tests:
+    - TestOpenWaitsForAWriter
+  find: |
+    	dsn := fileURI(path) + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_txlock=immediate"
+  replace: |
+    	dsn := fileURI(path) + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
