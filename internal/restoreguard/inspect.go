@@ -57,7 +57,8 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 	var creds [][]byte
 	var cards []string
 	var others []store.RemovedGrant
-	for _, e := range standing(entries) {
+	recorded := standing(entries)
+	for _, e := range recorded {
 		others = append(others, removedGrants(e, open)...)
 		switch {
 		case e.Kind == KindPasskey && len(e.Args) == 1:
@@ -96,15 +97,9 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 	if len(entries) == 0 {
 		add(MsgCheckEmpty)
 	} else {
-		removals := 0
-		for _, e := range entries {
-			if e.Kind != KindCheckpoint && e.Kind != KindVoid {
-				removals++
-			}
-		}
 		// The count is of removals; the time is of the newest line,
 		// checkpoints included.
-		add(MsgCheckLedger, removals, stamp(time.Unix(entries[len(entries)-1].At, 0)))
+		add(MsgCheckLedger, len(recorded), stamp(time.Unix(entries[len(entries)-1].At, 0)))
 		// What a start would make again now, whether or not it would take
 		// the database as restored.
 		unapplied = len(selectEntries(entries, v))
@@ -149,10 +144,13 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 	// the check as it makes the gateway's own start report a partial record.
 	r.Holds = (dir == "" || usable) && !v.Restored && unapplied == 0 && bad == 0 && !gaps && !incomplete &&
 		chk.PasskeysPresent == 0 && chk.CardsActive == 0 && chk.GrantsHeld == 0 && chk.Owed == 0
-	if r.Holds {
-		add(MsgCheckHolds)
-	} else {
+	switch {
+	case !r.Holds:
 		add(MsgCheckFails)
+	case len(recorded) == 0:
+		add(MsgCheckNothing)
+	default:
+		add(MsgCheckHolds)
 	}
 	return r, nil
 }

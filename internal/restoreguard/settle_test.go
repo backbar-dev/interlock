@@ -567,3 +567,34 @@ func TestOwedAloneFailsTheCheck(t *testing.T) {
 	}
 	e.wantHolds(false, "while it is owed")
 }
+
+// TestNothingRecordedIsNotSaidToHold: with no removal recorded, or only one
+// that failed and was voided, the check passes and says that there was
+// nothing to check. With one recorded, it says that every one holds.
+func TestNothingRecordedIsNotSaidToHold(t *testing.T) {
+	ctx := context.Background()
+	e, on := newEnv(t), true
+	last := func(want, when string) {
+		t.Helper()
+		r := e.inspect()
+		if got := r.Lines[len(r.Lines)-1]; !r.Holds || got != want {
+			t.Errorf("%s: holds = %v, %q, want %q\n%s", when, r.Holds, got, want, strings.Join(r.Lines, "\n"))
+		}
+	}
+	e.start()
+	last(MsgCheckNothing, "a new gateway")
+	if err := e.st.CreateGroup(ctx, "ward", "Ward"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.AddGroupMembers(ctx, "ward", []string{"p1@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.g.Wrap(failing{e.st, &on}).RemoveGroupMember(ctx, "ward", "p1@example.com"); err == nil {
+		t.Fatal("the removal did not fail")
+	}
+	last(MsgCheckNothing, "a removal that failed and was voided")
+	if err := e.g.Wrap(e.st).RemoveGroupMember(ctx, "ward", "p1@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	last(MsgCheckHolds, "a recorded removal")
+}

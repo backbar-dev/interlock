@@ -999,7 +999,8 @@ as soon as the gateway has answered a restore correctly, however old the backup
 is. Access given again after its removal does not fail it, unless it was given
 again in the same second. It fails while a removal is owed. It cannot look for
 a suspension older than a year, because the admin log that shows when access
-was restored is kept for a year. It prints counts and times only, and exits 1
+was restored is kept for a year. With no removal recorded, it exits 0 and says
+that there was nothing to check. It prints counts and times only, and exits 1
 if a removal does not hold, so a restore drill can run it once the gateway has
 started:
 

@@ -63,7 +63,7 @@ func TestAfterRestoreAndCheckRevocations(t *testing.T) {
 		return code, out.String() + errOut.String()
 	}
 	start()
-	if code, out := check(); code != 0 || !strings.Contains(out, restoreguard.MsgCheckHolds) {
+	if code, out := check(); code != 0 || !strings.Contains(out, restoreguard.MsgCheckNothing) {
 		t.Fatalf("a settled database: %d\n%s", code, out)
 	}
 	var out, errOut bytes.Buffer

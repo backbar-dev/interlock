@@ -96,6 +96,7 @@ const (
 	MsgCheckOthers    = "%d other removed grants, such as roles, list memberships and authenticators, are still in the database."
 	MsgCheckOwed      = "%d recorded removals could not be repeated after a restore, and the gateway tries them again every minute."
 	MsgCheckHolds     = "Every recorded removal holds."
+	MsgCheckNothing   = "No removals are recorded here, so there was nothing to check."
 	MsgCheckFails     = "Not every recorded removal holds."
 )
 
