@@ -11,7 +11,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -486,8 +485,8 @@ func guardFiles(ctx context.Context, st *store.SQLite, g *restoreguard.Guard, pa
 		return none(err)
 	}
 	mark, accepted := lines[len(lines)-2], lines[len(lines)-1]
-	out.Removals[restoreguard.KindUnrecorded] = markCount.ReplaceAllString(mark, "${1}<generation>")
-	out.Removals[restoreguard.KindAccepted] = unrecordedCount.ReplaceAllString(accepted, "${1}<generation>")
+	out.Removals[restoreguard.KindUnrecorded] = mark
+	out.Removals[restoreguard.KindAccepted] = accepted
 	kinds, err := constants(root, "internal/restoreguard")
 	if err != nil {
 		return none(err)
@@ -496,21 +495,16 @@ func guardFiles(ctx context.Context, st *store.SQLite, g *restoreguard.Guard, pa
 		return none(err)
 	}
 
-	// The generation counts the removals made above, which says nothing of
-	// the format.
+	// The generation counts the removals made above, so a sample removal added
+	// or taken away changes it. It is kept as it stands: a release that stores
+	// another number for the same state has changed the format.
 	for _, l := range slices.Concat(generation, incomplete) {
 		if l != "" {
-			out.Files["generation"] = append(out.Files["generation"], generationCount.ReplaceAllString(l, "${1}<generation>"))
+			out.Files["generation"] = append(out.Files["generation"], l)
 		}
 	}
 	return out, nil
 }
-
-var (
-	generationCount = regexp.MustCompile(`(^\S+ \S+ |incomplete \d+ )\d+`)
-	markCount       = regexp.MustCompile(`("k":"unrecorded","a":\["\d+",")\d+`)
-	unrecordedCount = regexp.MustCompile(`(unrecorded:\d+:)\d+`)
-)
 
 // everyKind refuses a kind of ledger entry without a sample.
 func everyKind(constants, samples map[string]string) error {

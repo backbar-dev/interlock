@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -238,12 +239,15 @@ func TestTheFileIsWhole(t *testing.T) {
 		"authenticator": `"k":"authenticator","a":["ana@example.com","p:3ff8622e8d65b12d5f31295301b0036c"]`,
 		"suspend":       `"k":"suspend","a":["cy@example.com"]`,
 		"checkpoint":    `"k":"checkpoint"}`,
-		"unrecorded":    `"k":"unrecorded","a":["4102444800","<generation>"]`,
-		"accepted":      `"k":"accepted","a":["line:8d6fe2be857d79d0d33a2a45722deb32:1","lines:<lineage>:1-1","unrecorded:4102444800:<generation>"]`,
+		"unrecorded":    `"k":"unrecorded","a":["4102444800","16"]`,
+		"accepted":      `"k":"accepted","a":["line:8d6fe2be857d79d0d33a2a45722deb32:1","lines:<lineage>:1-1","unrecorded:4102444800:16"]`,
 	} {
 		if !strings.Contains(d.Guard.Removals[kind], want) || !strings.Contains(d.Guard.Removals[kind], `"s":"sealed({`) {
 			t.Errorf("the ledger's %s line is %s", kind, d.Guard.Removals[kind])
 		}
+	}
+	if got, want := d.Guard.Files["generation"], []string{"v1 <lineage> 16", "v1 <lineage> 17 incomplete 4102444800 16"}; !slices.Equal(got, want) {
+		t.Errorf("the generation file is %q, want %q", got, want)
 	}
 	// The questions about a restore are among the answers.
 	for question, want := range map[string]string{

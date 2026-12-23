@@ -1125,8 +1125,8 @@
   "guard": {
     "files": {
       "generation": [
-        "v1 <lineage> <generation>",
-        "v1 <lineage> <generation> incomplete 4102444800 <generation>"
+        "v1 <lineage> 16",
+        "v1 <lineage> 17 incomplete 4102444800 16"
       ],
       "ledger/.lock": [],
       "ledger/revocations.jsonl": [
@@ -1134,7 +1134,7 @@
       ]
     },
     "removals": {
-      "accepted": "{\"l\":\"<lineage>\",\"n\":19,\"g\":17,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":19,\"g\":17,\"t\":4102444800,\"k\":\"accepted\",\"a\":[\"line:8d6fe2be857d79d0d33a2a45722deb32:1\",\"lines:<lineage>:1-1\",\"unrecorded:4102444800:<generation>\"]})\"}",
+      "accepted": "{\"l\":\"<lineage>\",\"n\":19,\"g\":17,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":19,\"g\":17,\"t\":4102444800,\"k\":\"accepted\",\"a\":[\"line:8d6fe2be857d79d0d33a2a45722deb32:1\",\"lines:<lineage>:1-1\",\"unrecorded:4102444800:16\"]})\"}",
       "authenticator": "{\"l\":\"<lineage>\",\"n\":5,\"g\":4,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":5,\"g\":4,\"t\":4102444800,\"k\":\"authenticator\",\"a\":[\"ana@example.com\",\"p:3ff8622e8d65b12d5f31295301b0036c\"]})\"}",
       "card": "{\"l\":\"<lineage>\",\"n\":4,\"g\":3,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":4,\"g\":3,\"t\":4102444800,\"k\":\"card\",\"a\":[\"hash of the newest\"]})\"}",
       "card-replaced": "{\"l\":\"<lineage>\",\"n\":3,\"g\":2,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":3,\"g\":2,\"t\":4102444800,\"k\":\"card-replaced\",\"a\":[\"hash of door\"]})\"}",
@@ -1150,7 +1150,7 @@
       "role-until": "{\"l\":\"<lineage>\",\"n\":14,\"g\":13,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":14,\"g\":13,\"t\":4102444800,\"k\":\"role-until\",\"a\":[\"rota\",\"user\",\"person\",\"ana@example.com\",\"4102448400\"]})\"}",
       "suspend": "{\"l\":\"<lineage>\",\"n\":13,\"g\":12,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":13,\"g\":12,\"t\":4102444800,\"k\":\"suspend\",\"a\":[\"cy@example.com\"]})\"}",
       "sync": "{\"l\":\"<lineage>\",\"n\":7,\"g\":6,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":7,\"g\":6,\"t\":4102444800,\"k\":\"sync\",\"a\":[\"ward\",\"ana@example.com\",\"bo@example.com\"]})\"}",
-      "unrecorded": "{\"l\":\"<lineage>\",\"n\":18,\"g\":17,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":18,\"g\":17,\"t\":4102444800,\"k\":\"unrecorded\",\"a\":[\"4102444800\",\"<generation>\"]})\"}",
+      "unrecorded": "{\"l\":\"<lineage>\",\"n\":18,\"g\":17,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":18,\"g\":17,\"t\":4102444800,\"k\":\"unrecorded\",\"a\":[\"4102444800\",\"16\"]})\"}",
       "void": "{\"l\":\"<lineage>\",\"n\":17,\"g\":15,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":17,\"g\":15,\"t\":4102444800,\"k\":\"void\",\"a\":[\"16\",\"15\",\"role\"]})\"}"
     }
   }
