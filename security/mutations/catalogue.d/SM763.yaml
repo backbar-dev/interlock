@@ -9,6 +9,8 @@
   tests:
     - TestUnrecordedRemovalFailsTheCheckUntilAccepted
   find: |
-    	if inc.IncSince != 0 {
+    	gaps = append(gaps, marks...)
   replace: |
-    	if inc.IncSince != 0 && (row == nil || row.Gen <= inc.IncGen) {
+    	if row == nil || row.Gen <= inc.IncGen {
+    		gaps = append(gaps, marks...)
+    	}

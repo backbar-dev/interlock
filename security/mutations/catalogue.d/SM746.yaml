@@ -9,6 +9,6 @@
   tests:
     - TestMissingStartIsPartial
   find: |
-    	if run.lacksStart(v.From) {
+    	g.lost = run.lacksStart(v.From)
   replace: |
-    	if run.lacksStart(v.From) && run.gap {
+    	g.lost = run.lacksStart(v.From) && run.gap

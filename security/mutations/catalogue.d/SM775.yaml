@@ -1,0 +1,16 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM775
+  control: "A new mark is never named as one that the ledger holds."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestNextMarkIsANewOne
+  find: |
+    		if inc, ok := unrecordedIn(e); ok {
+    			g.mergeMark(inc)
+  replace: |
+    		if inc, ok := unrecordedIn(e); ok && inc.IncSince == 0 {
+    			g.mergeMark(inc)

@@ -7,7 +7,7 @@
   file: internal/restoreguard/guard.go
   package: ./internal/restoreguard
   tests:
-    - TestCheckReadsEveryLineage
+    - TestFirstLinesLostLater
   find: |
     	return s.found && s.first.Seq > 1 && s.first.At >= now.Add(-ledgerKeep).Unix()
   replace: |

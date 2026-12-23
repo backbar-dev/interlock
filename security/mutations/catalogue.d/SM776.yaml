@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM776
+  control: "The mark of an incomplete record is forgotten only when it was accepted for this database."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/gap.go
+  package: ./internal/restoreguard
+  tests:
+    - TestMarkAcceptedForAnotherDatabaseStays
+  find: |
+    	if err != nil || !ok || !here[name] ||
+  replace: |
+    	if err != nil || !ok || len(here) < 0 ||

@@ -1,0 +1,17 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM772
+  control: "A restore whose record does not reach back to the backup marks the record incomplete."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestRecordLostBeforeARestore
+    - TestMarkThatCannotBeKeptDoesNotSettle
+  find: |
+    	if g.lost {
+    		since := g.lostSince
+  replace: |
+    	if g.lost && !g.lost {
+    		since := g.lostSince

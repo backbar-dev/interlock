@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM774
+  control: "Lines lost from the end of the ledger leave a gap in its numbers."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestGapAndRestore
+  find: |
+    	e.Seq = max(g.lastSeq[e.Lineage], g.top[e.Lineage]) + 1
+  replace: |
+    	e.Seq = g.lastSeq[e.Lineage] + 1

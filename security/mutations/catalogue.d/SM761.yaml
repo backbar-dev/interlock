@@ -9,7 +9,6 @@
   tests:
     - TestAcceptGap
   find: |
-    		at, ok := accepted[name]
+    		if !ok || !chk.Accepted[g.name] {
   replace: |
-    		at, ok := accepted[name]
-    		ok = ok || len(accepted) > 0
+    		if !ok && len(accepted) == 0 {

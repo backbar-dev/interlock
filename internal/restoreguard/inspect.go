@@ -22,6 +22,7 @@ type Report struct {
 	// is set when they alone keep Holds from being set.
 	Gaps    []string
 	GapOnly bool
+	gaps    []gap // the same
 }
 
 // Inspect is -check-revocations: it reads the guard directory and the
@@ -39,7 +40,7 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 	usable := dir != ""
 	var st *State
 	var entries, raw []Entry
-	var damaged []string
+	var damaged []gap
 	if dir == "" {
 		add(MsgCheckNoDir)
 	} else {
@@ -115,7 +116,7 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 			}
 			if s.lacksStart(v.From) || s.lostStart(time.Now()) {
 				add(MsgCheckGapStart)
-				gaps = append(gaps, missingLines(v.Lineage, 1, s.first.Seq-1))
+				gaps = append(gaps, missingLines(v.Lineage, 1, s.first.Seq-1, 0, s.first.At))
 			}
 		}
 	}
@@ -128,7 +129,7 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 		}
 		s := spanOf(entries, raw, l)
 		if s.lostStart(time.Now()) {
-			s.missing = append(s.missing, missingLines(l, 1, s.first.Seq-1))
+			s.missing = append(s.missing, missingLines(l, 1, s.first.Seq-1, 0, s.first.At))
 		}
 		gaps = append(gaps, s.missing...)
 		earlier = earlier || len(s.missing) > 0
@@ -139,8 +140,8 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 	if len(damaged) > 0 {
 		add(MsgCheckSkipped, len(damaged))
 	}
-	// A removal made unrecorded, as the generation file or the database
-	// marks it, whatever generation the database has reached since.
+	// A removal made unrecorded, as the ledger, the generation file or the
+	// database marks it, whatever generation the database has reached since.
 	var inc State
 	if st != nil {
 		inc = State{IncSince: st.IncSince, IncGen: st.IncGen}
@@ -153,15 +154,21 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 			inc.IncGen = row.IncompleteGen
 		}
 	}
+	marks := unrecordedMarks(entries, inc)
+	for _, e := range entries {
+		if m, ok := unrecordedIn(e); ok && (inc.IncSince == 0 || m.IncSince < inc.IncSince) {
+			inc.IncSince = m.IncSince
+		}
+	}
 	if inc.IncSince != 0 {
 		add(MsgCheckIncomplete, stamp(time.Unix(inc.IncSince, 0)))
-		gaps = append(gaps, unrecordedGap(inc))
 	}
+	gaps = append(gaps, marks...)
 	accepted, days := acceptedGaps(entries), map[int64]bool{}
-	for _, name := range gaps {
-		at, ok := accepted[name]
-		if !ok {
-			r.Gaps = append(r.Gaps, name)
+	for _, g := range gaps {
+		at, ok := accepted[g.name]
+		if !ok || !chk.Accepted[g.name] {
+			r.Gaps, r.gaps = append(r.Gaps, g.name), append(r.gaps, g)
 		} else if !days[at] {
 			days[at] = true
 			add(MsgCheckAccepted, stamp(time.Unix(at, 0)))

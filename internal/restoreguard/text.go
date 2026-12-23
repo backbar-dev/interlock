@@ -61,6 +61,7 @@ const (
 	LogReplayFailed = "restore: the gateway could not repeat a recorded removal"
 	LogResealed     = "restore: the gateway has sealed its record of removals again under DATA_ENCRYPTION_KEY"
 	LogLost         = "restore: the gateway's record of removals has been lost, so the gateway is starting a new one"
+	LogShort        = "restore: the gateway's record of removals has lost its last lines"
 	LogSkipped      = "restore: the gateway skipped lines of its record of removals that it could not read"
 )
 
@@ -107,6 +108,16 @@ const (
 	MsgCheckGapOnly  = "Every removal that the gateway can read in its record holds, but the record has a gap. Remove again by hand any access whose removal the record may have lost, then run -accept-record-gap."
 	MsgAcceptPending = "The gateway has not answered the restore yet, so the gap has not been accepted. Start the gateway, then run -accept-record-gap again."
 	MsgAcceptNothing = "The record of removals has no gap to accept."
+	// What -accept-record-gap has accepted: %d, the numbers of the missing
+	// lines; %s, when the record became incomplete.
+	MsgAcceptedLine       = "You have accepted that line %d of the record of removals is missing."
+	MsgAcceptedLines      = "You have accepted that lines %d to %d of the record of removals are missing."
+	MsgAcceptedDamaged    = "You have accepted that a line of the record of removals cannot be read."
+	MsgAcceptedUnrecorded = "You have accepted that the record of removals may lack a removal made since %s."
+	// After each of them: %s, the times of the lines on either side.
+	MsgAcceptedBetween = "The gateway wrote the last line before that gap at %s and the first line after it at %s."
+	MsgAcceptedAfter   = "The gateway wrote the last line before that gap at %s, and no line follows it."
+	MsgAcceptedBefore  = "The gateway wrote the first line after that gap at %s, and no line precedes it."
 )
 
 // Logs and -check-revocations lines for a record that could not be kept.
@@ -114,5 +125,5 @@ const (
 	LogUnrecorded = "restore: the gateway made a removal that it could not record outside the backups; a restore of a backup from before it will report the record as partial"
 	LogIncomplete = "restore: the gateway could not mark its record of removals as incomplete"
 	// %s: when the record became incomplete.
-	MsgCheckIncomplete = "The record of removals has lacked a removal since %s, so a restore of a backup from before then reports it as partial."
+	MsgCheckIncomplete = "The record of removals may lack a removal made since %s, so a restore of a backup from before then reports it as partial."
 )

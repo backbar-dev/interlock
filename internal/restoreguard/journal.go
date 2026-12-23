@@ -40,6 +40,10 @@ const (
 	// KindAccepted records that an administrator accepted the gaps it names
 	// (AcceptGap): the check passes over those, and over no other.
 	KindAccepted = "accepted"
+	// KindUnrecorded is the mark of an incomplete record (State.IncSince,
+	// IncGen), written before the next line that can be, so that a copy of
+	// the ledger says it too.
+	KindUnrecorded = "unrecorded"
 )
 
 // Entry is one recorded removal, or a checkpoint: a line of the ledger.
@@ -264,25 +268,6 @@ func parseLine(line []byte) (Entry, bool) {
 	return e, err == nil && (e.Kind != "" || e.Sealed != "")
 }
 
-// dropUnfinished drops a last line that was never finished: it does not end,
-// and cannot be read. The gateway makes a removal only once its line is whole
-// and on the disk, so on the server that wrote it nothing was removed. The
-// caller knows that the ledger and the database are that server's own.
-func dropUnfinished(dir string) error {
-	data, err := os.ReadFile(ledgerPath(dir))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	whole := bytes.LastIndexByte(data, '\n') + 1
-	if _, ok := parseLine(data[whole:]); ok || whole == len(data) {
-		return nil
-	}
-	return writeAtomic(filepath.Join(dir, ledgerDir), ledgerFile, data[:whole])
-}
-
 // writeAtomic replaces dir/name with data: a crash leaves the old file or the
 // new one, never a part.
 func writeAtomic(dir, name string, data []byte) error {
@@ -367,10 +352,6 @@ func resealLedger(dir string, openWhich func(string) (string, bool, error), seal
 	}
 	if n == 0 {
 		return 0, nil
-	}
-	if !bytes.HasSuffix(data, []byte("\n")) {
-		// An unfinished last line stays one (dropUnfinished).
-		b.Truncate(b.Len() - 1)
 	}
 	return n, writeAtomic(filepath.Join(dir, ledgerDir), ledgerFile, b.Bytes())
 }

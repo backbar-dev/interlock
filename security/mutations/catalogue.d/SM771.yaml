@@ -1,0 +1,15 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM771
+  control: "An accepted gap counts only for the database it was accepted for."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/inspect.go
+  package: ./internal/restoreguard
+  tests:
+    - TestAcceptanceMustBeInBoth
+    - TestGapAndRestore
+  find: |
+    		if !ok || !chk.Accepted[g.name] {
+  replace: |
+    		if !ok {

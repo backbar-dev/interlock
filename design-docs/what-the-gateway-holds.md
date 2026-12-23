@@ -22,6 +22,7 @@ The gateway keeps everything in one database file. It holds no passwords.
 | Suspensions | Each email address whose access is suspended (with any +tag removed), the sysadmin who suspended it and when | Access to the admin pages | Until a sysadmin restores access |
 | Emails about a restore | The address, wording and number of attempts of each email that has not been sent | Access to the admin pages | Until sent, and at most 30 days |
 | Removals still owed after a restore | Each removal that the gateway could not repeat, with the address, list, role or hash it names | Nothing further | Until the removal is made |
+| Accepted gaps in the record of removals | The name of each gap that an administrator accepted, and when | Nothing further is needed, since a name holds no personal details | Indefinitely |
 | Sessions | Each session's address, kind, lists, admin step, the passkey or card behind it, when it signed in, was renewed and was last used, its expiry, a summary of the browser, and a hash of its cookie's token | The hash, from which the cookie cannot be rebuilt | Until the session ends, and at most an hour past its expiry |
 | Sign-in log | Address, network address, browser, step and outcome of each attempt | Access to the admin pages | One year |
 | Access log | Address, tool and hour, one row for each combination | Access to the admin pages | One year |
