@@ -1,0 +1,1110 @@
+{
+  "format": 1,
+  "app": "interlock",
+  "build": "demo",
+  "meanings": [],
+  "database": {
+    "engine": "sqlite",
+    "version": 1,
+    "objects": {
+      "index idx_admin_events_actor": [
+        "CREATE INDEX idx_admin_events_actor ON admin_events(actor, created_at)"
+      ],
+      "index idx_admin_events_created": [
+        "CREATE INDEX idx_admin_events_created ON admin_events(created_at)"
+      ],
+      "index idx_app_access_created": [
+        "CREATE INDEX idx_app_access_created ON app_access(created_at)"
+      ],
+      "index idx_app_access_email": [
+        "CREATE INDEX idx_app_access_email ON app_access(email, created_at)"
+      ],
+      "index idx_auth_events_created": [
+        "CREATE INDEX idx_auth_events_created ON auth_events(created_at)"
+      ],
+      "index idx_auth_events_email": [
+        "CREATE INDEX idx_auth_events_email ON auth_events(email, created_at)"
+      ],
+      "index idx_auth_events_login": [
+        "CREATE INDEX idx_auth_events_login ON auth_events(email, client_ip, created_at) WHERE event_type = 'login' AND outcome = 'ok'"
+      ],
+      "index idx_bg_codes_status": [
+        "CREATE INDEX idx_bg_codes_status ON break_glass_codes(status)"
+      ],
+      "index idx_bg_events_code": [
+        "CREATE INDEX idx_bg_events_code ON break_glass_events(code_id, created_at)"
+      ],
+      "index idx_group_includes_included": [
+        "CREATE INDEX idx_group_includes_included ON group_includes(included)"
+      ],
+      "index idx_group_members_email": [
+        "CREATE INDEX idx_group_members_email ON group_members(email)"
+      ],
+      "index idx_invitations_email": [
+        "CREATE INDEX idx_invitations_email ON invitations(email)"
+      ],
+      "index idx_member_reads_last": [
+        "CREATE INDEX idx_member_reads_last ON member_reads(last_at)"
+      ],
+      "index idx_passkeys_email": [
+        "CREATE INDEX idx_passkeys_email ON passkeys(email)"
+      ],
+      "index idx_role_assignments_ref": [
+        "CREATE INDEX idx_role_assignments_ref ON role_assignments(kind, ref)"
+      ],
+      "index idx_session_addresses_session": [
+        "CREATE INDEX idx_session_addresses_session ON session_addresses(session_id)"
+      ],
+      "index idx_sessions_expires": [
+        "CREATE INDEX idx_sessions_expires ON sessions(expires_at)"
+      ],
+      "table access_summaries": [
+        "week TEXT PRIMARY KEY",
+        "sent_at INTEGER NOT NULL"
+      ],
+      "table admin_events": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "actor TEXT NOT NULL",
+        "action TEXT NOT NULL",
+        "target TEXT NOT NULL DEFAULT ''",
+        "detail TEXT NOT NULL DEFAULT ''",
+        "client_ip TEXT NOT NULL DEFAULT ''",
+        "user_agent TEXT NOT NULL DEFAULT ''",
+        "created_at INTEGER NOT NULL"
+      ],
+      "table app_access": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "email TEXT NOT NULL",
+        "host TEXT NOT NULL",
+        "kind TEXT NOT NULL DEFAULT ''",
+        "bucket INTEGER NOT NULL",
+        "created_at INTEGER NOT NULL",
+        "UNIQUE (email, host, kind, bucket)"
+      ],
+      "table app_settings": [
+        "id INTEGER PRIMARY KEY CHECK (id = 1)",
+        "breakglass_secs INTEGER NOT NULL DEFAULT 0",
+        "notify_emails TEXT NOT NULL DEFAULT ''",
+        "webhook_url TEXT NOT NULL DEFAULT ''",
+        "updated_at INTEGER NOT NULL DEFAULT 0"
+      ],
+      "table auth_events": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "email TEXT NOT NULL",
+        "event_type TEXT NOT NULL",
+        "outcome TEXT NOT NULL",
+        "client_ip TEXT NOT NULL DEFAULT ''",
+        "user_agent TEXT NOT NULL DEFAULT ''",
+        "created_at INTEGER NOT NULL"
+      ],
+      "table break_glass_codes": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "label TEXT NOT NULL UNIQUE",
+        "note TEXT NOT NULL DEFAULT ''",
+        "target_group TEXT NOT NULL",
+        "token_enc TEXT NOT NULL",
+        "token_hash TEXT NOT NULL UNIQUE",
+        "redirect TEXT NOT NULL DEFAULT ''",
+        "status TEXT NOT NULL DEFAULT 'active'",
+        "created_at INTEGER NOT NULL",
+        "updated_at INTEGER NOT NULL",
+        "ov_title TEXT NOT NULL DEFAULT ''",
+        "ov_body TEXT NOT NULL DEFAULT ''",
+        "ov_instructions TEXT NOT NULL DEFAULT ''",
+        "ov_header_color TEXT NOT NULL DEFAULT ''",
+        "ov_accent_color TEXT NOT NULL DEFAULT ''",
+        "ov_bar1_color TEXT NOT NULL DEFAULT ''",
+        "ov_bar2_color TEXT NOT NULL DEFAULT ''",
+        "ov_bar3_color TEXT NOT NULL DEFAULT ''",
+        "ov_logo BLOB",
+        "ov_logo_type TEXT NOT NULL DEFAULT ''",
+        "ov_glyph BLOB",
+        "ov_glyph_type TEXT NOT NULL DEFAULT ''",
+        "app TEXT",
+        "role TEXT",
+        "design_id INTEGER",
+        "pdf_at INTEGER NOT NULL DEFAULT 0",
+        "tested_at INTEGER NOT NULL DEFAULT 0"
+      ],
+      "table break_glass_events": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "code_id INTEGER NOT NULL REFERENCES break_glass_codes(id) ON DELETE CASCADE",
+        "label TEXT NOT NULL",
+        "client_ip TEXT NOT NULL DEFAULT ''",
+        "user_agent TEXT NOT NULL DEFAULT ''",
+        "outcome TEXT NOT NULL",
+        "created_at INTEGER NOT NULL"
+      ],
+      "table break_glass_retired": [
+        "token_hash TEXT PRIMARY KEY",
+        "code_id INTEGER NOT NULL REFERENCES break_glass_codes(id) ON DELETE CASCADE",
+        "retired_at INTEGER NOT NULL"
+      ],
+      "table card_designs": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "name TEXT NOT NULL UNIQUE",
+        "header TEXT NOT NULL",
+        "accent TEXT NOT NULL",
+        "stripe INTEGER NOT NULL DEFAULT 0",
+        "bar1 TEXT NOT NULL DEFAULT ''",
+        "bar2 TEXT NOT NULL DEFAULT ''",
+        "bar3 TEXT NOT NULL DEFAULT ''",
+        "logo_source TEXT NOT NULL DEFAULT 'site'",
+        "logo_mode TEXT NOT NULL DEFAULT 'asis'",
+        "logo BLOB",
+        "logo_type TEXT NOT NULL DEFAULT ''",
+        "title TEXT NOT NULL",
+        "steps TEXT NOT NULL",
+        "size TEXT NOT NULL DEFAULT 'A6'",
+        "created_at INTEGER NOT NULL",
+        "updated_at INTEGER NOT NULL"
+      ],
+      "table card_scan_logos": [
+        "key TEXT PRIMARY KEY",
+        "png BLOB",
+        "drawn_at INTEGER NOT NULL"
+      ],
+      "table code_attempts": [
+        "email TEXT NOT NULL",
+        "client_ip TEXT NOT NULL",
+        "attempts INTEGER NOT NULL DEFAULT 0",
+        "PRIMARY KEY (email, client_ip)"
+      ],
+      "table code_wrong_days": [
+        "email TEXT NOT NULL",
+        "day TEXT NOT NULL",
+        "wrong INTEGER NOT NULL",
+        "PRIMARY KEY (email, day)"
+      ],
+      "table codes": [
+        "email TEXT PRIMARY KEY",
+        "code_hash TEXT NOT NULL",
+        "expires_at INTEGER NOT NULL",
+        "attempts INTEGER NOT NULL DEFAULT 0"
+      ],
+      "table declared_apps": [
+        "name TEXT PRIMARY KEY"
+      ],
+      "table demo_marker": [
+        "id INTEGER PRIMARY KEY CHECK (id = 1)",
+        "created_at INTEGER NOT NULL"
+      ],
+      "table ended_sessions": [
+        "hash BLOB PRIMARY KEY",
+        "ended_at INTEGER NOT NULL",
+        "until INTEGER NOT NULL"
+      ],
+      "table group_domains": [
+        "group_name TEXT NOT NULL REFERENCES groups(name) ON DELETE CASCADE",
+        "domain TEXT NOT NULL",
+        "created_at INTEGER NOT NULL",
+        "PRIMARY KEY (group_name, domain)"
+      ],
+      "table group_includes": [
+        "group_name TEXT NOT NULL REFERENCES groups(name) ON DELETE CASCADE",
+        "included TEXT NOT NULL REFERENCES groups(name) ON DELETE CASCADE",
+        "created_at INTEGER NOT NULL",
+        "PRIMARY KEY (group_name, included)"
+      ],
+      "table group_members": [
+        "group_name TEXT NOT NULL REFERENCES groups(name) ON DELETE CASCADE",
+        "email TEXT NOT NULL",
+        "created_at INTEGER NOT NULL",
+        "PRIMARY KEY (group_name, email)"
+      ],
+      "table group_sync_state": [
+        "group_name TEXT PRIMARY KEY",
+        "last_attempt INTEGER NOT NULL",
+        "last_success INTEGER NOT NULL DEFAULT 0",
+        "status TEXT NOT NULL",
+        "detail TEXT NOT NULL DEFAULT ''",
+        "pending_add INTEGER NOT NULL DEFAULT 0",
+        "pending_remove INTEGER NOT NULL DEFAULT 0",
+        "pending_hash TEXT NOT NULL DEFAULT ''",
+        "pending_add_list TEXT NOT NULL DEFAULT ''",
+        "pending_remove_list TEXT NOT NULL DEFAULT ''",
+        "accepted_list TEXT NOT NULL DEFAULT ''",
+        "held_since INTEGER NOT NULL DEFAULT 0",
+        "kept_hash TEXT NOT NULL DEFAULT ''",
+        "added_from TEXT NOT NULL DEFAULT ''"
+      ],
+      "table groups": [
+        "name TEXT PRIMARY KEY",
+        "label TEXT NOT NULL DEFAULT ''",
+        "created_at INTEGER NOT NULL",
+        "kind TEXT NOT NULL DEFAULT 'list'",
+        "org TEXT",
+        "address_form TEXT"
+      ],
+      "table invitations": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "email TEXT NOT NULL",
+        "app TEXT NOT NULL",
+        "role TEXT NOT NULL",
+        "until INTEGER NOT NULL DEFAULT 0",
+        "message TEXT NOT NULL DEFAULT ''",
+        "token_hash TEXT NOT NULL UNIQUE",
+        "created_by TEXT NOT NULL DEFAULT ''",
+        "created_at INTEGER NOT NULL",
+        "sent_at INTEGER NOT NULL",
+        "expires_at INTEGER NOT NULL",
+        "accepted_at INTEGER NOT NULL DEFAULT 0",
+        "withdrawn_at INTEGER NOT NULL DEFAULT 0",
+        "undelivered INTEGER NOT NULL DEFAULT 0"
+      ],
+      "table key_check": [
+        "id INTEGER PRIMARY KEY CHECK (id = 1)",
+        "sealed TEXT NOT NULL"
+      ],
+      "table member_reader_approvals": [
+        "app TEXT NOT NULL",
+        "group_name TEXT NOT NULL",
+        "approved_by TEXT NOT NULL",
+        "approved_at INTEGER NOT NULL",
+        "PRIMARY KEY (app, group_name)"
+      ],
+      "table member_reads": [
+        "app TEXT NOT NULL",
+        "group_name TEXT NOT NULL",
+        "source TEXT NOT NULL",
+        "bucket INTEGER NOT NULL",
+        "created_at INTEGER NOT NULL",
+        "last_at INTEGER NOT NULL",
+        "reads INTEGER NOT NULL DEFAULT 1",
+        "UNIQUE (app, group_name, source, bucket)"
+      ],
+      "table new_browser_notices": [
+        "email TEXT NOT NULL",
+        "day TEXT NOT NULL",
+        "PRIMARY KEY (email, day)"
+      ],
+      "table passkey_setup_codes": [
+        "email TEXT PRIMARY KEY",
+        "code_hash TEXT NOT NULL",
+        "created_by TEXT NOT NULL",
+        "created_at INTEGER NOT NULL",
+        "expires_at INTEGER NOT NULL"
+      ],
+      "table passkeys": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "email TEXT NOT NULL",
+        "credential_id BLOB NOT NULL UNIQUE",
+        "public_key BLOB NOT NULL",
+        "user_handle BLOB NOT NULL",
+        "sign_count INTEGER NOT NULL DEFAULT 0",
+        "label TEXT NOT NULL DEFAULT ''",
+        "admin_grade INTEGER NOT NULL DEFAULT 0",
+        "created_at INTEGER NOT NULL",
+        "last_used_at INTEGER NOT NULL DEFAULT 0",
+        "device TEXT NOT NULL DEFAULT 'phone'",
+        "attachment TEXT NOT NULL DEFAULT ''",
+        "transports TEXT NOT NULL DEFAULT ''",
+        "alg INTEGER NOT NULL DEFAULT -7",
+        "verified INTEGER NOT NULL DEFAULT 0"
+      ],
+      "table pdf_branding": [
+        "id INTEGER PRIMARY KEY CHECK (id = 1)",
+        "title TEXT NOT NULL DEFAULT ''",
+        "body TEXT NOT NULL DEFAULT ''",
+        "instructions TEXT NOT NULL DEFAULT ''",
+        "logo BLOB",
+        "logo_type TEXT NOT NULL DEFAULT ''",
+        "glyph BLOB",
+        "glyph_type TEXT NOT NULL DEFAULT ''",
+        "pdf_logo BLOB",
+        "pdf_logo_type TEXT NOT NULL DEFAULT ''",
+        "header_color TEXT NOT NULL DEFAULT ''",
+        "accent_color TEXT NOT NULL DEFAULT ''",
+        "bar1_color TEXT NOT NULL DEFAULT ''",
+        "bar2_color TEXT NOT NULL DEFAULT ''",
+        "bar3_color TEXT NOT NULL DEFAULT ''",
+        "updated_at INTEGER NOT NULL DEFAULT 0"
+      ],
+      "table releases": [
+        "name TEXT PRIMARY KEY",
+        "first_run INTEGER NOT NULL"
+      ],
+      "table restore_guard": [
+        "id INTEGER PRIMARY KEY CHECK (id = 1)",
+        "lineage TEXT NOT NULL",
+        "generation INTEGER NOT NULL",
+        "at INTEGER NOT NULL",
+        "marked INTEGER NOT NULL DEFAULT 0",
+        "restored_at INTEGER NOT NULL DEFAULT 0",
+        "incomplete_since INTEGER NOT NULL DEFAULT 0",
+        "incomplete_gen INTEGER NOT NULL DEFAULT 0"
+      ],
+      "table restore_notices": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "address TEXT NOT NULL UNIQUE",
+        "subject TEXT NOT NULL",
+        "text TEXT NOT NULL",
+        "html TEXT NOT NULL",
+        "queued_at INTEGER NOT NULL",
+        "tries INTEGER NOT NULL DEFAULT 0",
+        "next_at INTEGER NOT NULL",
+        "failed INTEGER NOT NULL DEFAULT 0",
+        "stopped INTEGER NOT NULL DEFAULT 0"
+      ],
+      "table restore_owed": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "entry TEXT NOT NULL"
+      ],
+      "table role_assignments": [
+        "app TEXT NOT NULL",
+        "role TEXT NOT NULL",
+        "kind TEXT NOT NULL",
+        "ref TEXT NOT NULL DEFAULT ''",
+        "until INTEGER NOT NULL DEFAULT 0",
+        "how TEXT NOT NULL DEFAULT ''",
+        "created_by TEXT NOT NULL DEFAULT ''",
+        "created_at INTEGER NOT NULL",
+        "PRIMARY KEY (app, role, kind, ref)"
+      ],
+      "table role_reminders": [
+        "app TEXT NOT NULL",
+        "role TEXT NOT NULL",
+        "ref TEXT NOT NULL",
+        "until INTEGER NOT NULL",
+        "sent_at INTEGER NOT NULL",
+        "PRIMARY KEY (app, role, ref, until)"
+      ],
+      "table role_use": [
+        "email TEXT NOT NULL",
+        "app TEXT NOT NULL",
+        "last_used INTEGER NOT NULL",
+        "PRIMARY KEY (email, app)"
+      ],
+      "table secret_reseals": [
+        "name TEXT PRIMARY KEY",
+        "done_at INTEGER NOT NULL"
+      ],
+      "table session_addresses": [
+        "hash BLOB PRIMARY KEY",
+        "session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE",
+        "host TEXT NOT NULL",
+        "created_at INTEGER NOT NULL"
+      ],
+      "table session_cutoffs": [
+        "key TEXT PRIMARY KEY",
+        "ended_at INTEGER NOT NULL"
+      ],
+      "table sessions": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "hash BLOB NOT NULL UNIQUE",
+        "email TEXT NOT NULL",
+        "kind TEXT NOT NULL DEFAULT ''",
+        "groups TEXT NOT NULL DEFAULT ''",
+        "totp INTEGER NOT NULL DEFAULT 0",
+        "step INTEGER NOT NULL DEFAULT 0",
+        "passkey_id INTEGER NOT NULL DEFAULT 0",
+        "card_id INTEGER NOT NULL DEFAULT 0",
+        "signed_in_at INTEGER NOT NULL",
+        "renewed_at INTEGER NOT NULL",
+        "ttl INTEGER NOT NULL",
+        "expires_at INTEGER NOT NULL",
+        "last_seen_at INTEGER NOT NULL",
+        "device TEXT NOT NULL DEFAULT ''",
+        "passkey_verified INTEGER NOT NULL DEFAULT 0",
+        "staff_step INTEGER NOT NULL DEFAULT 0"
+      ],
+      "table suspensions": [
+        "email TEXT PRIMARY KEY",
+        "suspended_by TEXT NOT NULL",
+        "suspended_at INTEGER NOT NULL"
+      ],
+      "table totp_failures": [
+        "email TEXT PRIMARY KEY",
+        "fail_count INTEGER NOT NULL DEFAULT 0",
+        "window_start INTEGER NOT NULL"
+      ],
+      "table totp_pending": [
+        "session_id INTEGER PRIMARY KEY",
+        "email TEXT NOT NULL",
+        "secret TEXT NOT NULL",
+        "source TEXT NOT NULL",
+        "code_hash TEXT NOT NULL DEFAULT ''",
+        "expires_at INTEGER NOT NULL"
+      ],
+      "table totp_secrets": [
+        "email TEXT PRIMARY KEY",
+        "secret TEXT NOT NULL",
+        "last_step INTEGER NOT NULL DEFAULT 0"
+      ],
+      "table totp_setup_codes": [
+        "email TEXT PRIMARY KEY",
+        "code_hash TEXT NOT NULL",
+        "created_by TEXT NOT NULL",
+        "created_at INTEGER NOT NULL",
+        "expires_at INTEGER NOT NULL"
+      ],
+      "table totp_setup_spent": [
+        "code_hash TEXT PRIMARY KEY",
+        "email TEXT NOT NULL",
+        "spent_at INTEGER NOT NULL"
+      ],
+      "table unused_notices": [
+        "app TEXT NOT NULL",
+        "role TEXT NOT NULL",
+        "ref TEXT NOT NULL",
+        "basis INTEGER NOT NULL",
+        "sent_at INTEGER NOT NULL",
+        "PRIMARY KEY (app, role, ref, basis)"
+      ],
+      "table used_challenges": [
+        "hash BLOB PRIMARY KEY",
+        "until INTEGER NOT NULL"
+      ]
+    }
+  },
+  "upgrade": [
+    "CREATE TABLE IF NOT EXISTS codes",
+    "CREATE TABLE IF NOT EXISTS code_attempts",
+    "CREATE TABLE IF NOT EXISTS totp_secrets",
+    "CREATE TABLE IF NOT EXISTS totp_failures",
+    "CREATE TABLE IF NOT EXISTS groups",
+    "CREATE TABLE IF NOT EXISTS group_members",
+    "CREATE INDEX IF NOT EXISTS idx_group_members_email",
+    "CREATE TABLE IF NOT EXISTS group_includes",
+    "CREATE INDEX IF NOT EXISTS idx_group_includes_included",
+    "CREATE TABLE IF NOT EXISTS group_domains",
+    "CREATE TABLE IF NOT EXISTS role_assignments",
+    "CREATE INDEX IF NOT EXISTS idx_role_assignments_ref",
+    "CREATE TABLE IF NOT EXISTS group_sync_state",
+    "CREATE TABLE IF NOT EXISTS break_glass_codes",
+    "CREATE INDEX IF NOT EXISTS idx_bg_codes_status",
+    "CREATE TABLE IF NOT EXISTS break_glass_events",
+    "CREATE INDEX IF NOT EXISTS idx_bg_events_code",
+    "CREATE TABLE IF NOT EXISTS pdf_branding",
+    "CREATE TABLE IF NOT EXISTS app_settings",
+    "CREATE TABLE IF NOT EXISTS auth_events",
+    "CREATE INDEX IF NOT EXISTS idx_auth_events_email",
+    "CREATE INDEX IF NOT EXISTS idx_auth_events_created",
+    "CREATE INDEX IF NOT EXISTS idx_auth_events_login",
+    "CREATE TABLE IF NOT EXISTS app_access",
+    "CREATE INDEX IF NOT EXISTS idx_app_access_email",
+    "CREATE INDEX IF NOT EXISTS idx_app_access_created",
+    "CREATE TABLE IF NOT EXISTS used_challenges",
+    "CREATE TABLE IF NOT EXISTS session_cutoffs",
+    "CREATE TABLE IF NOT EXISTS releases",
+    "CREATE TABLE IF NOT EXISTS declared_apps",
+    "CREATE TABLE IF NOT EXISTS member_reads",
+    "CREATE INDEX IF NOT EXISTS idx_member_reads_last",
+    "CREATE TABLE IF NOT EXISTS member_reader_approvals",
+    "CREATE TABLE IF NOT EXISTS admin_events",
+    "CREATE INDEX IF NOT EXISTS idx_admin_events_created",
+    "CREATE INDEX IF NOT EXISTS idx_admin_events_actor",
+    "CREATE TABLE IF NOT EXISTS passkeys",
+    "CREATE INDEX IF NOT EXISTS idx_passkeys_email",
+    "CREATE TABLE IF NOT EXISTS card_designs",
+    "CREATE TABLE IF NOT EXISTS break_glass_retired",
+    "CREATE TABLE IF NOT EXISTS invitations",
+    "CREATE INDEX IF NOT EXISTS idx_invitations_email",
+    "CREATE TABLE IF NOT EXISTS role_reminders",
+    "CREATE TABLE IF NOT EXISTS sessions",
+    "CREATE INDEX IF NOT EXISTS idx_sessions_expires",
+    "DROP TABLE IF EXISTS migrated_sessions",
+    "PRAGMA user_version = 1",
+    "DROP TABLE team_unused_notices",
+    "DROP TABLE team_use",
+    "DROP TABLE team_choices",
+    "DROP TABLE team_roles",
+    "DROP TABLE team_members",
+    "DROP TABLE teams",
+    "DROP TABLE workspace_unused_notices",
+    "DROP TABLE workspace_use",
+    "DROP TABLE workspace_choices",
+    "DROP TABLE workspace_roles",
+    "DROP TABLE workspace_members",
+    "DROP TABLE workspaces",
+    "ALTER TABLE sessions DROP COLUMN team",
+    "ALTER TABLE sessions DROP COLUMN tenant",
+    "CREATE TABLE IF NOT EXISTS totp_setup_codes",
+    "CREATE TABLE IF NOT EXISTS totp_pending",
+    "CREATE TABLE IF NOT EXISTS totp_setup_spent",
+    "CREATE TABLE IF NOT EXISTS ended_sessions",
+    "CREATE TABLE IF NOT EXISTS code_wrong_days",
+    "CREATE TABLE IF NOT EXISTS secret_reseals",
+    "CREATE TABLE IF NOT EXISTS key_check",
+    "CREATE TABLE IF NOT EXISTS new_browser_notices",
+    "CREATE TABLE IF NOT EXISTS role_use",
+    "CREATE TABLE IF NOT EXISTS unused_notices",
+    "CREATE TABLE IF NOT EXISTS access_summaries",
+    "CREATE TABLE IF NOT EXISTS card_scan_logos",
+    "CREATE TABLE IF NOT EXISTS restore_guard",
+    "CREATE TABLE IF NOT EXISTS restore_owed",
+    "CREATE TABLE IF NOT EXISTS restore_notices",
+    "CREATE TABLE IF NOT EXISTS passkey_setup_codes",
+    "CREATE TABLE IF NOT EXISTS suspensions",
+    "CREATE TABLE IF NOT EXISTS session_addresses",
+    "CREATE INDEX IF NOT EXISTS idx_session_addresses_session",
+    "DELETE FROM ended_sessions WHERE hash IN (SELECT hash FROM sessions UNION ALL SELECT hash FROM session_addresses)",
+    "ALTER TABLE groups ADD COLUMN address_form TEXT",
+    "ALTER TABLE totp_secrets ADD COLUMN last_step INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE passkeys ADD COLUMN alg INTEGER NOT NULL DEFAULT -7",
+    "ALTER TABLE restore_guard ADD COLUMN incomplete_since INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE restore_guard ADD COLUMN incomplete_gen INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE passkeys ADD COLUMN verified INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE sessions ADD COLUMN passkey_verified INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE sessions ADD COLUMN staff_step INTEGER NOT NULL DEFAULT 0",
+    "CREATE TABLE IF NOT EXISTS demo_marker",
+    "INSERT OR IGNORE INTO demo_marker (id, created_at) VALUES (1, ?)",
+    "DROP TABLE IF EXISTS demo_handoffs",
+    "DROP TABLE IF EXISTS demo_personas",
+    "DROP TABLE IF EXISTS demo_tombstones",
+    "DROP TABLE IF EXISTS demo_workspaces",
+    "DELETE FROM role_assignments WHERE kind = 'person' AND ref LIKE '%@demo.example.invalid'",
+    "INSERT INTO card_designs (name, header, accent, stripe, bar1, bar2, bar3, logo_source, logo_mode, logo, logo_type, title, steps, size, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  ],
+  "values": {
+    "admin_events.action": [
+      "access_restore"
+    ],
+    "auth_events.event_type": [
+      "login"
+    ],
+    "auth_events.outcome": [
+      "ok"
+    ],
+    "break_glass_codes.role": [
+      "user"
+    ],
+    "break_glass_codes.status": [
+      "active",
+      "revoked"
+    ],
+    "card_designs.logo_mode": [
+      "asis",
+      "panel",
+      "white"
+    ],
+    "card_designs.logo_source": [
+      "none",
+      "own",
+      "site"
+    ],
+    "card_designs.size": [
+      "A6",
+      "A5",
+      "A4"
+    ],
+    "code_wrong_days.email": [
+      "*"
+    ],
+    "group_sync_state.status": [
+      "empty",
+      "failed",
+      "held",
+      "ok"
+    ],
+    "groups.kind": [
+      "domain",
+      "list"
+    ],
+    "passkeys.alg": [
+      "-7"
+    ],
+    "passkeys.device": [
+      "computer",
+      "phone"
+    ],
+    "role_assignments.how": [
+      "admin",
+      "invite"
+    ],
+    "role_assignments.kind": [
+      "domain_group",
+      "guests",
+      "list",
+      "network",
+      "person"
+    ],
+    "secret_reseals.name": [
+      "derived-key"
+    ],
+    "sessions.kind": [
+      "break_glass",
+      "guest",
+      "member",
+      "smoke"
+    ],
+    "totp_pending.source": [
+      "code",
+      "first",
+      "replace",
+      "staff"
+    ],
+    "totp_secrets.email": [
+      "staff:"
+    ]
+  },
+  "rows": {
+    "access_summaries": {
+      "sent_at": 4102444800,
+      "week": "2100-W01"
+    },
+    "admin_events": {
+      "action": "access_restore",
+      "actor": "bo@example.com",
+      "client_ip": "192.0.2.1",
+      "created_at": 4102444800,
+      "detail": "detail",
+      "id": 1,
+      "target": "ana@example.com",
+      "user_agent": "agent"
+    },
+    "app_access": {
+      "bucket": 1139568,
+      "created_at": 4102444800,
+      "email": "ana@example.com",
+      "host": "rota.example.org",
+      "id": 1,
+      "kind": "member"
+    },
+    "app_settings": {
+      "breakglass_secs": 3600,
+      "id": 1,
+      "notify_emails": "ana@example.com,bo@example.com",
+      "updated_at": "<now, in Unix seconds>",
+      "webhook_url": "https://hook.example.org"
+    },
+    "auth_events": {
+      "client_ip": "192.0.2.1",
+      "created_at": 4102444800,
+      "email": "ana@example.com",
+      "event_type": "login",
+      "id": 1,
+      "outcome": "ok",
+      "user_agent": "agent"
+    },
+    "break_glass_codes": {
+      "app": "rota",
+      "created_at": "<now, in Unix seconds>",
+      "design_id": 2,
+      "id": 2,
+      "label": "door",
+      "note": "note",
+      "ov_accent_color": "",
+      "ov_bar1_color": "",
+      "ov_bar2_color": "",
+      "ov_bar3_color": "",
+      "ov_body": "",
+      "ov_glyph": null,
+      "ov_glyph_type": "",
+      "ov_header_color": "",
+      "ov_instructions": "",
+      "ov_logo": null,
+      "ov_logo_type": "",
+      "ov_title": "",
+      "pdf_at": 4102444800,
+      "redirect": "/page",
+      "role": "user",
+      "status": "active",
+      "target_group": "",
+      "tested_at": 4102444800,
+      "token_enc": "sealed",
+      "token_hash": "hash of door",
+      "updated_at": "<now, in Unix seconds>"
+    },
+    "break_glass_events": {
+      "client_ip": "192.0.2.1",
+      "code_id": 2,
+      "created_at": "<now, in Unix seconds>",
+      "id": 1,
+      "label": "door",
+      "outcome": "granted",
+      "user_agent": "agent"
+    },
+    "break_glass_retired": {
+      "code_id": 1,
+      "retired_at": "<now, in Unix seconds>",
+      "token_hash": "hash of desk"
+    },
+    "card_designs": {
+      "accent": "#445566",
+      "bar1": "#111111",
+      "bar2": "#222222",
+      "bar3": "#333333",
+      "created_at": "<now, in Unix seconds>",
+      "header": "#112233",
+      "id": 2,
+      "logo": "bytes 6c6f676f",
+      "logo_mode": "panel",
+      "logo_source": "own",
+      "logo_type": "image/png",
+      "name": "Design",
+      "size": "A5",
+      "steps": "One\nTwo",
+      "stripe": 1,
+      "title": "Title",
+      "updated_at": "<now, in Unix seconds>"
+    },
+    "card_scan_logos": {
+      "drawn_at": "<now, in Unix seconds>",
+      "key": "logo-key",
+      "png": "bytes 706e67"
+    },
+    "code_attempts": {
+      "attempts": 1,
+      "client_ip": "192.0.2.1",
+      "email": "ana@example.com"
+    },
+    "code_wrong_days": {
+      "day": "2100-01-01",
+      "email": "*",
+      "wrong": 1
+    },
+    "codes": {
+      "attempts": 1,
+      "code_hash": "code-hash",
+      "email": "ana@example.com",
+      "expires_at": 4102448400
+    },
+    "declared_apps": {
+      "name": "rota"
+    },
+    "demo_marker": {
+      "created_at": "<now, in Unix seconds>",
+      "id": 1
+    },
+    "ended_sessions": {
+      "ended_at": 4102444800,
+      "hash": "bytes 656e646564",
+      "until": 4102617600
+    },
+    "group_domains": {
+      "created_at": "<now, in Unix seconds>",
+      "domain": "example.org",
+      "group_name": "clinic"
+    },
+    "group_includes": {
+      "created_at": "<now, in Unix seconds>",
+      "group_name": "ward",
+      "included": "inner"
+    },
+    "group_members": {
+      "created_at": "<now, in Unix seconds>",
+      "email": "bo@example.com",
+      "group_name": "ward"
+    },
+    "group_sync_state": {
+      "accepted_list": "ana@example.com\nbo@example.com",
+      "added_from": "ana@example.com\tana2@example.com\nbo@example.com\tbo2@example.com",
+      "detail": "detail",
+      "group_name": "ward",
+      "held_since": 4102444800,
+      "kept_hash": "kept",
+      "last_attempt": 4102444800,
+      "last_success": 4102444800,
+      "pending_add": 2,
+      "pending_add_list": "ana@example.com\nbo@example.com",
+      "pending_hash": "hash",
+      "pending_remove": 2,
+      "pending_remove_list": "cy@example.com\ndi@example.com",
+      "status": "held"
+    },
+    "groups": {
+      "address_form": "first.last",
+      "created_at": "<now, in Unix seconds>",
+      "kind": "domain",
+      "label": "Clinic",
+      "name": "clinic",
+      "org": "Example Health"
+    },
+    "invitations": {
+      "accepted_at": 0,
+      "app": "rota",
+      "created_at": 4102444800,
+      "created_by": "bo@example.com",
+      "email": "ana@example.com",
+      "expires_at": 4102617600,
+      "id": 1,
+      "message": "message",
+      "role": "user",
+      "sent_at": 4102444800,
+      "token_hash": "invite-hash",
+      "undelivered": 0,
+      "until": 4102617600,
+      "withdrawn_at": 0
+    },
+    "key_check": {
+      "id": 1,
+      "sealed": "sealed"
+    },
+    "member_reader_approvals": {
+      "app": "rota",
+      "approved_at": 4102444800,
+      "approved_by": "bo@example.com",
+      "group_name": "ward"
+    },
+    "member_reads": {
+      "app": "rota",
+      "bucket": 1139568,
+      "created_at": 4102444800,
+      "group_name": "ward",
+      "last_at": 4102444800,
+      "reads": 1,
+      "source": "192.0.2.2"
+    },
+    "new_browser_notices": {
+      "day": "2100-01-01",
+      "email": "ana@example.com"
+    },
+    "passkey_setup_codes": {
+      "code_hash": "setup-hash",
+      "created_at": 4102444800,
+      "created_by": "bo@example.com",
+      "email": "ana@example.com",
+      "expires_at": 4102617600
+    },
+    "passkeys": {
+      "admin_grade": 1,
+      "alg": -7,
+      "attachment": "platform",
+      "created_at": 4102444800,
+      "credential_id": "bytes 63726564656e7469616c",
+      "device": "computer",
+      "email": "ana@example.com",
+      "id": 1,
+      "label": "label",
+      "last_used_at": 4102444800,
+      "public_key": "bytes 6b6579",
+      "sign_count": 4,
+      "transports": "internal,hybrid",
+      "user_handle": "bytes 68616e646c65",
+      "verified": 1
+    },
+    "pdf_branding": {
+      "accent_color": "",
+      "bar1_color": "",
+      "bar2_color": "",
+      "bar3_color": "",
+      "body": "",
+      "glyph": null,
+      "glyph_type": "",
+      "header_color": "",
+      "id": 1,
+      "instructions": "",
+      "logo": "bytes 6c6f676f",
+      "logo_type": "image/png",
+      "pdf_logo": null,
+      "pdf_logo_type": "",
+      "title": "",
+      "updated_at": "<now, in Unix seconds>"
+    },
+    "releases": {
+      "first_run": 4102444800,
+      "name": "release"
+    },
+    "restore_guard": {
+      "at": 4102444800,
+      "generation": 1,
+      "id": 1,
+      "incomplete_gen": 0,
+      "incomplete_since": 0,
+      "lineage": "<lineage>",
+      "marked": 0,
+      "restored_at": 0
+    },
+    "restore_notices": {
+      "address": "ana@example.com",
+      "failed": 0,
+      "html": "html",
+      "id": 1,
+      "next_at": 4102444800,
+      "queued_at": 4102444800,
+      "stopped": 0,
+      "subject": "subject",
+      "text": "text",
+      "tries": 0
+    },
+    "restore_owed": {
+      "entry": "{\"l\":\"\\u003clineage\\u003e\",\"n\":1,\"g\":2,\"t\":4102444800,\"k\":\"member\",\"a\":[\"ward\",\"bo@example.com\"]}",
+      "id": 1
+    },
+    "role_assignments": {
+      "app": "rota",
+      "created_at": 4102444800,
+      "created_by": "bo@example.com",
+      "how": "admin",
+      "kind": "person",
+      "ref": "ana@example.com",
+      "role": "user",
+      "until": 4102617600
+    },
+    "role_reminders": {
+      "app": "rota",
+      "ref": "ana@example.com",
+      "role": "user",
+      "sent_at": 4102444800,
+      "until": 4102617600
+    },
+    "role_use": {
+      "app": "rota",
+      "email": "ana@example.com",
+      "last_used": 4102444800
+    },
+    "secret_reseals": {
+      "done_at": 4102444800,
+      "name": "derived-key"
+    },
+    "session_addresses": {
+      "created_at": 4102444800,
+      "hash": "bytes 61646472657373",
+      "host": "rota.example.org",
+      "session_id": 2
+    },
+    "session_cutoffs": {
+      "ended_at": 4102444800,
+      "key": "bo@example.com"
+    },
+    "sessions": {
+      "card_id": 2,
+      "device": "Safari on iPhone",
+      "email": "ana@example.com",
+      "expires_at": 4102617600,
+      "groups": "ward,inner",
+      "hash": "bytes 73657373696f6e",
+      "id": 2,
+      "kind": "member",
+      "last_seen_at": 4102444800,
+      "passkey_id": 1,
+      "passkey_verified": 1,
+      "renewed_at": 4102444800,
+      "signed_in_at": 4102444800,
+      "staff_step": 4102444800,
+      "step": 4102444800,
+      "totp": 1,
+      "ttl": 43200
+    },
+    "suspensions": {
+      "email": "bo@example.com",
+      "suspended_at": 4102444800,
+      "suspended_by": "ana@example.com"
+    },
+    "totp_failures": {
+      "email": "ana@example.com",
+      "fail_count": 1,
+      "window_start": 4102444800
+    },
+    "totp_pending": {
+      "code_hash": "pending-hash",
+      "email": "ana@example.com",
+      "expires_at": 4102617600,
+      "secret": "sealed",
+      "session_id": 2,
+      "source": "code"
+    },
+    "totp_secrets": {
+      "email": "ana@example.com",
+      "last_step": 136748160,
+      "secret": "sealed"
+    },
+    "totp_setup_codes": {
+      "code_hash": "setup-hash",
+      "created_at": 4102444800,
+      "created_by": "bo@example.com",
+      "email": "ana@example.com",
+      "expires_at": 4102617600
+    },
+    "totp_setup_spent": {
+      "code_hash": "spent-hash",
+      "email": "ana@example.com",
+      "spent_at": 4102444800
+    },
+    "unused_notices": {
+      "app": "rota",
+      "basis": 4102444800,
+      "ref": "ana@example.com",
+      "role": "user",
+      "sent_at": 4102444800
+    },
+    "used_challenges": {
+      "hash": "bytes 6368616c6c656e6765",
+      "until": 4102448400
+    }
+  },
+  "encodings": {
+    "card, invitation and setup code hash": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+    "emailed code hash, under a key of zeros": "840da6c96dc8c2348e71909846fb8de1ed898e9506721f6a16c23b043f1e8820",
+    "sealed value": "v1: and 46 characters for sample",
+    "sealed value, opened by this release": "v1:Aj69aZ4FAs2ifVUUEeLpi_w8A-thad_q9OTTOKi7dqEQdw",
+    "session token hash": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf"
+  },
+  "guard": {
+    "files": {
+      "generation": [
+        "v1 <lineage> <generation>\n",
+        "v1 <lineage> <generation> incomplete 4102444800 <generation>\n"
+      ],
+      "ledger/revocations.jsonl": [
+        "{\"l\":\"<lineage>\",\"n\":1,\"g\":1,\"t\":4102444800,\"s\":\"sealed:{\\\"l\\\":\\\"<lineage>\\\",\\\"n\\\":1,\\\"g\\\":1,\\\"t\\\":4102444800,\\\"k\\\":\\\"checkpoint\\\"}\"}\n"
+      ]
+    },
+    "removals": {
+      "authenticator": [
+        "ana@example.com",
+        "<the secret's name>"
+      ],
+      "card": [
+        "hash of the newest"
+      ],
+      "card-replaced": [
+        "hash of door"
+      ],
+      "checkpoint": [],
+      "domain": [
+        "clinic",
+        "example.org"
+      ],
+      "group": [
+        "inner"
+      ],
+      "guest": [
+        "cy@example.com",
+        "ward"
+      ],
+      "include": [
+        "ward",
+        "inner"
+      ],
+      "member": [
+        "ward",
+        "bo@example.com"
+      ],
+      "passkey": [
+        "Y3JlZGVudGlhbA"
+      ],
+      "reader": [
+        "rota",
+        "ward"
+      ],
+      "role": [
+        "rota",
+        "user",
+        "person",
+        "ana@example.com"
+      ],
+      "role-until": [
+        "rota",
+        "user",
+        "person",
+        "ana@example.com",
+        "4102448400"
+      ],
+      "suspend": [
+        "cy@example.com"
+      ],
+      "sync": [
+        "ward",
+        "ana@example.com",
+        "bo@example.com"
+      ],
+      "void": [
+        "16",
+        "15",
+        "role"
+      ]
+    }
+  }
+}

@@ -25,7 +25,7 @@ DELETE FROM role_assignments WHERE kind = 'person' AND ref LIKE '%@demo.example.
 
 // demoTables drops the retired demonstration tables, in the schema's
 // transaction, at every start.
-func demoTables(tx *sql.Tx) error {
+func demoTables(tx schemaTx) error {
 	_, err := tx.Exec(demoRetiredSchema)
 	return err
 }

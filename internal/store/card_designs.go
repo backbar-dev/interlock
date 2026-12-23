@@ -135,7 +135,7 @@ func standardDesign() CardDesign {
 }
 
 // seedDesign gives a database with no card design Standard.
-func seedDesign(tx *sql.Tx) error {
+func seedDesign(tx schemaTx) error {
 	var n int
 	if err := tx.QueryRow(`SELECT COUNT(*) FROM card_designs`).Scan(&n); err != nil || n > 0 {
 		return err

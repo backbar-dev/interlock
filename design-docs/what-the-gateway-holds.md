@@ -2,7 +2,7 @@
 title: What the gateway holds
 summary: The records in the gateway's database, how each is protected, how long it is kept, and what a stolen copy would reveal.
 weight: 6
-lastmod: 2026-11-27
+lastmod: 2026-12-23
 ---
 
 ## The records
@@ -65,6 +65,53 @@ says that the email has not been sent. The record's
 lines are sealed, and the platform copies them off the server with its logs,
 so that a rebuilt host can repeat them too; the email says how far the copy
 reached, and asks the sysadmins to repeat any removal made after then.
+
+## Going back to an earlier release
+
+Each image carries the label `run.backbar.data`, which identifies how that
+release stores its data. When a new image and the running one have the same
+label, a server may update by itself and return to the earlier release by
+itself. When the labels differ, the update waits for a person.
+
+The label is the digest of `deploy/data.json`, or of `deploy/data-demo.json`
+for the demonstration build. `scripts/regen.sh` generates both files, and the
+image's build fails when either the file or the label is out of date. The file
+holds the following:
+
+- every table, index, trigger and view of an empty database after a start
+- every statement that a start runs on the oldest database it accepts, in order
+- the fixed values a column may hold, and the log entries that a query reads
+  to decide something
+- one row of each table, as the release writes it
+- a sample of each hash and seal
+- the files on the restore guard's volume, and each kind of removal in the
+  record
+- the changes in meaning that an author has listed
+
+A change to any of these changes the label. The build also fails when a new
+table has no sample row, when a new stored value has not been assigned to a
+column, and when a new kind of removal has no sample. A test fails when a step
+after the database is opened changes a table.
+
+The following changes leave everything in the file as it was, so the author
+must recognise them and add a sentence to `Meanings` in
+`cmd/dataformat/main.go`:
+
+- A release reads an existing value differently. For example, an end date of
+  zero comes to mean "ended" and no longer "no end date".
+- A release relies on a new rule that an earlier release does not keep, such as
+  one row that must always be deleted with another.
+- The server, and not the store, gives an existing free-text column a new
+  form. The sample rows show how the store writes a value that it is given,
+  and not every value that the server gives it.
+- A start alters rows that the oldest database in `UpgradeStatements` does not
+  contain, or alters rows outside `openSchema`.
+
+`scripts/data-rollback.py` tests two source trees together: it starts the
+earlier release on data that the later one wrote. It cannot show that a
+listed or unlisted change in meaning is safe.
+
+## What the logs leave out
 
 The gateway writes no codes, cookies, card codes or invitation links to its
 own log. The server's access log never records the session cookie, and it

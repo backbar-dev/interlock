@@ -8,7 +8,9 @@
 deploy
 # Except the starting configurations, which -init embeds.
 !deploy/standalone/examples/*.env
-Dockerfile
+# And how each build stores its data, which the build checks with the
+# Dockerfile's label (cmd/dataformat).
+!deploy/data*.json
 .dockerignore
 
 # Tests aren't compiled into the image.
