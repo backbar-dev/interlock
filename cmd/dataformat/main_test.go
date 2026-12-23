@@ -238,9 +238,21 @@ func TestTheFileIsWhole(t *testing.T) {
 		"authenticator": `"k":"authenticator","a":["ana@example.com","p:3ff8622e8d65b12d5f31295301b0036c"]`,
 		"suspend":       `"k":"suspend","a":["cy@example.com"]`,
 		"checkpoint":    `"k":"checkpoint"}`,
+		"accepted":      `"k":"accepted","a":["line:8d6fe2be857d79d0d33a2a45722deb32:1","lines:<lineage>:1-1","unrecorded:4102444800:<generation>"]`,
 	} {
 		if !strings.Contains(d.Guard.Removals[kind], want) || !strings.Contains(d.Guard.Removals[kind], `"s":"sealed({`) {
 			t.Errorf("the ledger's %s line is %s", kind, d.Guard.Removals[kind])
+		}
+	}
+	// The questions about a restore are among the answers.
+	for question, want := range map[string]string{
+		"the check after a restore passes with access given again after its removal":              "yes",
+		"the check after a restore passes with access held from before its removal":               "no",
+		"the check after a restore passes with the first line of the record missing":              "no",
+		"the check after a restore passes with the first line of the record missing and accepted": "yes",
+	} {
+		if d.Answers[question] != want {
+			t.Errorf("%s: %q, want %s", question, d.Answers[question], want)
 		}
 	}
 	if d.Database.Pragmas["foreign_keys"] != "1" || d.Answers["a role with an end date of zero is in force"] != "yes" {
@@ -359,6 +371,16 @@ func TestAStartThatChangesARowIsRefused(t *testing.T) {
 		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
 			t.Errorf("%q: %v", step, err)
 		}
+	}
+}
+
+// Generate itself makes the check above.
+func TestGenerateChecksThatAStartKeepsTheRows(t *testing.T) {
+	requireMountPoint := restoreguard.RequireMountPoint
+	t.Cleanup(func() { reopen, restoreguard.RequireMountPoint = store.OpenSQLite, requireMountPoint })
+	reopen = func(string) (*store.SQLite, error) { return nil, errors.New("opened again") }
+	if _, err := Generate("../.."); err == nil || !strings.Contains(err.Error(), "opened again") {
+		t.Errorf("a start that fails on the samples: %v", err)
 	}
 }
 

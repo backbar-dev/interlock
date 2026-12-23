@@ -1123,7 +1123,7 @@
       ]
     },
     "removals": {
-      "accepted": "{\"l\":\"<lineage>\",\"n\":18,\"g\":16,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":18,\"g\":16,\"t\":4102444800,\"k\":\"accepted\",\"a\":[\"lines:<lineage>:1-1\"]})\"}",
+      "accepted": "{\"l\":\"<lineage>\",\"n\":18,\"g\":17,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":18,\"g\":17,\"t\":4102444800,\"k\":\"accepted\",\"a\":[\"line:8d6fe2be857d79d0d33a2a45722deb32:1\",\"lines:<lineage>:1-1\",\"unrecorded:4102444800:<generation>\"]})\"}",
       "authenticator": "{\"l\":\"<lineage>\",\"n\":5,\"g\":4,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":5,\"g\":4,\"t\":4102444800,\"k\":\"authenticator\",\"a\":[\"ana@example.com\",\"p:3ff8622e8d65b12d5f31295301b0036c\"]})\"}",
       "card": "{\"l\":\"<lineage>\",\"n\":4,\"g\":3,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":4,\"g\":3,\"t\":4102444800,\"k\":\"card\",\"a\":[\"hash of the newest\"]})\"}",
       "card-replaced": "{\"l\":\"<lineage>\",\"n\":3,\"g\":2,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":3,\"g\":2,\"t\":4102444800,\"k\":\"card-replaced\",\"a\":[\"hash of door\"]})\"}",

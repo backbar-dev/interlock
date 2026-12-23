@@ -211,6 +211,9 @@ func encode(d Doc) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
+// reopen is how startKeepsRows opens a database again: as a start does.
+var reopen = store.OpenSQLite
+
 func build(root string) (Doc, error) {
 	d := Doc{Format: 1, App: "interlock", Build: config.Build, Meanings: Meanings}
 	dir, err := os.MkdirTemp("", "dataformat")
@@ -236,7 +239,7 @@ func build(root string) (Doc, error) {
 	if d.Rows, d.Guard, err = samples(dir, d.Database, root); err != nil {
 		return d, err
 	}
-	if err := startKeepsRows(dir, store.OpenSQLite); err != nil {
+	if err := startKeepsRows(dir, reopen); err != nil {
 		return d, err
 	}
 	return d, d.complete()

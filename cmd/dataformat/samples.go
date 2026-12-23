@@ -191,6 +191,23 @@ func write(ctx context.Context, st *store.SQLite, keys *secretbox.Keyring) error
 	return errors.Join(errs...)
 }
 
+// damageLine is a line of the ledger that no release can read.
+const damageLine = "not a line of the ledger\n"
+
+// spoil makes every kind of gap in the ledger in vol that a file can have:
+// its first line is lost, and a line at its end cannot be read.
+func spoil(vol string) error {
+	if err := loseFirstLine(vol); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(vol, filepath.FromSlash(ledgerLines)), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(damageLine)
+	return errors.Join(err, f.Close())
+}
+
 // loseFirstLine drops the first line of the ledger in vol.
 func loseFirstLine(vol string) error {
 	path := filepath.Join(vol, filepath.FromSlash(ledgerLines))
@@ -441,27 +458,9 @@ func guardFiles(ctx context.Context, st *store.SQLite, g *restoreguard.Guard, pa
 			out.Removals[e.Kind] = lines[i]
 		}
 	}
-	// With its first line lost, the ledger has a gap to accept.
-	if err := loseFirstLine(vol); err != nil {
-		return none(err)
-	}
-	if r, err := g.AcceptGap(ctx, path); err != nil || len(r.Gaps) != 0 {
-		return none(fmt.Errorf("the sample gap was not accepted: %q, %v", r.Gaps, err))
-	}
-	if lines, err = read(ledgerLines); err != nil {
-		return none(err)
-	}
-	out.Removals[restoreguard.KindAccepted] = lines[len(lines)-1]
-	kinds, err := constants(root, "internal/restoreguard")
-	if err != nil {
-		return none(err)
-	}
-	if err := everyKind(kinds, out.Removals); err != nil {
-		return none(err)
-	}
-
 	// A removal that the ledger cannot record marks the generation file.
-	if err := errors.Join(os.RemoveAll(filepath.Join(vol, "ledger")), os.WriteFile(filepath.Join(vol, "ledger"), nil, 0o600)); err != nil {
+	ledger, kept := filepath.Join(vol, "ledger"), filepath.Join(filepath.Dir(vol), "ledger")
+	if err := errors.Join(os.Rename(ledger, kept), os.WriteFile(ledger, nil, 0o600)); err != nil {
 		return none(err)
 	}
 	if err := w.SuspendAccess(ctx, ana, bo, at); err != nil {
@@ -471,6 +470,28 @@ func guardFiles(ctx context.Context, st *store.SQLite, g *restoreguard.Guard, pa
 	if err != nil {
 		return none(err)
 	}
+	if err := errors.Join(os.Remove(ledger), os.Rename(kept, ledger)); err != nil {
+		return none(err)
+	}
+	// The ledger then has a gap of every kind to accept.
+	if err := spoil(vol); err != nil {
+		return none(err)
+	}
+	if r, err := g.AcceptGap(ctx, path); err != nil || len(r.Gaps) != 0 {
+		return none(fmt.Errorf("the sample gap was not accepted: %q, %v", r.Gaps, err))
+	}
+	if lines, err = read(ledgerLines); err != nil {
+		return none(err)
+	}
+	out.Removals[restoreguard.KindAccepted] = unrecordedCount.ReplaceAllString(lines[len(lines)-1], "${1}<generation>")
+	kinds, err := constants(root, "internal/restoreguard")
+	if err != nil {
+		return none(err)
+	}
+	if err := everyKind(kinds, out.Removals); err != nil {
+		return none(err)
+	}
+
 	// The generation counts the removals made above, which says nothing of
 	// the format.
 	for _, l := range slices.Concat(generation, incomplete) {
@@ -481,7 +502,10 @@ func guardFiles(ctx context.Context, st *store.SQLite, g *restoreguard.Guard, pa
 	return out, nil
 }
 
-var generationCount = regexp.MustCompile(`(^\S+ \S+ |incomplete \d+ )\d+`)
+var (
+	generationCount = regexp.MustCompile(`(^\S+ \S+ |incomplete \d+ )\d+`)
+	unrecordedCount = regexp.MustCompile(`(unrecorded:\d+:)\d+`)
+)
 
 // everyKind refuses a kind of ledger entry without a sample.
 func everyKind(constants, samples map[string]string) error {
