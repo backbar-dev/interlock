@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM784
+  control: "A command's lines lost while the gateway runs leave a gap."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/journal.go
+  package: ./internal/restoreguard
+  tests:
+    - TestCommandsLinesLostWhileRunning
+  find: |
+    	if n, _ := readLines(g.dir, g.st); n > g.linesKept {
+  replace: |
+    	if n, _ := readLines(g.dir, g.st); n < 0 {

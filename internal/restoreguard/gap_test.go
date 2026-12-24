@@ -46,7 +46,7 @@ func TestDamagedLineIsPrunedInItsTurn(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, bad, _ := readLedger(dir)
-		if s := spanOf(got, got, "L"); bad != c.bad || (bad == 0 && s.gap) || s.lostStart(now) {
+		if s := spanOf(got, got, "L", 0); bad != c.bad || (bad == 0 && s.gap) || s.lostStart(now) {
 			t.Errorf("%d hours past: %d unreadable, want %d; %+v", c.hours, bad, c.bad, s)
 		}
 	}
@@ -122,7 +122,7 @@ func TestAcceptedGapsAreNamed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := spanOf(opened, raw, "L")
+	s := spanOf(opened, raw, "L", 0)
 	gaps = append(append(gaps, s.missing...), missingLines("L", 1, 1, 0, s.first.At))
 	gaps = append(gaps, unrecordedMarks(opened, State{IncSince: 1796083200, IncGen: 11})...)
 	var got []string

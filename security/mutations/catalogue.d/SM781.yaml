@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM781
+  control: "The check compares the ledger with the highest number written."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/inspect.go
+  package: ./internal/restoreguard
+  tests:
+    - TestLinesLostWhileStopped
+  find: |
+    	s := spanOf(entries, raw, v.Lineage, written[v.Lineage])
+  replace: |
+    	s := spanOf(entries, raw, v.Lineage, 0)

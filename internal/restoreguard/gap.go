@@ -25,10 +25,11 @@ import (
 //
 // Two rules hold for everything the check rests on. What it relies on is in
 // the ledger or in the database, since the generation file never leaves the
-// server. What an administrator accepted counts only for the database it was
-// accepted for: a backup from before the acceptance lacks what they then
-// removed by hand, so the acceptance is kept in the ledger and in the
-// database, and must be in both.
+// server. The highest line number does not leave it either, but only until the
+// next line, which leaves the gap in the ledger. What an administrator accepted
+// counts only for the database it was accepted for: a backup from before the
+// acceptance lacks what they then removed by hand, so the acceptance is kept in
+// the ledger and in the database, and must be in both.
 type gap struct {
 	name, says    string
 	before, after int64
@@ -170,6 +171,7 @@ func (g *Guard) AcceptGap(ctx context.Context, dbPath string) (Report, error) {
 	if _, err := g.appendLocked(ctx, Entry{Lineage: lineage, Gen: gen, At: now.Unix(), Kind: KindAccepted, Args: r.Gaps}); err != nil {
 		return r, err
 	}
+	g.keepLines()
 	if err := g.db.AcceptGaps(ctx, r.Gaps, now); err != nil {
 		return r, err
 	}

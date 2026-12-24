@@ -202,14 +202,15 @@ func standing(entries []Entry) []Entry {
 // span is what the ledger holds of one lineage: the first line opened, the
 // last of the unbroken run of numbers from it, and whether a line is missing
 // or unreadable after that (a number that the opened lines skip, or one an
-// unopened line carries in clear). missing names each run of such numbers.
+// unopened line carries in clear, or the highest number written). missing
+// names each run of such numbers.
 type span struct {
 	first, last Entry
 	found, gap  bool
 	missing     []gap
 }
 
-func spanOf(opened, raw []Entry, lineage string) span {
+func spanOf(opened, raw []Entry, lineage string, written int64) span {
 	have := map[int64]Entry{}
 	var s span
 	for _, e := range opened {
@@ -222,6 +223,9 @@ func spanOf(opened, raw []Entry, lineage string) span {
 		}
 	}
 	if !s.found {
+		if written > 0 {
+			s.gap, s.missing = true, []gap{missingLines(lineage, 1, written, 0, 0)}
+		}
 		return s
 	}
 	s.last = s.first
@@ -233,7 +237,7 @@ func spanOf(opened, raw []Entry, lineage string) span {
 		s.last = next
 	}
 	numbers := slices.Sorted(maps.Keys(have))
-	top := s.last.Seq
+	top := max(s.last.Seq, written)
 	for _, e := range raw {
 		if e.Lineage == lineage {
 			top = max(top, e.Seq)
@@ -317,10 +321,15 @@ type Guard struct {
 	lastSeq    map[string]int64
 	cachedSize int64
 	cachedMod  time.Time
-	// top is the highest number this process has written for each lineage. The
-	// numbers go on from there, so that lines lost from the ledger's end
-	// leave a gap.
+	// top is the highest number known to be written for each lineage, by this
+	// process or from the number's file (readLines). The numbers go on from
+	// there, so that lines lost from the ledger's end leave a gap.
 	top map[string]int64
+	// linesKept is the highest number this process has seen in that file.
+	linesKept int64
+	// replaced is set by Check when a restore has put back a ledger from
+	// elsewhere, which holds none of the lines that the file counts.
+	replaced bool
 	// noted names the mark of an incomplete record that the ledger holds.
 	noted string
 
@@ -511,7 +520,8 @@ var fileLockWait = 10 * time.Second
 // the number is the next whichever process writes. The highest numbers are
 // cached, and the file is read again only when its size or time has changed
 // since this guard last saw it. A ledger that held lines and now holds none
-// has been lost, which marks the record incomplete. A mark that the ledger
+// has been lost, which marks the record incomplete, unless the numbers, which
+// go on from the highest written, will show it. A mark that the ledger
 // does not hold is written first. It returns the number given.
 func (g *Guard) appendLocked(ctx context.Context, e Entry) (int64, error) {
 	path := ledgerPath(g.dir)
@@ -533,9 +543,13 @@ func (g *Guard) appendLocked(ctx context.Context, e Entry) (int64, error) {
 			}
 		}
 	}
+	// Every time: a ledger that was put back can have its old size and time.
+	g.takeUpLines()
 	if g.kept && len(g.lastSeq) == 0 {
 		slog.Error(LogLost)
-		_ = g.markIncompleteLocked(ctx, g.now(), e.Gen)
+		if g.top[e.Lineage] == 0 {
+			_ = g.markIncompleteLocked(ctx, g.now(), e.Gen)
+		}
 	}
 	if err := g.noteIncompleteLocked(e.Lineage, e.Gen); err != nil {
 		return 0, err
@@ -586,9 +600,6 @@ func (g *Guard) appendNext(e Entry) (int64, error) {
 		g.lastSeq = nil
 		return 0, err
 	}
-	if g.top == nil {
-		g.top = map[string]int64{}
-	}
 	g.lastSeq[e.Lineage], g.top[e.Lineage], g.kept = seq, seq, true
 	if fi, err := os.Stat(ledgerPath(g.dir)); err == nil {
 		g.cachedSize, g.cachedMod = fi.Size(), fi.ModTime()
@@ -613,6 +624,7 @@ func (g *Guard) checkpointLocked(ctx context.Context) {
 		slog.Error(LogRecord, "kind", KindCheckpoint, "err", logsafe.Err(err))
 		return
 	}
+	g.keepLines()
 	g.checkpointed = now
 }
 
@@ -656,7 +668,7 @@ func SecretIDWith(open func(sealed string) (string, error)) func(string) string 
 // used is logged, and the guard then relies on the marker alone.
 func Open(dir string, db DB, now func() time.Time) *Guard {
 	registryFrozen.Store(true)
-	g := &Guard{dir: dir, db: db, now: now}
+	g := &Guard{dir: dir, db: db, now: now, top: map[string]int64{}}
 	if dir == "" {
 		slog.Warn(LogOff)
 		return g
@@ -681,6 +693,10 @@ func Open(dir string, db DB, now func() time.Time) *Guard {
 	if st != nil {
 		g.inc = State{IncSince: st.IncSince, IncGen: st.IncGen}
 		g.kept = st.Gen > 0
+		if g.linesKept, err = readLines(dir, st); err != nil {
+			slog.Error(LogLines, "err", logsafe.Err(err))
+		}
+		g.top[st.Lineage] = g.linesKept
 	}
 	return g
 }
@@ -790,7 +806,7 @@ func (g *Guard) Check(ctx context.Context) (Verdict, []Entry, error) {
 		return Verdict{}, nil, err
 	}
 	g.row = row
-	g.madeTo, g.restored, g.lost = nil, false, false
+	g.madeTo, g.restored, g.lost, g.replaced = nil, false, false, false
 	g.mergeIncomplete(row)
 	v := judge(row, g.st, g.usable(), g.db.Created())
 	if !v.Restored || !g.usable() {
@@ -813,6 +829,13 @@ func (g *Guard) Check(ctx context.Context) (Verdict, []Entry, error) {
 		if inc, ok := unrecordedIn(e); ok {
 			g.mergeMark(inc)
 		}
+	}
+	if g.st != nil && len(raw) > 0 && !slices.Contains(lineagesOf(raw), g.st.Lineage) {
+		// A rebuilt host: the ledger put back is not the one that the directory
+		// was set up with. A database that needed the lines replaced finds none
+		// of them, which is a loss of its own (scope).
+		g.replaced, g.linesKept = true, 0
+		delete(g.top, g.st.Lineage)
 	}
 	v = g.scope(ctx, v, row, entries, raw, bad)
 	return v, selectEntries(entries, v), nil
@@ -845,7 +868,7 @@ func (g *Guard) scope(ctx context.Context, v Verdict, row *store.RestoreGuardRow
 	if !v.Known {
 		return v
 	}
-	run := spanOf(entries, raw, v.Lineage)
+	run := spanOf(entries, raw, v.Lineage, g.top[v.Lineage])
 	if !run.found {
 		v.Known = false
 		return v
@@ -1002,6 +1025,15 @@ func (g *Guard) Settle(ctx context.Context, restoredAt time.Time) error {
 			}
 		}
 	}
+	if g.replaced {
+		// Before the database is settled, after which no start would judge the
+		// ledger to have been put back.
+		if err := writeLinesFile(g.dir, g.st.Lineage, 0); err == nil {
+			g.replaced = false
+		} else {
+			slog.Error(LogWrite, "err", logsafe.Err(err))
+		}
+	}
 	g.forgetAccepted(ctx)
 	made := g.madeTo[st.Lineage]
 	if g.st == nil {
@@ -1117,6 +1149,7 @@ func (g *Guard) Tick(ctx context.Context) (Verdict, error) {
 	g.row = row
 	g.mergeIncomplete(row)
 	err = g.advanceLocked(ctx)
+	g.keepLines()
 	if g.now().Sub(g.checkpointed) >= checkpointEvery {
 		g.checkpointLocked(ctx)
 	}
@@ -1172,6 +1205,7 @@ func (g *Guard) Revoke(ctx context.Context, prepare func() ([]Removal, error), c
 			e.Seq = seq
 			written = append(written, e)
 		}
+		g.keepLines()
 	}
 	// Without RESTORE_GUARD_DIR there is no record to keep, and nothing
 	// to say about each removal; a directory set but unusable is another
@@ -1255,6 +1289,7 @@ func (g *Guard) voidLocked(ctx context.Context, written []Entry) {
 			slog.Error(LogRecord, "kind", KindVoid, "err", logsafe.Err(err))
 		}
 	}
+	g.keepLines()
 }
 
 // Void makes every outstanding code, setup code and invitation unusable.

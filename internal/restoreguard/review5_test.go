@@ -120,7 +120,7 @@ func TestMissingStartIsPartial(t *testing.T) {
 func TestLacksStart(t *testing.T) {
 	now := time.Now()
 	s := func(seq, gen int64, age time.Duration) span {
-		return spanOf([]Entry{{Lineage: "L", Seq: seq, Gen: gen, At: now.Add(-age).Unix(), Kind: KindGroup}}, nil, "L")
+		return spanOf([]Entry{{Lineage: "L", Seq: seq, Gen: gen, At: now.Add(-age).Unix(), Kind: KindGroup}}, nil, "L", 0)
 	}
 	for _, c := range []struct {
 		name  string
@@ -171,7 +171,7 @@ func TestPruneLeavesNoGap(t *testing.T) {
 		t.Errorf("kept %s", s)
 	}
 	for _, l := range lineagesOf(got) {
-		if s := spanOf(got, got, l); s.gap || s.lostStart(now) {
+		if s := spanOf(got, got, l, 0); s.gap || s.lostStart(now) {
 			t.Errorf("%s: %+v", l, s)
 		}
 	}

@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM782
+  control: "A restore answered on a ledger that has lost its last lines is reported as partial."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestRestoreOverLostLines
+  find: |
+    	run := spanOf(entries, raw, v.Lineage, g.top[v.Lineage])
+  replace: |
+    	run := spanOf(entries, raw, v.Lineage, 0)

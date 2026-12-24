@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM779
+  control: "The check reads the marks of an incomplete record from the ledger."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/inspect.go
+  package: ./internal/restoreguard
+  tests:
+    - TestCheckReadsTheLedgersMark
+  find: |
+    	marks := unrecordedMarks(entries, inc)
+  replace: |
+    	marks := unrecordedMarks(nil, inc)
