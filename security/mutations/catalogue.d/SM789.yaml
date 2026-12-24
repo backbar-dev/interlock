@@ -1,0 +1,18 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM789
+  control: "The highest number written is read again before every line, whatever the ledger's size and time."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestCommandsLinesLostWhileRunning
+  find: |
+    	g.takeUpLines()
+    	if g.kept && len(g.lastSeq) == 0 {
+  replace: |
+    	if fi == nil || g.lastSeq == nil {
+    		g.takeUpLines()
+    	}
+    	if g.kept && len(g.lastSeq) == 0 {

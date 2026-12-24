@@ -996,6 +996,13 @@ The detection has these limits:
   and every minute moves the generation, but a crash in the minute before the
   restore, with no removal since the backup, leaves only `-after-restore` to
   find it.
+- After a rebuild by hand, put the ledger back only once the database is
+  restored, and while the gateway is stopped. Otherwise the record has a gap
+  until an administrator accepts it. The platform's `restore.sh` does both in
+  that order.
+- On a rebuilt host whose record has lost every line of its own, a restore of
+  a backup from the old host takes away the gap that `-check-revocations` had
+  reported. The gateway still reports that restore as partial.
 - A guard volume restored together with the database cannot be told apart
   from the live pair, except by `-after-restore`.
 

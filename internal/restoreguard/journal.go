@@ -4,11 +4,17 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
+
+	"github.com/backbar-dev/interlock/internal/logsafe"
 )
 
 // The kinds of recorded removal, and their arguments (Entry.Args).
@@ -127,9 +133,82 @@ func openEntries(raw []Entry, open func(string) (string, error)) ([]Entry, int) 
 // file, which must never be restored.
 const (
 	stateFile  = "generation"
+	linesFile  = "lines"
 	ledgerDir  = "ledger"
 	ledgerFile = "revocations.jsonl"
 )
+
+// readLines reads the highest number written to the ledger for st's lineage. It
+// has a file of its own, "v1 LINEAGE NUMBER", so that an earlier release, which
+// takes the generation file in one form only, still reads that one after a
+// rollback. A number of another lineage counts another record, and is passed
+// over.
+//
+// 0 means not known: the ledger is then taken as it is. So it is on the first
+// start after an update from a release that kept no number, and after a
+// rollback the number may be behind the ledger, which is no gap either. A file
+// that has vanished since looks like that first start, and nothing outside the
+// ledger's own lines, whose form an earlier release reads, says otherwise. It
+// raises no alarm, and neither does one that cannot be read, which is logged.
+// The next line writes it again.
+func readLines(dir string, st *State) (int64, error) {
+	data, err := os.ReadFile(filepath.Join(dir, linesFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	if f := strings.Fields(string(data)); len(f) == 3 && f[0] == "v1" {
+		if n, err := strconv.ParseInt(f[2], 10, 64); err == nil && n >= 0 {
+			if st == nil || f[1] != st.Lineage {
+				return 0, nil
+			}
+			return n, nil
+		}
+	}
+	return 0, fmt.Errorf("%s: not a line number", filepath.Join(dir, linesFile))
+}
+
+func writeLines(dir, lineage string, n int64) error {
+	return writeAtomic(dir, linesFile, fmt.Appendf(nil, "v1 %s %d\n", lineage, n))
+}
+
+// writeLinesFile writes the number's file; tests replace it to make the write
+// fail.
+var writeLinesFile = writeLines
+
+// keepLines writes the highest number of the directory's lineage, once the
+// lines are in the ledger: a crash between the two leaves the number behind the
+// ledger, which is no gap. A failure is logged, and the next minute tries again.
+func (g *Guard) keepLines() {
+	if !g.usable() || g.st == nil || g.top[g.st.Lineage] <= g.linesKept {
+		return
+	}
+	g.takeUpLines()
+	n := g.top[g.st.Lineage]
+	if n <= g.linesKept {
+		return
+	}
+	if err := writeLinesFile(g.dir, g.st.Lineage, n); err != nil {
+		slog.Error(LogWrite, "err", logsafe.Err(err))
+		return
+	}
+	g.linesKept, g.replaced = n, false
+}
+
+// takeUpLines takes up a higher number that another process has written, so that
+// its lines count, though the ledger has lost them, and its number is never
+// lowered. A number that cannot be read is written again.
+func (g *Guard) takeUpLines() {
+	if g.st == nil || g.replaced {
+		return
+	}
+	if n, _ := readLines(g.dir, g.st); n > g.linesKept {
+		g.linesKept = n
+		g.top[g.st.Lineage] = max(g.top[g.st.Lineage], n)
+	}
+}
 
 // ledgerPath is the ledger's file in the guard directory dir.
 func ledgerPath(dir string) string { return filepath.Join(dir, ledgerDir, ledgerFile) }

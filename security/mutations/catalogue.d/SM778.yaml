@@ -1,0 +1,17 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM778
+  control: "The running gateway takes up the database's mark of an incomplete record."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestRunningGatewayWritesTheDatabasesMark
+  find: |
+    	g.row = row
+    	g.mergeIncomplete(row)
+    	err = g.advanceLocked(ctx)
+  replace: |
+    	g.row = row
+    	err = g.advanceLocked(ctx)

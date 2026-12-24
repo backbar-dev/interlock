@@ -332,7 +332,7 @@ func TestRenumberedLineDoesNotCloseAGap(t *testing.T) {
 		t.Fatal(err)
 	}
 	opened, bad := openEntries(raw, kr.Open)
-	if s := spanOf(opened, raw, missing.Lineage); !s.gap || bad != 1 {
+	if s := spanOf(opened, raw, missing.Lineage, 0); !s.gap || bad != 1 {
 		t.Fatalf("a renumbered line closed the gap (gap %v, %d refused)", s.gap, bad)
 	}
 }

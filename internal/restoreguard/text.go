@@ -61,6 +61,7 @@ const (
 	LogReplayFailed = "restore: the gateway could not repeat a recorded removal"
 	LogResealed     = "restore: the gateway has sealed its record of removals again under DATA_ENCRYPTION_KEY"
 	LogLost         = "restore: the gateway's record of removals has been lost, so the gateway is starting a new one"
+	LogLines        = "restore: the gateway could not read the number of the last line of its record of removals, so it takes the record as it is"
 	LogShort        = "restore: the gateway's record of removals has lost its last lines"
 	LogSkipped      = "restore: the gateway skipped lines of its record of removals that it could not read"
 )
@@ -91,6 +92,7 @@ const (
 	MsgCheckLedger     = "The record of removals holds %d entries, the newest from %s."
 	MsgCheckEmpty      = "The record of removals is empty."
 	MsgCheckSkipped    = "The record of removals has %d lines that cannot be read."
+	MsgCheckNoLines    = "The gateway could not read the number of the last line of its record of removals, so this check cannot tell whether the last lines are missing."
 	MsgCheckReaches    = "The record of removals for this database reaches to %s."
 	MsgCheckGap        = "The record of removals for this database has a line missing or unreadable after then."
 	MsgCheckGapStart   = "The record of removals for this database lacks its first lines."
