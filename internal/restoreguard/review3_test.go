@@ -2,6 +2,9 @@ package restoreguard
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -43,14 +46,26 @@ func member(addr string) func() ([]Removal, error) {
 
 // TestTwoProcessesNumberOneRun: two guards on one directory (the gateway
 // and a command beside it), each with its own handle on the lock file,
-// append in turn and at once, and the lineage's lines run on unbroken.
+// append in turn and at once, and the lineage's lines run on unbroken, also
+// when the number of the last line cannot be kept.
 func TestTwoProcessesNumberOneRun(t *testing.T) {
+	t.Run("with the number's file", func(t *testing.T) { twoProcesses(t, false) })
+	t.Run("without it", func(t *testing.T) { twoProcesses(t, true) })
+}
+
+func twoProcesses(t *testing.T, noNumber bool) {
 	ctx := context.Background()
 	e := newEnv(t)
 	e.start()
 	other := Open(e.dir, e.st, e.now)
 	if err := other.LoadRow(ctx); err != nil {
 		t.Fatal(err)
+	}
+	if noNumber { // nothing can be written over a directory
+		path := filepath.Join(e.dir, linesFile)
+		if err := errors.Join(os.Remove(path), os.Mkdir(path, 0o700)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	nothing := func() error { return nil }
 	// In turn: each must see the other's line.

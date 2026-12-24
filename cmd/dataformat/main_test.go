@@ -249,6 +249,9 @@ func TestTheFileIsWhole(t *testing.T) {
 	if got, want := d.Guard.Files["generation"], []string{"v1 <lineage> 16", "v1 <lineage> 17 incomplete 4102444800 16"}; !slices.Equal(got, want) {
 		t.Errorf("the generation file is %q, want %q", got, want)
 	}
+	if got, want := d.Guard.Files["lines"], []string{"v1 <lineage> 17"}; !slices.Equal(got, want) {
+		t.Errorf("the highest line number's file is %q, want %q", got, want)
+	}
 	// The questions about a restore are among the answers.
 	for question, want := range map[string]string{
 		"the check after a restore passes with access given again after its removal":                                   "yes",

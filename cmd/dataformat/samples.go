@@ -439,6 +439,10 @@ func guardFiles(ctx context.Context, st *store.SQLite, g *restoreguard.Guard, pa
 	if err != nil {
 		return none(err)
 	}
+	// The highest number written to the ledger, as it stands too.
+	if out.Files["lines"], err = read("lines"); err != nil {
+		return none(err)
+	}
 	lines, err := read(ledgerLines)
 	if err != nil {
 		return none(err)
@@ -529,7 +533,7 @@ func volumeFiles(vol string) (map[string][]string, error) {
 			return err
 		}
 		switch name = filepath.ToSlash(name); name {
-		case "generation", ledgerLines, "ledger/.lock":
+		case "generation", "lines", ledgerLines, "ledger/.lock":
 			out[name] = []string{}
 			return nil
 		}

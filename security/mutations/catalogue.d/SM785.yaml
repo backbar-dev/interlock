@@ -1,0 +1,16 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM785
+  control: "A ledger put back on a rebuilt host is not taken for a loss."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestLedgerPutBackIsNoLoss
+  find: |
+    		g.replaced, g.linesKept = true, 0
+    		delete(g.top, g.st.Lineage)
+    	}
+  replace: |
+    	}

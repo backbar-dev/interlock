@@ -41,12 +41,18 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 	var st *State
 	var entries, raw []Entry
 	var damaged []gap
+	written := map[string]int64{}
+	var linesErr error
 	if dir == "" {
 		add(MsgCheckNoDir)
 	} else {
 		err := CheckDir(dir)
 		if err == nil {
 			if st, err = readState(dir); err == nil {
+				if st != nil {
+					// Before the ledger, which may be written meanwhile.
+					written[st.Lineage], linesErr = readLines(dir, st)
+				}
 				raw, entries, damaged, err = readRecord(dir, open)
 			}
 		}
@@ -55,6 +61,9 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 			usable = false
 		} else {
 			add(MsgCheckDir, dir)
+			if linesErr != nil {
+				add(MsgCheckNoLines)
+			}
 		}
 	}
 	var creds [][]byte
@@ -98,6 +107,7 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 	}
 	unapplied := 0
 	gaps := damaged
+	s := spanOf(entries, raw, v.Lineage, written[v.Lineage])
 	if len(entries) == 0 {
 		add(MsgCheckEmpty)
 	} else {
@@ -108,7 +118,7 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 		// the database as restored.
 		unapplied = len(selectEntries(entries, v))
 		add(MsgCheckUnapplied, unapplied)
-		if s := spanOf(entries, raw, v.Lineage); v.Known && s.found {
+		if v.Known && s.found {
 			add(MsgCheckReaches, stamp(time.Unix(s.last.At, 0)))
 			if s.gap {
 				add(MsgCheckGap)
@@ -120,6 +130,10 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 			}
 		}
 	}
+	if v.Known && !s.found && s.gap {
+		add(MsgCheckGapStart)
+		gaps = append(gaps, s.missing...)
+	}
 	// A restore starts a new lineage on a new server, and the removals of the
 	// earlier ones are recorded under theirs.
 	earlier := false
@@ -127,7 +141,7 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 		if l == v.Lineage {
 			continue
 		}
-		s := spanOf(entries, raw, l)
+		s := spanOf(entries, raw, l, 0)
 		if s.lostStart(time.Now()) {
 			s.missing = append(s.missing, missingLines(l, 1, s.first.Seq-1, 0, s.first.At))
 		}

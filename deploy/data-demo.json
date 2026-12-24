@@ -1155,6 +1155,9 @@
       "ledger/.lock": [],
       "ledger/revocations.jsonl": [
         "{\"l\":\"<lineage>\",\"n\":1,\"g\":1,\"t\":4102444800,\"s\":\"sealed({\"l\":\"<lineage>\",\"n\":1,\"g\":1,\"t\":4102444800,\"k\":\"checkpoint\"})\"}"
+      ],
+      "lines": [
+        "v1 <lineage> 17"
       ]
     },
     "removals": {

@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM788
+  control: "The data label changes when the number stored in the file of the highest line number does."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/journal.go
+  package: ./cmd/dataformat
+  tests:
+    - TestTheFileIsWhole
+  find: |
+    	return writeAtomic(dir, linesFile, fmt.Appendf(nil, "v1 %s %d\n", lineage, n))
+  replace: |
+    	return writeAtomic(dir, linesFile, fmt.Appendf(nil, "v1 %s %d\n", lineage, n-1))

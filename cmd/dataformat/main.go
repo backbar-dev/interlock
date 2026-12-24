@@ -268,7 +268,7 @@ func (d Doc) complete() error {
 			need("rows."+table, len(d.Rows[table]) > 0)
 		}
 	}
-	need("guard.files", len(d.Guard.Files["generation"]) == 2 && len(d.Guard.Files[ledgerLines]) > 0)
+	need("guard.files", len(d.Guard.Files["generation"]) == 2 && len(d.Guard.Files["lines"]) == 1 && len(d.Guard.Files[ledgerLines]) > 0)
 	need("guard.removals", len(d.Guard.Removals) > 0)
 	if len(missing) > 0 {
 		slices.Sort(missing)

@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM780
+  control: "The mark of an incomplete record is written again when the ledger has lost it."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestMarkIsWrittenAgainWhenLost
+  find: |
+    		g.lastSeq, g.noted = map[string]int64{}, ""
+  replace: |
+    		g.lastSeq = map[string]int64{}

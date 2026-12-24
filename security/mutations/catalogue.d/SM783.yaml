@@ -1,0 +1,17 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM783
+  control: "The highest number is kept before the removal is made."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestNumberIsKeptBeforeTheRemoval
+  find: |
+    			written = append(written, e)
+    		}
+    		g.keepLines()
+  replace: |
+    			written = append(written, e)
+    		}

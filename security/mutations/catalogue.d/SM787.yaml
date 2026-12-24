@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM787
+  control: "A number copied from another record counts nothing."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/journal.go
+  package: ./internal/restoreguard
+  tests:
+    - TestNumberOfAnotherRecord
+  find: |
+    			if st == nil || f[1] != st.Lineage {
+  replace: |
+    			if st == nil {
