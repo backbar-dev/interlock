@@ -19,7 +19,7 @@ file does not repeat it.
 | Change sign-in, passkeys or the break-glass cards | `design-docs/signing-in.md`, `design-docs/passkeys.md` and `design-docs/break-glass-cards.md` |
 | Change how an admin page looks, or the copy of Label it uses | `design-docs/label.md` |
 | Add or change a setting | The README section "Configuration", and `deploy/` for the reference wiring |
-| Change what the gateway stores | `design-docs/what-the-gateway-holds.md` |
+| Change what the gateway stores | `design-docs/what-the-gateway-holds.md`, and its section "Going back to an earlier release" |
 
 ## Build and test
 

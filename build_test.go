@@ -169,6 +169,10 @@ func TestImageBuildMapping(t *testing.T) {
 		`RUN tags="$(sh scripts/build-tags.sh "$GATEWAY_BUILD")" && \`,
 		`CGO_ENABLED=0 go build -trimpath -tags "$tags" -ldflags="-s -w" -o /out/auth .`,
 		"LABEL org.backbar.gateway.build=$GATEWAY_BUILD",
+		`RUN CGO_ENABLED=0 go run -trimpath -tags "$(sh scripts/build-tags.sh "$GATEWAY_BUILD")" ./cmd/dataformat -check`,
+		"FROM runtime AS runtime-standard\nLABEL run.backbar.data=sha256:",
+		"FROM runtime AS runtime-demo\nLABEL run.backbar.data=sha256:",
+		"FROM runtime-$GATEWAY_BUILD\n",
 	} {
 		if !bytes.Contains(df, []byte(line)) {
 			t.Errorf("the Dockerfile lacks %q", line)

@@ -2,7 +2,7 @@
 title: What the gateway holds
 summary: The records in the gateway's database, how each is protected, how long it is kept, and what a stolen copy would reveal.
 weight: 6
-lastmod: 2026-11-27
+lastmod: 2026-12-23
 ---
 
 ## The records
@@ -68,6 +68,69 @@ that it cannot tell whether the email arrived. The record's
 lines are sealed, and the platform copies them off the server with its logs,
 so that a rebuilt host can repeat them too; the email says how far the copy
 reached, and asks the sysadmins to repeat any removal made after then.
+
+## Going back to an earlier release
+
+Each image carries the label `run.backbar.data`, which identifies how that
+release stores its data. When a new image and the running one have the same
+label, a server may update by itself and return to the earlier release by
+itself. When the labels differ, the update waits for a person.
+
+The label is the digest of `deploy/data.json`, or of `deploy/data-demo.json`
+for the demonstration build. `scripts/regen.sh` generates both files, and the
+image's build fails when either the file or the label is out of date. The file
+holds the following:
+
+- every table, index, trigger and view of an empty database after a start, and
+  the database's settings
+- each statement that can write which a start runs while it opens an old
+  database, in order and with its arguments, for each schema version that it
+  accepts; the old database has no rows
+- the fixed values a column may hold, and the log entries that a query reads
+  to decide something
+- one row of each table, as the store and the server write it from fixed input,
+  with each sealed value opened
+- a sample of each hash and seal
+- the answers to a few fixed questions about how the server reads what is
+  stored, such as whether a role with an end date of zero is in force, and
+  whether the check after a restore passes when the record has a gap
+- the files on the restore guard's volume, and one opened line of the record
+  for each kind of removal
+- the changes in meaning that an author has listed
+
+A change to any of these changes the label. The build also fails in these
+cases:
+
+- A new table has no sample row, or a new kind of removal has no sample line.
+- A constant of the store, session or passkey package has not been assigned to
+  a column or listed as not stored.
+- The restore guard's volume holds a file that has no sample.
+- A new seal does not open as plain AES-256-GCM without additional data.
+- Opening the database a second time changes any of the sample rows.
+
+A test that runs before every merge fails when a step after the database is
+opened changes a table.
+
+The following changes can leave everything in the file as it was, so the
+author must recognise them and add a sentence to `Meanings` in
+`cmd/dataformat/main.go`:
+
+- A release reads an existing value differently in a way that none of the
+  fixed questions asks about. The author can add a question to `DataAnswers`
+  in `internal/server/data_format.go`, or to `answers` in
+  `cmd/dataformat/values.go`, instead.
+- A release relies on a new rule that an earlier release does not keep, such as
+  one row that must always be deleted with another.
+- The server gives an existing text column a new form in a place that neither
+  `WriteDataSamples` nor `DataForms` runs.
+- A start alters rows of a kind that the sample rows do not include, or alters
+  rows after the database is opened.
+
+`scripts/data-rollback.py` tests two source trees together: it starts the
+earlier release on data that the later one wrote. It cannot show that a
+listed or unlisted change in meaning is safe.
+
+## What the logs leave out
 
 The gateway writes no codes, cookies, card codes or invitation links to its
 own log. The server's access log never records the session cookie, and it

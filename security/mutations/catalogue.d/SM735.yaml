@@ -9,6 +9,6 @@
   tests:
     - TestFailedRemovalStaysOwed
   find: |
-    			owed = append(owed, owedLine(e))
+    			owed = append(owed, OwedLine(e))
   replace: |
-    			_ = owedLine(e)
+    			_ = OwedLine(e)

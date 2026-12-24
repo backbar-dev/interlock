@@ -56,7 +56,7 @@ func checkDemoMarker(q rowQueryer, empty bool) error {
 
 // markDemo writes the marker into a new demonstration database, in the
 // schema's transaction.
-func markDemo(tx *sql.Tx) error {
+func markDemo(tx schemaTx) error {
 	if !demoBuild {
 		return nil
 	}

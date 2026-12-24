@@ -1,7 +1,6 @@
 package store
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -37,20 +36,20 @@ var removedTeamTables = []string{
 // and its name before that.
 var removedTeamColumns = []string{"team", "tenant"} // retired-term-ok
 
-func hasTable(tx *sql.Tx, name string) (bool, error) {
+func hasTable(tx schemaTx, name string) (bool, error) {
 	var n int
 	err := tx.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&n)
 	return n > 0, err
 }
 
-func hasColumn(tx *sql.Tx, table, column string) (bool, error) {
+func hasColumn(tx schemaTx, table, column string) (bool, error) {
 	var n int
 	err := tx.QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, table, column).Scan(&n)
 	return n > 0, err
 }
 
 // dropTeams drops the team tables and the sessions columns that are there.
-func dropTeams(tx *sql.Tx) error {
+func dropTeams(tx schemaTx) error {
 	if err := warnFormerTeamApps(tx); err != nil {
 		return err
 	}
@@ -94,7 +93,7 @@ func dropTeams(tx *sql.Tx) error {
 // changes, so an app whose teams were all retired is named too. An app
 // whose line made no team and left no record cannot be found here; its
 // refusal named what it holds.
-func warnFormerTeamApps(tx *sql.Tx) error {
+func warnFormerTeamApps(tx schemaTx) error {
 	apps := map[string]bool{}
 	dropping := false
 	collect := func(query string) error {

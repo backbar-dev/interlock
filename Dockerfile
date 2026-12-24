@@ -1,5 +1,8 @@
 # syntax=docker/dockerfile:1@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
 
+# The build: standard, or demo for a demonstration gateway (-tags demo).
+ARG GATEWAY_BUILD=standard
+
 # --- build stage ---
 FROM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
 WORKDIR /src
@@ -9,13 +12,16 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-# The build: standard, or demo for a demonstration gateway (-tags demo).
 # scripts/build-tags.sh refuses any other value, and the runtime stage's
 # label names the same build.
 ARG GATEWAY_BUILD=standard
 # Pure-Go, statically linked, stripped.
 RUN tags="$(sh scripts/build-tags.sh "$GATEWAY_BUILD")" && \
     CGO_ENABLED=0 go build -trimpath -tags "$tags" -ldflags="-s -w" -o /out/auth .
+
+# deploy/data.json and the image's run.backbar.data label must say how this
+# source stores its data (cmd/dataformat).
+RUN CGO_ENABLED=0 go run -trimpath -tags "$(sh scripts/build-tags.sh "$GATEWAY_BUILD")" ./cmd/dataformat -check
 
 # Pre-create the data dir owned by the nonroot uid. When an empty named volume
 # is mounted here, Docker copies this ownership onto it, so the service can
@@ -26,12 +32,10 @@ RUN mkdir -p /data /guard && chown 65532:65532 /data /guard
 # --- runtime stage ---
 # distroless/static: no shell, includes CA certs for SMTP/Resend TLS, runs as
 # nonroot. The binary self-probes via `-healthcheck`, so no curl is needed.
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS runtime
 COPY --from=build /out/auth /app
 COPY --from=build --chown=65532:65532 /data /data
 COPY --from=build --chown=65532:65532 /guard /guard
-ARG GATEWAY_BUILD=standard
-LABEL org.backbar.gateway.build=$GATEWAY_BUILD
 USER nonroot:nonroot
 # A soft memory ceiling below the compose file's 128 MiB mem_limit, so Go
 # collects garbage harder before the container is killed. An operator's own
@@ -39,3 +43,16 @@ USER nonroot:nonroot
 ENV GOMEMLIMIT=100MiB
 EXPOSE 8080
 ENTRYPOINT ["/app"]
+
+# Each build's image names how it stores its data: the digest of
+# deploy/data.json, or of deploy/data-demo.json. scripts/regen.sh writes the
+# digest here, and the build stage fails if either is out of date.
+FROM runtime AS runtime-standard
+LABEL run.backbar.data=sha256:5e287349fda6d5e3649b94d8bcf1965cdd4e648c77cd1b4a9c8a2d496bb1ca8c
+
+FROM runtime AS runtime-demo
+LABEL run.backbar.data=sha256:8bdf86e38f0f2d79bbf6e6e47ab09c5c782fc60d29bc8b01e0ceab367bcb9a00
+
+FROM runtime-$GATEWAY_BUILD
+ARG GATEWAY_BUILD=standard
+LABEL org.backbar.gateway.build=$GATEWAY_BUILD

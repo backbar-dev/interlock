@@ -54,6 +54,13 @@ jobs:
         run: |
           go run ./cmd/seccomplexity -check
           go run ./cmd/assumptions -check
+          go run ./cmd/dataformat -check
+          go run -tags demo ./cmd/dataformat -check
+          go test -count=1 ./cmd/dataformat
+          go test -tags demo -count=1 ./cmd/dataformat
+          scripts/test-named.sh -count=1 -run '^TestAStartMakesTheWholeSchemaWhenItOpensTheDatabase$' .
+          scripts/test-named.sh -tags demo -count=1 -run '^TestAStartMakesTheWholeSchemaWhenItOpensTheDatabase$' .
+          scripts/test-named.sh -count=1 -run '^TestUnknownLogWordsAreShown$' ./internal/server
           scripts/test-named.sh -tags demo -count=1 -run '^TestCIRunsTheDemonstrationEndToEnd$' .
           scripts/check-no-demo.sh
 
@@ -95,6 +102,8 @@ jobs:
           image="interlock:$VARIANT"
           docker build --build-arg GATEWAY_BUILD="$VARIANT" -t "$image" .
           test "$(docker inspect -f '{{index .Config.Labels "org.backbar.gateway.build"}}' "$image")" = "$VARIANT"
+          case "$VARIANT" in standard) data=deploy/data.json ;; demo) data=deploy/data-demo.json ;; esac
+          test "$(docker inspect -f '{{index .Config.Labels "run.backbar.data"}}' "$image")" = "sha256:$(sha256sum "$data" | cut -d' ' -f1)"
           test "$(docker inspect -f '{{.Config.User}}' "$image")" = nonroot:nonroot
           id=$(docker create "$image")
           trap 'docker rm "$id" >/dev/null' EXIT
@@ -319,6 +328,7 @@ jobs:
             docker pull --platform "linux/$arch" "$image"
             test "$(docker inspect -f '{{.Os}}/{{.Architecture}}' "$image")" = "linux/$arch"
             test "$(docker inspect -f '{{index .Config.Labels "org.backbar.gateway.build"}}' "$image")" = standard
+            test "$(docker inspect -f '{{index .Config.Labels "run.backbar.data"}}' "$image")" = "sha256:$(sha256sum deploy/data.json | cut -d' ' -f1)"
             test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$GITHUB_SHA"
             test "$(docker inspect -f '{{.Config.User}}' "$image")" = nonroot:nonroot
             id=$(docker create --platform "linux/$arch" "$image")
@@ -523,6 +533,7 @@ jobs:
             docker pull --platform "linux/$arch" "$image"
             test "$(docker inspect -f '{{.Os}}/{{.Architecture}}' "$image")" = "linux/$arch"
             test "$(docker inspect -f '{{index .Config.Labels "org.backbar.gateway.build"}}' "$image")" = demo
+            test "$(docker inspect -f '{{index .Config.Labels "run.backbar.data"}}' "$image")" = "sha256:$(sha256sum deploy/data-demo.json | cut -d' ' -f1)"
             test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$GITHUB_SHA"
             test "$(docker inspect -f '{{.Config.User}}' "$image")" = nonroot:nonroot
             id=$(docker create --platform "linux/$arch" "$image")

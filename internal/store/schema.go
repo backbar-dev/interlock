@@ -23,6 +23,11 @@ const baselineRelease = "ghcr.io/backbar-dev/interlock:sha-eb8fe04"
 // still be started on the database.
 const baselineSchema = coreSchema + cardDesignSchema + invitationSchema + sessionSchema
 
+// laterSchema makes the tables added after the baseline, at every open.
+const laterSchema = totpSetupSchema + endedSessionSchema + wrongCodeDaySchema + resealSchema + keyCheckSchema +
+	newBrowserSchema + accessReviewSchema + scanLogoSchema + restoreGuardSchema + restoreNoticeSchema +
+	passkeySetupSchema + suspensionSchema + sessionAddressSchema
+
 // openSchema checks the database's schema version and brings a new database
 // to the baseline:
 //
@@ -43,11 +48,15 @@ func (s *SQLite) openSchema() error {
 	if err != nil {
 		return err
 	}
-	tx, err := s.db.Begin()
+	begun, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	defer begun.Rollback() //nolint:errcheck // a no-op after Commit
+	var tx schemaTx = begun
+	if s.record != nil {
+		tx = recordingTx{begun, s.record}
+	}
 	if v == 0 {
 		var tables int
 		if err := tx.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).Scan(&tables); err != nil {
@@ -68,7 +77,7 @@ func (s *SQLite) openSchema() error {
 		return err
 	}
 	// Tables added after the baseline, made at every open (totpSetupSchema).
-	if _, err := tx.Exec(totpSetupSchema + endedSessionSchema + wrongCodeDaySchema + resealSchema + keyCheckSchema + newBrowserSchema + accessReviewSchema + scanLogoSchema + restoreGuardSchema + restoreNoticeSchema + passkeySetupSchema + suspensionSchema + sessionAddressSchema); err != nil {
+	if _, err := tx.Exec(laterSchema); err != nil {
 		return err
 	}
 	// Older versions wrote marks before deletion. Discard only marks
@@ -94,7 +103,7 @@ func (s *SQLite) openSchema() error {
 			return err
 		}
 	}
-	return tx.Commit()
+	return begun.Commit()
 }
 
 // checkVersion makes openSchema's refusals, reading and never writing: a
@@ -181,7 +190,7 @@ var laterColumns = []struct{ table, column, def string }{
 }
 
 // addLaterColumns adds each of laterColumns that the database lacks.
-func addLaterColumns(tx *sql.Tx) error {
+func addLaterColumns(tx schemaTx) error {
 	for _, c := range laterColumns {
 		var n int
 		if err := tx.QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, c.table, c.column).Scan(&n); err != nil {

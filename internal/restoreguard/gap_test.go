@@ -34,7 +34,7 @@ func TestDamagedLineIsPrunedInItsTurn(t *testing.T) {
 			b.WriteString("{damaged\n")
 			continue
 		}
-		b.WriteString(owedLine(e) + "\n")
+		b.WriteString(OwedLine(e) + "\n")
 	}
 	copyLedger(t, b.Bytes(), dir)
 	for _, c := range []struct {
@@ -114,7 +114,7 @@ func TestAcceptGap(t *testing.T) {
 func TestAcceptedGapsAreNamed(t *testing.T) {
 	e := newEnv(t)
 	line := func(seq, hour int64, kind string, args ...string) string {
-		return owedLine(Entry{Lineage: "L", Seq: seq, Gen: seq, At: time.Date(2026, 12, 1, int(hour), 0, 0, 0, time.UTC).Unix(), Kind: kind, Args: args}) + "\n"
+		return OwedLine(Entry{Lineage: "L", Seq: seq, Gen: seq, At: time.Date(2026, 12, 1, int(hour), 0, 0, 0, time.UTC).Unix(), Kind: kind, Args: args}) + "\n"
 	}
 	copyLedger(t, []byte(line(2, 2, KindCheckpoint)+line(5, 5, KindCheckpoint)+"{damaged\n"+line(6, 6, KindUnrecorded, "1796083200", "9")+
 		line(7, 7, KindCheckpoint)+line(9, 9, KindCheckpoint)+"{the last\n"), e.dir)

@@ -16,6 +16,9 @@ type SQLite struct {
 	db *sql.DB
 	// created is set when this open made the database (Created).
 	created bool
+	// record, when set, is given each statement of openSchema that can write
+	// (UpgradeStatements).
+	record func(Statement)
 }
 
 // OpenSQLite opens (creating if necessary) the database at path and checks

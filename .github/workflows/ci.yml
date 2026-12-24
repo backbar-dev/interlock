@@ -46,6 +46,10 @@ jobs:
         # The tables of docs/security-assumptions.md are generated from
         # docs/assumptions, one file per row. scripts/regen.sh rewrites them.
         run: go run ./cmd/assumptions -check
+      - name: Data format file is current
+        # deploy/data.json says how the gateway stores its data, and the
+        # image's run.backbar.data label is its digest (cmd/dataformat).
+        run: go run ./cmd/dataformat -check && go run -tags demo ./cmd/dataformat -check
       - run: CGO_ENABLED=0 go build ./...
       - name: Vulnerability scan
         # Pinned, and GOTOOLCHAIN=local holds this job to the go-version above.
@@ -107,15 +111,15 @@ jobs:
         run: |
           set -e
           for f in FuzzValidateRedirect FuzzBuildGroupsKeepsRoleFirst; do
-            go test ./internal/authz/ -run '^$' -fuzz "^$f\$" -fuzztime 30s
+            scripts/test-named.sh ./internal/authz/ -run '^$' -fuzz "^$f\$" -fuzztime 30s
           done
-          go test ./internal/passkey/ -run '^$' -fuzz '^FuzzVerifyNeverAcceptsWithoutTheKey$' -fuzztime 30s
+          scripts/test-named.sh ./internal/passkey/ -run '^$' -fuzz '^FuzzVerifyNeverAcceptsWithoutTheKey$' -fuzztime 30s
       - name: Fuzz the passkey verifier against go-webauthn
         # Any disagreement not listed in byDesign (differential_test.go) fails.
         run: |
           set -e
           for f in FuzzDifferentialSignIn FuzzDifferentialRegistration; do
-            go test ./internal/passkey/ -run '^$' -fuzz "^$f\$" -fuzztime 30s
+            scripts/test-named.sh ./internal/passkey/ -run '^$' -fuzz "^$f\$" -fuzztime 30s
           done
 
   mutations:
