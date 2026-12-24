@@ -49,7 +49,8 @@ func main() {
 	seedPath := flag.String("seed", "", "seed a lab or test deployment from the JSON `file`, with the gateway stopped and SEED_ALLOW=lab set, and exit")
 	afterRestore := flag.Bool("after-restore", false, "mark the database as restored from a backup, so that the gateway signs everyone out at its next start (or within a minute if it is running), and exit; a restore script runs it after restoring the database")
 	forceUnrecorded = flag.Bool("force-unrecorded", false, "with -totp-enroll or -totp-remove, make the change even when RESTORE_GUARD_DIR is set but cannot be used, so the change is not recorded outside the backups")
-	checkRevocations := flag.Bool("check-revocations", false, "report, read-only, whether a restore is pending and whether the recorded removals hold in the database, and exit 1 if not")
+	checkRevocations := flag.Bool("check-revocations", false, "report, read-only, whether a restore is pending and whether the recorded removals hold in the database, and exit 1 if not, or 3 if only a gap in the record keeps the check from passing")
+	acceptRecordGap := flag.Bool("accept-record-gap", false, "accept the gap that -check-revocations reports in the record of removals, once the removals it may have lost have been made again by hand, and exit; a later gap fails the check again")
 	version := flag.Bool("version", false, "print the build (standard or demo) and the source revision, and exit")
 	smokeSession := flag.Bool("smoke-session", false, "ask the running gateway, over loopback inside its container, for a two-minute session that every guard refuses, for the deploy check; print it as JSON and exit")
 	flag.Parse()
@@ -92,6 +93,9 @@ func main() {
 	}
 	if *checkRevocations {
 		os.Exit(runCheckRevocations(os.Stdout, os.Stderr))
+	}
+	if *acceptRecordGap {
+		os.Exit(runAcceptRecordGap(os.Stdout, os.Stderr))
 	}
 	if *totpEnroll != "" {
 		os.Exit(runTOTPEnroll(*totpEnroll))
@@ -147,7 +151,6 @@ func run() error {
 	// store with every removal recorded outside the backups, and a restore
 	// is answered before anything is served.
 	guard := restoreguard.Open(cfg.RestoreGuardDir, st, time.Now)
-	guard.Prune()
 	// The ledger's lines are opened with both keys during a rotation, and
 	// sealed again under the current key before the server's start retires
 	// the previous one, so that no line becomes unreadable.
@@ -167,6 +170,8 @@ func run() error {
 	if err := srv.GuardRestores(context.Background(), guard); err != nil {
 		return fmt.Errorf("restore: %w", err)
 	}
+	// Only once a restore has been answered from the whole record.
+	guard.Prune()
 
 	httpServer := &http.Server{
 		Addr:              cfg.ListenAddr,

@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM736
+  control: "A role given in the same second as its removal is not taken for one given again."
+  row: G87
+  asvs: V7.4.1
+  file: internal/store/restore_guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestSameSecondIsNotTakenForGivenAgain
+  find: |
+    		q := `SELECT COUNT(*) FROM role_assignments WHERE app = ? AND role = ? AND kind = ? AND created_at <= ? AND ref = ?`
+  replace: |
+    		q := `SELECT COUNT(*) FROM role_assignments WHERE app = ? AND role = ? AND kind = ? AND created_at < ? AND ref = ?`

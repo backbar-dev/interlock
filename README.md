@@ -920,6 +920,24 @@ invitation, repeats the removals made since the backup from the record it
 keeps in the guard's volume, and emails the sysadmins. An outage of any
 length, a restart and a fresh install are not treated as restores.
 
+The gateway keeps that email in its database until it has been sent. It tries
+again after a minute, then at growing intervals up to an hour, for three days,
+and carries on after a restart. While an email has not been sent, the gateway's
+Home page says so, and it says so for a month after the gateway stops trying.
+An email can arrive twice if the gateway stops between the mail server
+accepting it and the gateway recording that. It can also arrive more than once
+if the mail server accepts it and does not say so. The gateway waits an hour
+after such an attempt. After three attempts that end that way, the gateway stops
+trying, and its Home page says that it cannot
+tell whether the email arrived.
+
+A removal that the gateway cannot repeat is named in its log and kept in the
+database as owed. The gateway tries it again at each start and every minute
+until it is made. An owed removal leaves alone any access that has been given
+again since. When the gateway makes an owed removal of a passkey or a card, or
+suspends a person, it ends the sessions that began with that passkey or card,
+or that belong to that person.
+
 When the platform restores the gateway, it stops the gateway, restores the
 volume, runs `-after-restore`, and starts the gateway again:
 
@@ -983,12 +1001,42 @@ The detection has these limits:
 
 `-check-revocations` reports, without writing anything, whether a restore is
 pending and whether every removal the gateway has recorded holds in the
-database. It prints counts and times only, and exits 1 if not, so a restore
-drill can run it once the gateway has started:
+database. It looks in the database for what each removal took away, and passes
+as soon as the gateway has answered a restore correctly, however old the backup
+is. It checks every lineage in the record for gaps, and fails if it finds one.
+The gateway keeps each line of the record for 400 days. A line that cannot be
+read goes with the next line that can.
+Access given again after its removal does not fail it, unless it was given
+again in the same second. It fails while a removal is owed. It cannot look for
+a suspension older than a year, because the admin log that shows when access
+was restored is kept for a year. With no removal recorded, it exits 0 and says
+that there was nothing to check. It prints counts and times only, and exits 1
+if a removal does not hold, so a restore drill can run it once the gateway has
+started:
 
 ```sh
 docker compose run --rm --no-deps auth -check-revocations
 ```
+
+It exits 3 when every removal in the record holds and only a gap in the record
+keeps it from passing. A gap is a line that is missing or cannot be read, or a
+removal that the gateway made and could not write to the record. The gateway
+cannot fill a gap by itself. Remove again by hand any access whose removal the
+record may have lost, then accept the gap:
+
+```sh
+docker compose run --rm --no-deps auth -accept-record-gap
+```
+
+`-accept-record-gap` prints each gap with the times of the lines on either side
+of it, then adds a sealed line to the record that names each gap and the time,
+and writes the same names to the database. The check then says when the gap was
+accepted, and passes. A gap that appears later fails the check again. So does
+an accepted gap after a restore of a backup from before it was accepted,
+because that backup lacks what you removed by hand. A restore whose record does
+not reach back to the backup also leaves a gap to accept. The command accepts nothing until the
+gateway has answered the restore, and it can be run while the gateway is
+running.
 
 #### Who is staff
 

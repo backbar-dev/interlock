@@ -9,6 +9,6 @@
   tests:
     - TestFailedRemovalIsNotRecorded
   find: |
-    		if e.Kind == KindCheckpoint || e.Kind == KindVoid || e.Lineage != v.Lineage || voided[key{e.Seq, e.Gen, e.Kind}] {
+    		if !slices.Contains([]string{KindCheckpoint, KindAccepted, KindUnrecorded, KindVoid}, e.Kind) && !voided[key{e.Lineage, e.Seq, e.Gen, e.Kind}] {
   replace: |
-    		if e.Kind == KindCheckpoint || e.Kind == KindVoid || e.Lineage != v.Lineage {
+    		if !slices.Contains([]string{KindCheckpoint, KindAccepted, KindUnrecorded, KindVoid}, e.Kind) {

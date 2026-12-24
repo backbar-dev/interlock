@@ -1,0 +1,15 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM733
+  control: "The check fails while the database holds a role, a list membership or another grant that was recorded as removed."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/inspect.go
+  package: ./internal/restoreguard
+  tests:
+    - TestCheckLooksForEveryKind
+    - TestRemovalNotReadAtTheAnswerFailsTheCheck
+  find: |
+    		chk.PasskeysPresent == 0 && chk.CardsActive == 0 && chk.GrantsHeld == 0 && chk.Owed == 0
+  replace: |
+    		chk.PasskeysPresent == 0 && chk.CardsActive == 0 && chk.Owed == 0

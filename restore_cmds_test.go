@@ -63,7 +63,7 @@ func TestAfterRestoreAndCheckRevocations(t *testing.T) {
 		return code, out.String() + errOut.String()
 	}
 	start()
-	if code, out := check(); code != 0 || !strings.Contains(out, restoreguard.MsgCheckHolds) {
+	if code, out := check(); code != 0 || !strings.Contains(out, restoreguard.MsgCheckNothing) {
 		t.Fatalf("a settled database: %d\n%s", code, out)
 	}
 	var out, errOut bytes.Buffer
@@ -73,9 +73,34 @@ func TestAfterRestoreAndCheckRevocations(t *testing.T) {
 	if code, out := check(); code != 1 || !strings.Contains(out, restoreguard.ReasonMarked) {
 		t.Fatalf("a marked database: %d\n%s", code, out)
 	}
+	accept := func() (int, string) {
+		var out, errOut bytes.Buffer
+		code := runAcceptRecordGap(&out, &errOut)
+		return code, out.String() + errOut.String()
+	}
+	if code, out := accept(); code != 1 || !strings.Contains(out, restoreguard.MsgAcceptPending) {
+		t.Fatalf("accepting before the start: %d\n%s", code, out)
+	}
 	start()
 	if code, out := check(); code != 0 || !strings.Contains(out, "last handled a restore") {
 		t.Fatalf("after the start: %d\n%s", code, out)
+	}
+
+	// A gap alone has a code of its own, until it is accepted.
+	f, err := os.OpenFile(filepath.Join(guard, "ledger", "revocations.jsonl"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.WriteString("{damaged\n")
+	f.Close()
+	if code, out := check(); code != exitRecordGap || !strings.Contains(out, "-accept-record-gap") {
+		t.Fatalf("with a damaged line: %d\n%s", code, out)
+	}
+	if code, out := accept(); code != 0 || !strings.Contains(out, "accepted a gap") {
+		t.Fatalf("accepting: %d\n%s", code, out)
+	}
+	if code, out := check(); code != 0 {
+		t.Fatalf("once accepted: %d\n%s", code, out)
 	}
 }
 

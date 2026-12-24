@@ -9,11 +9,11 @@
   tests:
     - TestVoidCancelsOnlyItsOwnIntent
   find: |
-    				voided[key{n, gen, e.Args[2]}] = true
+    				voided[key{e.Lineage, n, gen, e.Args[2]}] = true
   replace: |
-    				voided[key{n, gen, e.Args[2]}] = true
+    				voided[key{e.Lineage, n, gen, e.Args[2]}] = true
     				for _, x := range entries {
     					if x.Seq == n {
-    						voided[key{x.Seq, x.Gen, x.Kind}] = true
+    						voided[key{x.Lineage, x.Seq, x.Gen, x.Kind}] = true
     					}
     				}

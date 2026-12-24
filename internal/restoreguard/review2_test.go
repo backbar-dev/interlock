@@ -197,7 +197,7 @@ func TestUnrecordedRemovalIsMadeAndMarked(t *testing.T) {
 		t.Fatalf("a restore from before the unrecorded removal: %+v", v)
 	}
 	e.g.Settle(ctx, e.clock)
-	if r, _ := Inspect(e.dir, e.dbPath, nil); !strings.Contains(strings.Join(r.Lines, "\n"), "lacked a removal") {
+	if r, _ := Inspect(e.dir, e.dbPath, nil); !strings.Contains(strings.Join(r.Lines, "\n"), "may lack a removal") {
 		t.Errorf("Inspect did not report the incomplete record:\n%s", strings.Join(r.Lines, "\n"))
 	}
 }
@@ -332,7 +332,7 @@ func TestRenumberedLineDoesNotCloseAGap(t *testing.T) {
 		t.Fatal(err)
 	}
 	opened, bad := openEntries(raw, kr.Open)
-	if _, _, gap := reach(opened, raw, missing.Lineage); !gap || bad != 1 {
-		t.Fatalf("a renumbered line closed the gap (gap %v, %d refused)", gap, bad)
+	if s := spanOf(opened, raw, missing.Lineage); !s.gap || bad != 1 {
+		t.Fatalf("a renumbered line closed the gap (gap %v, %d refused)", s.gap, bad)
 	}
 }

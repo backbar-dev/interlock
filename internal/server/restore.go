@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/backbar-dev/interlock/internal/email"
 	"github.com/backbar-dev/interlock/internal/restoreguard"
+	"github.com/backbar-dev/interlock/internal/safego"
 	"github.com/backbar-dev/interlock/internal/session"
 	"github.com/backbar-dev/interlock/internal/store"
 )
@@ -55,6 +57,7 @@ func (s *Server) GuardRestores(ctx context.Context, g *restoreguard.Guard) error
 		if err := g.Settle(ctx, time.Time{}); err != nil {
 			slog.Error(restoreguard.LogWrite, "err", logErr(err))
 		}
+		s.makeOwedRemovals(ctx, g)
 		return nil
 	}
 	if err := s.respondToRestore(ctx, g, v, entries); err != nil {
@@ -63,7 +66,54 @@ func (s *Server) GuardRestores(ctx context.Context, g *restoreguard.Guard) error
 	if err := g.Settle(ctx, s.now()); err != nil {
 		slog.Error(restoreguard.LogWrite, "err", logErr(err))
 	}
+	// Only now, so that a start that stopped part-way through its answer
+	// sends nothing, and the next sends each administrator one email.
+	safego.Go("send restore notices", func() { s.sendRestoreNotices(context.Background()) })
 	return nil
+}
+
+// makeOwedRemovals makes the removals that a restore called for and that
+// could not be made then, and has them take effect as the restore did: the
+// cached role data is forgotten, and the sessions of a passkey or card taken
+// away, and of an address whose access or authenticator was, end first.
+func (s *Server) makeOwedRemovals(ctx context.Context, g *restoreguard.Guard) {
+	made, err := g.RetryOwed(ctx, func(o restoreguard.Owed, remove func() error) error {
+		var keys []string
+		var ends []func(*store.Session) bool
+		for _, id := range o.Passkeys {
+			keys = append(keys, passkeyKey(id))
+		}
+		for _, id := range o.Cards {
+			keys = append(keys, cardKey(id))
+		}
+		for _, k := range keys {
+			ends = append(ends, sessionsForKey(k))
+		}
+		switch o.Kind {
+		case restoreguard.KindSuspend, restoreguard.KindGuest, restoreguard.KindAuthenticator:
+			if len(o.Args) > 0 {
+				key := standingKey(o.Args[0])
+				keys, ends = append(keys, key), append(ends, matchPerson(key))
+			}
+		}
+		if len(keys) == 0 {
+			return remove()
+		}
+		return s.revokeAnd(ctx, keys, func(x *store.Session) bool {
+			return slices.ContainsFunc(ends, func(match func(*store.Session) bool) bool { return match(x) })
+		}, s.now(), remove)
+	})
+	if err != nil {
+		slog.Error(restoreguard.LogWrite, "err", logErr(err))
+	}
+	if len(made) == 0 {
+		return
+	}
+	s.forgetRoles()
+	s.markGroupsChanged(s.now())
+	for _, e := range made {
+		slog.Warn(restoreguard.LogOwed, "kind", logValue(e.Kind))
+	}
 }
 
 func (s *Server) respondToRestore(ctx context.Context, g *restoreguard.Guard, v restoreguard.Verdict, entries []restoreguard.Entry) error {
@@ -79,6 +129,9 @@ func (s *Server) respondToRestore(ctx context.Context, g *restoreguard.Guard, v 
 	slog.Warn(restoreguard.LogFound, "reason", v.Reason, "backup_at", backupAt, "record_reaches_back", v.Known)
 
 	rep := g.Replay(ctx, entries)
+	if rep.Unsaved != nil {
+		return rep.Unsaved
+	}
 	rep.UpTo = restoreguard.UpTo(entries, v)
 	s.forgetRoles()
 	s.markGroupsChanged(now)
@@ -109,11 +162,12 @@ func (s *Server) respondToRestore(ctx context.Context, g *restoreguard.Guard, v 
 	}); err != nil {
 		slog.Error("record admin event", "action", store.AdminActionRestoreDetected, "err", logErr(err))
 	}
+	var notices []store.RestoreNotice
 	for _, to := range s.cfg.AdminEmails {
-		msg := s.restoreEmail(to, v, backupAt, voided, rep, now)
-		s.sendNotice("restore notice to "+to, func(ctx context.Context) error { return s.sender.Send(ctx, msg) })
+		m := s.restoreEmail(to, v, backupAt, voided, rep, now)
+		notices = append(notices, store.RestoreNotice{Address: m.To, Subject: m.Subject, Text: m.Text, HTML: m.HTML})
 	}
-	return nil
+	return s.store.QueueRestoreNotices(ctx, notices, now)
 }
 
 // inWords is "one open invitation" or "four open invitations".
@@ -137,7 +191,7 @@ func (s *Server) restoreParas(v restoreguard.Verdict, backupAt time.Time, voided
 		p = append(p, fmt.Sprintf(restoreguard.MsgEmailBackupAfter, s.noticeStamp(backupAt)))
 	}
 	switch {
-	case !v.Known:
+	case !v.Known, v.Partial && v.ReachesTo.IsZero():
 		p = append(p, restoreguard.MsgEmailNoRecord)
 	case v.Partial:
 		// Only the removals up to where the record provably reaches; the
@@ -192,7 +246,23 @@ func (s *Server) restoreEmail(to string, v restoreguard.Verdict, backupAt time.T
 // database was replaced or marked under the running gateway, whose memory
 // no longer matches it: stop is called, and the gateway exits so that it is
 // started again and responds with nothing held over.
+//
+// The emails about a restore that have not been sent yet are tried from here
+// too, in a goroutine of their own, so that a slow mail server never holds
+// the check back.
 func (s *Server) StartRestoreWatch(ctx context.Context, g *restoreguard.Guard, stop func()) {
+	go func() {
+		t := time.NewTicker(restoreWatchEvery)
+		defer t.Stop()
+		for {
+			safego.Run("send restore notices", func() { s.sendRestoreNotices(ctx) })
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
 	go func() {
 		t := time.NewTicker(restoreWatchEvery)
 		defer t.Stop()
@@ -219,6 +289,8 @@ func (s *Server) StartRestoreWatch(ctx context.Context, g *restoreguard.Guard, s
 				// Read again, and judged, at the next tick.
 			case err != nil:
 				slog.Error(restoreguard.LogWrite, "err", logErr(err))
+			default:
+				s.makeOwedRemovals(ctx, g)
 			}
 		}
 	}()

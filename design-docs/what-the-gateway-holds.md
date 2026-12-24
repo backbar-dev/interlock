@@ -20,6 +20,9 @@ The gateway keeps everything in one database file. It holds no passwords.
 | Passkeys | Each passkey's public key, account ID, label, and the dates it was added and last used | Nothing further is needed, since a public key cannot sign anyone in | Until removed |
 | Groups | Each domain group's domains and organisation name, and each list's members and any feed it is filled from | Access to the admin pages | Until removed |
 | Suspensions | Each email address whose access is suspended (with any +tag removed), the sysadmin who suspended it and when | Access to the admin pages | Until a sysadmin restores access |
+| Emails about a restore | The address, wording and number of attempts of each email that has not been sent | Access to the admin pages | Until sent, and at most 30 days |
+| Removals still owed after a restore | Each removal that the gateway could not repeat, with the address, list, role or hash it names | Nothing further | Until the removal is made |
+| Accepted gaps in the record of removals | The name of each gap that an administrator accepted, and when | Nothing further is needed, since a name holds no personal details | Indefinitely |
 | Sessions | Each session's address, kind, lists, admin step, the passkey or card behind it, when it signed in, was renewed and was last used, its expiry, a summary of the browser, and a hash of its cookie's token | The hash, from which the cookie cannot be rebuilt | Until the session ends, and at most an hour past its expiry |
 | Sign-in log | Address, network address, browser, step and outcome of each attempt | Access to the admin pages | One year |
 | Access log | Address, tool and hour, one row for each combination | Access to the admin pages | One year |
@@ -57,7 +60,11 @@ of every removal of a passkey, card, authenticator, role or list membership,
 and of every suspension of an address's access.
 When the gateway finds that its database has been restored from a backup, it
 signs everyone out, cancels every code and open invitation, repeats the
-removals made since the backup, and emails the sysadmins. The record's
+removals made since the backup, and emails the sysadmins. If an email cannot
+be sent, the gateway keeps it and tries again for three days, and its Home page
+says that the email has not been sent. If the mail server takes the email three
+times without confirming it, the gateway stops trying, and its Home page says
+that it cannot tell whether the email arrived. The record's
 lines are sealed, and the platform copies them off the server with its logs,
 so that a rebuilt host can repeat them too; the email says how far the copy
 reached, and asks the sysadmins to repeat any removal made after then.

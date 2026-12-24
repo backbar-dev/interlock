@@ -127,10 +127,12 @@ func TestVoidCancelsOnlyItsOwnIntent(t *testing.T) {
 		{Lineage: "L", Seq: 5, Gen: 3, Kind: KindMember, Args: []string{"w", "a@example.com"}},
 		{Lineage: "L", Seq: 5, Gen: 4, Kind: KindPasskey, Args: []string{"cred"}},
 		{Lineage: "L", Seq: 6, Gen: 3, Kind: KindVoid, Args: []string{"5", "3", KindMember}},
+		{Lineage: "L", Seq: 7, Gen: 8, Kind: KindCard, Args: []string{"hash"}},
+		{Lineage: "M", Seq: 8, Gen: 8, Kind: KindVoid, Args: []string{"7", "8", KindCard}},
 	}
 	got := selectEntries(entries, Verdict{Known: true, Lineage: "L", All: true})
-	if len(got) != 1 || got[0].Kind != KindPasskey {
-		t.Errorf("selected %+v, want the passkey alone", got)
+	if len(got) != 2 || got[0].Kind != KindPasskey || got[1].Kind != KindCard {
+		t.Errorf("selected %+v, want the passkey, and the card whose number another lineage's void names", got)
 	}
 }
 

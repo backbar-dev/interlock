@@ -1,0 +1,17 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM738
+  control: "The email about a restore is kept until it has been sent, and tried again."
+  row: G87
+  asvs: V7.4.1
+  file: internal/server/restore_notices.go
+  package: ./internal/server
+  tests:
+    - TestRestoreNoticeIsKeptUntilSent
+    - TestHomeSaysARestoreNoticeWasNotSent
+  find: |
+    	if err == nil {
+    		return s.store.DropRestoreNotice(ctx, n.ID)
+  replace: |
+    	if true {
+    		return s.store.DropRestoreNotice(ctx, n.ID)

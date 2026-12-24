@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM769
+  control: "A gap is reported as the only problem only when it is."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/inspect.go
+  package: ./internal/restoreguard
+  tests:
+    - TestAcceptedGapHidesNoRemoval
+  find: |
+    	r.Holds, r.GapOnly = made && len(r.Gaps) == 0, made && len(r.Gaps) > 0
+  replace: |
+    	r.Holds, r.GapOnly = made && len(r.Gaps) == 0, len(r.Gaps) > 0

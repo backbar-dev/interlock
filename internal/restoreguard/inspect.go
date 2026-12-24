@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"time"
 
+	"github.com/backbar-dev/interlock/internal/config"
 	"github.com/backbar-dev/interlock/internal/store"
 )
 
@@ -15,6 +16,13 @@ import (
 type Report struct {
 	Lines []string
 	Holds bool
+	// Pending is set when the next start would take the database as restored.
+	Pending bool
+	// Gaps names the gaps in the record that nobody has accepted, and GapOnly
+	// is set when they alone keep Holds from being set.
+	Gaps    []string
+	GapOnly bool
+	gaps    []gap // the same
 }
 
 // Inspect is -check-revocations: it reads the guard directory and the
@@ -32,18 +40,14 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 	usable := dir != ""
 	var st *State
 	var entries, raw []Entry
-	bad := 0
+	var damaged []gap
 	if dir == "" {
 		add(MsgCheckNoDir)
 	} else {
 		err := CheckDir(dir)
 		if err == nil {
 			if st, err = readState(dir); err == nil {
-				if raw, bad, err = readLedger(dir); err == nil {
-					var unopened int
-					entries, unopened = openEntries(raw, open)
-					bad += unopened
-				}
+				raw, entries, damaged, err = readRecord(dir, open)
 			}
 		}
 		if err != nil {
@@ -55,7 +59,10 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 	}
 	var creds [][]byte
 	var cards []string
-	for _, e := range entries {
+	var others []store.RemovedGrant
+	recorded := standing(entries)
+	for _, e := range recorded {
+		others = append(others, removedGrants(e, open)...)
 		switch {
 		case e.Kind == KindPasskey && len(e.Args) == 1:
 			if id, err := base64.RawURLEncoding.DecodeString(e.Args[0]); err == nil {
@@ -65,7 +72,7 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 			cards = append(cards, e.Args[0])
 		}
 	}
-	chk, err := store.CheckRevocations(dbPath, creds, cards)
+	chk, err := store.CheckRevocations(dbPath, creds, cards, others)
 	if errors.Is(err, fs.ErrNotExist) {
 		add(MsgCheckNoDB, dbPath)
 		return r, nil
@@ -78,6 +85,7 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 		row = &chk.Row
 	}
 	v := judge(row, st, usable, false)
+	r.Pending = v.Restored
 	if v.Restored {
 		add(MsgCheckPending, v.Reason)
 	} else {
@@ -89,36 +97,51 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 		add(MsgCheckNever)
 	}
 	unapplied := 0
-	gaps := false
+	gaps := damaged
 	if len(entries) == 0 {
 		add(MsgCheckEmpty)
 	} else {
-		removals := 0
-		for _, e := range entries {
-			if e.Kind != KindCheckpoint && e.Kind != KindVoid {
-				removals++
-			}
-		}
 		// The count is of removals; the time is of the newest line,
 		// checkpoints included.
-		add(MsgCheckLedger, removals, stamp(time.Unix(entries[len(entries)-1].At, 0)))
+		add(MsgCheckLedger, len(recorded), stamp(time.Unix(entries[len(entries)-1].At, 0)))
 		// What a start would make again now, whether or not it would take
 		// the database as restored.
 		unapplied = len(selectEntries(entries, v))
 		add(MsgCheckUnapplied, unapplied)
-		if at, _, gap := reach(entries, raw, v.Lineage); v.Known && !at.IsZero() {
-			add(MsgCheckReaches, stamp(at))
-			if gap {
+		if s := spanOf(entries, raw, v.Lineage); v.Known && s.found {
+			add(MsgCheckReaches, stamp(time.Unix(s.last.At, 0)))
+			if s.gap {
 				add(MsgCheckGap)
-				gaps = true
+				gaps = append(gaps, s.missing...)
+			}
+			if s.lacksStart(v.From) || s.lostStart(time.Now()) {
+				add(MsgCheckGapStart)
+				gaps = append(gaps, missingLines(v.Lineage, 1, s.first.Seq-1, 0, s.first.At))
 			}
 		}
 	}
-	if bad > 0 {
-		add(MsgCheckSkipped, bad)
+	// A restore starts a new lineage on a new server, and the removals of the
+	// earlier ones are recorded under theirs.
+	earlier := false
+	for _, l := range lineagesOf(raw) {
+		if l == v.Lineage {
+			continue
+		}
+		s := spanOf(entries, raw, l)
+		if s.lostStart(time.Now()) {
+			s.missing = append(s.missing, missingLines(l, 1, s.first.Seq-1, 0, s.first.At))
+		}
+		gaps = append(gaps, s.missing...)
+		earlier = earlier || len(s.missing) > 0
 	}
-	// A removal made unrecorded, as the generation file or the database
-	// marks it: it fails the check while the database is at or before it.
+	if earlier {
+		add(MsgCheckGapEarlier)
+	}
+	if len(damaged) > 0 {
+		add(MsgCheckSkipped, len(damaged))
+	}
+	// A removal made unrecorded, as the ledger, the generation file or the
+	// database marks it, whatever generation the database has reached since.
 	var inc State
 	if st != nil {
 		inc = State{IncSince: st.IncSince, IncGen: st.IncGen}
@@ -131,23 +154,107 @@ func Inspect(dir, dbPath string, open func(string) (string, error)) (Report, err
 			inc.IncGen = row.IncompleteGen
 		}
 	}
-	incomplete := false
+	marks := unrecordedMarks(entries, inc)
+	for _, e := range entries {
+		if m, ok := unrecordedIn(e); ok && (inc.IncSince == 0 || m.IncSince < inc.IncSince) {
+			inc.IncSince = m.IncSince
+		}
+	}
 	if inc.IncSince != 0 {
 		add(MsgCheckIncomplete, stamp(time.Unix(inc.IncSince, 0)))
-		incomplete = row == nil || row.Gen <= inc.IncGen
+	}
+	gaps = append(gaps, marks...)
+	accepted, days := acceptedGaps(entries), map[int64]bool{}
+	for _, g := range gaps {
+		at, ok := accepted[g.name]
+		if !ok || !chk.Accepted[g.name] {
+			r.Gaps, r.gaps = append(r.Gaps, g.name), append(r.gaps, g)
+		} else if !days[at] {
+			days[at] = true
+			add(MsgCheckAccepted, stamp(time.Unix(at, 0)))
+		}
 	}
 	add(MsgCheckPasskeys, chk.PasskeysPresent)
 	add(MsgCheckCards, chk.CardsActive)
+	add(MsgCheckOthers, chk.GrantsHeld)
+	if chk.Owed > 0 {
+		add(MsgCheckOwed, chk.Owed)
+	}
 	// A line the keys given cannot open, or a gap in the numbers, fails
-	// the check as it makes the gateway's own start report a partial record.
-	r.Holds = (dir == "" || usable) && !v.Restored && unapplied == 0 && bad == 0 && !gaps && !incomplete &&
-		chk.PasskeysPresent == 0 && chk.CardsActive == 0
-	if r.Holds {
-		add(MsgCheckHolds)
-	} else {
+	// the check as it makes the gateway's own start report a partial record,
+	// until an administrator accepts it.
+	made := (dir == "" || usable) && !v.Restored && unapplied == 0 &&
+		chk.PasskeysPresent == 0 && chk.CardsActive == 0 && chk.GrantsHeld == 0 && chk.Owed == 0
+	r.Holds, r.GapOnly = made && len(r.Gaps) == 0, made && len(r.Gaps) > 0
+	switch {
+	case r.GapOnly:
+		add(MsgCheckGapOnly)
+	case !r.Holds:
 		add(MsgCheckFails)
+	case len(recorded) == 0:
+		add(MsgCheckNothing)
+	default:
+		add(MsgCheckHolds)
 	}
 	return r, nil
+}
+
+// removedGrants is what the removal e took away, for the check that the
+// database does not hold it. The generation alone does not prove that: an
+// entry the gateway could not read when it answered the restore was never
+// made again, and the minutes then carry the generation past it. What was
+// given again after the removal is not counted, by the time it was given.
+//
+// A kind a build registered (RegisterReplay) is not checked here, and
+// neither is a suspension older than the admin log keeps the entry that
+// would show it was lifted; both rest on the generation and on what is owed.
+func removedGrants(e Entry, open func(string) (string, error)) []store.RemovedGrant {
+	a := e.Args
+	grant := func(kind store.RemovedGrantKind, args ...string) []store.RemovedGrant {
+		return []store.RemovedGrant{{Kind: kind, Args: args, At: e.At}}
+	}
+	members := func(address string, lists []string) []store.RemovedGrant {
+		var out []store.RemovedGrant
+		for _, l := range lists {
+			out = append(out, grant(store.RemovedMember, l, address)...)
+		}
+		return out
+	}
+	switch {
+	case e.Kind == KindMember && len(a) == 2:
+		return grant(store.RemovedMember, a...)
+	case e.Kind == KindSync && len(a) > 1:
+		var out []store.RemovedGrant
+		for _, address := range a[1:] {
+			out = append(out, members(address, a[:1])...)
+		}
+		return out
+	case e.Kind == KindGuest && len(a) > 0:
+		return append(members(a[0], a[1:]), grant(store.RemovedPasskeysOf, a[0])...)
+	case e.Kind == KindGroup && len(a) == 1:
+		return grant(store.RemovedGroup, a...)
+	case e.Kind == KindInclude && len(a) == 2:
+		return grant(store.RemovedInclude, a...)
+	case e.Kind == KindDomain && len(a) == 2:
+		return grant(store.RemovedDomain, a...)
+	case e.Kind == KindReader && len(a) == 2:
+		return grant(store.RemovedReader, a...)
+	case e.Kind == KindRole && len(a) == 4:
+		return grant(store.RemovedRole, a...)
+	case e.Kind == KindRoleUntil && len(a) == 5:
+		return grant(store.RemovedRoleUntil, a...)
+	case e.Kind == KindSuspend && len(a) == 1 && time.Since(time.Unix(e.At, 0)) < config.AuditRetention:
+		return grant(store.RemovedStanding, a...)
+	case e.Kind == KindAuthenticator && len(a) == 2:
+		id := sealedID
+		if open != nil {
+			id = SecretIDWith(open)
+		}
+		g := grant(store.RemovedAuthenticator, a[0])
+		g[0].Same = func(sealed string) bool { return id(sealed) == a[1] }
+		return g
+	}
+	return nil
 }
 
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") }

@@ -1,0 +1,15 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM759
+  control: "A gateway that cannot keep the emails about a restore does not serve."
+  row: G87
+  asvs: V7.4.1
+  file: internal/server/restore.go
+  package: ./internal/server
+  tests:
+    - TestAnAnswerNotSavedIsGivenAgain
+  find: |
+    	return s.store.QueueRestoreNotices(ctx, notices, now)
+  replace: |
+    	_ = s.store.QueueRestoreNotices(ctx, notices, now)
+    	return nil

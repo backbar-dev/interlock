@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM770
+  control: "Removals are made again and settled past, though the record has a gap."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/replay.go
+  package: ./internal/restoreguard
+  tests:
+    - TestGapAloneIsLeftToFail
+  find: |
+    	g.madeTo = madeTo
+  replace: |
+    	_ = madeTo

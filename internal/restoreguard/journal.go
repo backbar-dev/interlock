@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -36,6 +37,13 @@ const (
 	// KindVoid voids the intent line whose number it names: the removal it
 	// announced failed.
 	KindVoid = "void"
+	// KindAccepted records that an administrator accepted the gaps it names
+	// (AcceptGap): the check passes over those, and over no other.
+	KindAccepted = "accepted"
+	// KindUnrecorded is the mark of an incomplete record (State.IncSince,
+	// IncGen), written before the next line that can be, so that a copy of
+	// the ledger says it too.
+	KindUnrecorded = "unrecorded"
 )
 
 // Entry is one recorded removal, or a checkpoint: a line of the ledger.
@@ -149,8 +157,8 @@ func readLedger(dir string) ([]Entry, int, error) {
 		if len(line) == 0 {
 			continue
 		}
-		var e Entry
-		if err := json.Unmarshal(line, &e); err != nil || (e.Kind == "" && e.Sealed == "") {
+		e, ok := parseLine(line)
+		if !ok {
 			bad++
 			continue
 		}
@@ -159,7 +167,8 @@ func readLedger(dir string) ([]Entry, int, error) {
 	return out, bad, nil
 }
 
-// appendLedger appends e and waits for it to reach the disk.
+// appendLedger appends e and waits for it to reach the disk. A file that does
+// not end a line has one ended first, so that e has a line of its own.
 func appendLedger(dir string, e Entry) error {
 	line, err := json.Marshal(e)
 	if err != nil {
@@ -168,11 +177,23 @@ func appendLedger(dir string, e Entry) error {
 	if err := os.MkdirAll(filepath.Join(dir, ledgerDir), 0o700); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(ledgerPath(dir), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	f, err := os.OpenFile(ledgerPath(dir), os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
 	}
-	if _, err := f.Write(append(line, '\n')); err != nil {
+	line = append(line, '\n')
+	fi, err := f.Stat()
+	if err == nil && fi.Size() > 0 {
+		last := make([]byte, 1)
+		if _, err = f.ReadAt(last, fi.Size()-1); err == nil && last[0] != '\n' {
+			line = append([]byte{'\n'}, line...)
+		}
+	}
+	if err != nil {
+		f.Close()
+		return err
+	}
+	if _, err := f.Write(line); err != nil {
 		f.Close()
 		return err
 	}
@@ -183,32 +204,68 @@ func appendLedger(dir string, e Entry) error {
 	return f.Close()
 }
 
-// pruneLedger drops the entries older than ledgerKeep, and the lines that
-// cannot be read, rewriting the file only when there is something to drop.
+// pruneLedger drops the entries older than ledgerKeep from the start of each
+// lineage, rewriting the file only when there is something to drop. The
+// newest of them is kept while a later line is, so that a lineage that does
+// not begin at its first line begins at one older than ledgerKeep, unless
+// lines have been lost (span). A line that cannot be read has no date, so it
+// is dropped with the next line that can.
 func pruneLedger(dir string, now time.Time) error {
-	entries, bad, err := readLedger(dir)
+	data, err := os.ReadFile(ledgerPath(dir))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
 	cut := now.Add(-ledgerKeep).Unix()
-	kept := entries[:0:0]
-	for _, e := range entries {
+	lines := bytes.SplitAfter(data, []byte("\n"))
+	// Where each lineage is kept from: the line of it before its first line
+	// to keep, so that dates out of order leave no gap.
+	from, before := map[string]int{}, map[string]int{}
+	for i, line := range lines {
+		e, ok := parseLine(line)
+		if !ok {
+			continue
+		}
 		if e.At >= cut {
-			kept = append(kept, e)
+			if _, found := from[e.Lineage]; !found {
+				from[e.Lineage] = i
+				if b, older := before[e.Lineage]; older {
+					from[e.Lineage] = b
+				}
+			}
+		}
+		before[e.Lineage] = i
+	}
+	var kept [][]byte
+	dropped, keep := false, true
+	for i, line := range slices.Backward(lines) {
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		if e, ok := parseLine(line); ok {
+			at, found := from[e.Lineage]
+			keep = found && i >= at
+		}
+		if keep {
+			kept = append(kept, line)
+		} else {
+			dropped = true
 		}
 	}
-	if len(kept) == len(entries) && bad == 0 {
+	if !dropped {
 		return nil
 	}
-	var b bytes.Buffer
-	for _, e := range kept {
-		line, err := json.Marshal(e)
-		if err != nil {
-			return err
-		}
-		b.Write(append(line, '\n'))
-	}
-	return writeAtomic(filepath.Join(dir, ledgerDir), ledgerFile, b.Bytes())
+	slices.Reverse(kept)
+	return writeAtomic(filepath.Join(dir, ledgerDir), ledgerFile, bytes.Join(kept, nil))
+}
+
+// parseLine reads one line of the ledger.
+func parseLine(line []byte) (Entry, bool) {
+	var e Entry
+	err := json.Unmarshal(line, &e)
+	return e, err == nil && (e.Kind != "" || e.Sealed != "")
 }
 
 // writeAtomic replaces dir/name with data: a crash leaves the old file or the

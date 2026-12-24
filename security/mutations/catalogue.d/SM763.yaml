@@ -1,0 +1,16 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM763
+  control: "The check fails on a removal made unrecorded until an administrator accepts it."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/inspect.go
+  package: ./internal/restoreguard
+  tests:
+    - TestUnrecordedRemovalFailsTheCheckUntilAccepted
+  find: |
+    	gaps = append(gaps, marks...)
+  replace: |
+    	if row == nil || row.Gen <= inc.IncGen {
+    		gaps = append(gaps, marks...)
+    	}

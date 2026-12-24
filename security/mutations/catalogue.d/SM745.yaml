@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM745
+  control: "The check finds that a lineage lacks its first lines."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestFirstLinesLostLater
+  find: |
+    	return s.found && s.first.Seq > 1 && s.first.At >= now.Add(-ledgerKeep).Unix()
+  replace: |
+    	return s.found && s.first.Seq < 1 && s.first.At >= now.Add(-ledgerKeep).Unix()

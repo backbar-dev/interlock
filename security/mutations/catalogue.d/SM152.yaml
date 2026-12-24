@@ -9,9 +9,9 @@
   tests:
     - TestUnrecordedRemovalIsMadeAndMarked
   find: |
-    		g.markIncompleteLocked(ctx, gen)
+    		_ = g.markIncompleteLocked(ctx, g.now(), gen)
     	}
   replace: |
-    		g.markIncompleteLocked(ctx, gen)
+    		_ = g.markIncompleteLocked(ctx, g.now(), gen)
     		return errors.New("unrecorded")
     	}

@@ -9,6 +9,6 @@
   tests:
     - TestBadLinesMakeTheRecordPartial
   find: |
-    	r.Holds = (dir == "" || usable) && !v.Restored && unapplied == 0 && bad == 0 && !gaps &&
+    	gaps := damaged
   replace: |
-    	r.Holds = (dir == "" || usable) && !v.Restored && unapplied == 0 && !gaps &&
+    	gaps := damaged[:0]

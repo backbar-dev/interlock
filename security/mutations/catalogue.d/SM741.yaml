@@ -1,0 +1,15 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM741
+  control: "A message the mail server has accepted counts as sent, whatever it does with QUIT."
+  row: G87
+  asvs: V7.4.1
+  file: internal/email/smtp.go
+  package: ./internal/email
+  tests:
+    - TestSendEndsWhenTheRelayHasTheMessage
+  find: |
+    	_ = client.Quit()
+    	return nil
+  replace: |
+    	return client.Quit()

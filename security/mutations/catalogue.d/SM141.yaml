@@ -9,7 +9,7 @@
   tests:
     - TestFailedRemovalIsNotRecorded
   find: |
-    		g.voidLocked(written)
+    		g.voidLocked(ctx, written)
     		if partial == nil || partial.Err != nil {
   replace: |
     		_ = written

@@ -68,7 +68,7 @@ func (s *SQLite) openSchema() error {
 		return err
 	}
 	// Tables added after the baseline, made at every open (totpSetupSchema).
-	if _, err := tx.Exec(totpSetupSchema + endedSessionSchema + wrongCodeDaySchema + resealSchema + keyCheckSchema + newBrowserSchema + accessReviewSchema + scanLogoSchema + restoreGuardSchema + passkeySetupSchema + suspensionSchema + sessionAddressSchema); err != nil {
+	if _, err := tx.Exec(totpSetupSchema + endedSessionSchema + wrongCodeDaySchema + resealSchema + keyCheckSchema + newBrowserSchema + accessReviewSchema + scanLogoSchema + restoreGuardSchema + restoreNoticeSchema + passkeySetupSchema + suspensionSchema + sessionAddressSchema); err != nil {
 		return err
 	}
 	// Older versions wrote marks before deletion. Discard only marks

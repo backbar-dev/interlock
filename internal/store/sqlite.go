@@ -41,9 +41,12 @@ func fileURI(path string) string {
 	return "file:" + strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23").Replace(path)
 }
 
-// openDB opens the database file with the service's settings.
+// openDB opens the database file with the service's settings. A transaction
+// takes the write lock as it begins: SQLite waits busy_timeout for a lock
+// there, but refuses at once when a transaction that has read asks for it,
+// which is what opening the store beside a gateway that is writing did.
 func openDB(path string) (*sql.DB, error) {
-	dsn := fileURI(path) + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
+	dsn := fileURI(path) + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_txlock=immediate"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err

@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM746
+  control: "A restore finds that the record lacks its first lines."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/guard.go
+  package: ./internal/restoreguard
+  tests:
+    - TestMissingStartIsPartial
+  find: |
+    	g.lost = run.lacksStart(v.From)
+  replace: |
+    	g.lost = run.lacksStart(v.From) && run.gap

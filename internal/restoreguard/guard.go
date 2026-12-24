@@ -26,8 +26,10 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,6 +49,12 @@ type DB interface {
 	Created() bool
 	VoidOutstanding(ctx context.Context, now time.Time) (store.Voided, error)
 	MarkIncomplete(ctx context.Context, at time.Time, gen int64) error
+	OwedRemovals(ctx context.Context) ([]string, error)
+	SetOwedRemovals(ctx context.Context, owed []string) error
+	ClearIncomplete(ctx context.Context) error
+	AcceptGaps(ctx context.Context, names []string, at time.Time) error
+	AcceptedGaps(ctx context.Context) (map[string]bool, error)
+	HoldsRemoved(ctx context.Context, g store.RemovedGrant) (bool, error)
 }
 
 // State is the guard's copy outside the backups.
@@ -145,24 +153,9 @@ func selectEntries(entries []Entry, v Verdict) []Entry {
 	if !v.Known {
 		return nil
 	}
-	// A void names its intent by number, generation and kind.
-	type key struct {
-		seq, gen int64
-		kind     string
-	}
-	voided := map[key]bool{}
-	for _, e := range entries {
-		if e.Kind == KindVoid && e.Lineage == v.Lineage && len(e.Args) == 3 {
-			n, err1 := strconv.ParseInt(e.Args[0], 10, 64)
-			gen, err2 := strconv.ParseInt(e.Args[1], 10, 64)
-			if err1 == nil && err2 == nil {
-				voided[key{n, gen, e.Args[2]}] = true
-			}
-		}
-	}
 	var out []Entry
-	for _, e := range entries {
-		if e.Kind == KindCheckpoint || e.Kind == KindVoid || e.Lineage != v.Lineage || voided[key{e.Seq, e.Gen, e.Kind}] {
+	for _, e := range standing(entries) {
+		if e.Lineage != v.Lineage {
 			continue
 		}
 		switch {
@@ -177,39 +170,111 @@ func selectEntries(entries []Entry, v Verdict) []Entry {
 	return out
 }
 
-// reach is how far the ledger provably reaches for lineage: the time of
-// the last line of the unbroken run of its numbers from the lowest one
-// opened, and whether a line is missing or unreadable after it (a number
-// that the opened lines skip, or one an unopened line carries in clear).
-func reach(opened, raw []Entry, lineage string) (time.Time, int64, bool) {
+// standing keeps the removals that were made: not the checkpoints, the
+// accepted gaps and the marks of an incomplete record, nor the intents a void
+// line of their own lineage says failed.
+func standing(entries []Entry) []Entry {
+	// A void names its intent by number, generation and kind.
+	type key struct {
+		lineage  string
+		seq, gen int64
+		kind     string
+	}
+	voided := map[key]bool{}
+	for _, e := range entries {
+		if e.Kind == KindVoid && len(e.Args) == 3 {
+			n, err1 := strconv.ParseInt(e.Args[0], 10, 64)
+			gen, err2 := strconv.ParseInt(e.Args[1], 10, 64)
+			if err1 == nil && err2 == nil {
+				voided[key{e.Lineage, n, gen, e.Args[2]}] = true
+			}
+		}
+	}
+	var out []Entry
+	for _, e := range entries {
+		if !slices.Contains([]string{KindCheckpoint, KindAccepted, KindUnrecorded, KindVoid}, e.Kind) && !voided[key{e.Lineage, e.Seq, e.Gen, e.Kind}] {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// span is what the ledger holds of one lineage: the first line opened, the
+// last of the unbroken run of numbers from it, and whether a line is missing
+// or unreadable after that (a number that the opened lines skip, or one an
+// unopened line carries in clear). missing names each run of such numbers.
+type span struct {
+	first, last Entry
+	found, gap  bool
+	missing     []gap
+}
+
+func spanOf(opened, raw []Entry, lineage string) span {
 	have := map[int64]Entry{}
-	lowest := int64(-1)
+	var s span
 	for _, e := range opened {
 		if e.Lineage != lineage || e.Seq <= 0 {
 			continue
 		}
 		have[e.Seq] = e
-		if lowest < 0 || e.Seq < lowest {
-			lowest = e.Seq
+		if !s.found || e.Seq < s.first.Seq {
+			s.first, s.found = e, true
 		}
 	}
-	if lowest < 0 {
-		return time.Time{}, 0, false
+	if !s.found {
+		return s
 	}
-	last := lowest
+	s.last = s.first
 	for {
-		if _, ok := have[last+1]; !ok {
+		next, ok := have[s.last.Seq+1]
+		if !ok {
 			break
 		}
-		last++
+		s.last = next
 	}
-	highest := last
-	for _, e := range append(append([]Entry{}, opened...), raw...) {
-		if e.Lineage == lineage && e.Seq > highest {
-			highest = e.Seq
+	numbers := slices.Sorted(maps.Keys(have))
+	top := s.last.Seq
+	for _, e := range raw {
+		if e.Lineage == lineage {
+			top = max(top, e.Seq)
 		}
 	}
-	return time.Unix(have[last].At, 0), last, highest > last
+	for i, n := range numbers {
+		if i > 0 && n > numbers[i-1]+1 {
+			s.missing = append(s.missing, missingLines(lineage, numbers[i-1]+1, n-1, have[numbers[i-1]].At, have[n].At))
+		}
+	}
+	if n := numbers[len(numbers)-1]; top > n {
+		s.missing = append(s.missing, missingLines(lineage, n+1, top, have[n].At, 0))
+	}
+	s.gap = len(s.missing) > 0
+	return s
+}
+
+// lacksStart reports whether lines before the first may be missing that a
+// database at generation from needs: a lineage begins with line 1, at or
+// before every generation its database has had, and a pruned one with a line
+// older than from (0: not known).
+func (s span) lacksStart(from int64) bool {
+	return s.found && (from > 0 && s.first.Gen > from || s.first.Seq > 1 && s.first.Gen >= from)
+}
+
+// lostStart reports whether the first lines are missing though they were too
+// young to be pruned: Prune leaves one line older than ledgerKeep before the
+// lines it keeps.
+func (s span) lostStart(now time.Time) bool {
+	return s.found && s.first.Seq > 1 && s.first.At >= now.Add(-ledgerKeep).Unix()
+}
+
+// lineagesOf are the lineages the lines belong to, in order.
+func lineagesOf(raw []Entry) []string {
+	var out []string
+	for _, e := range raw {
+		if !slices.Contains(out, e.Lineage) {
+			out = append(out, e.Lineage)
+		}
+	}
+	return out
 }
 
 // UpTo counts the entries a partial record reaches to: those numbered no
@@ -252,6 +317,12 @@ type Guard struct {
 	lastSeq    map[string]int64
 	cachedSize int64
 	cachedMod  time.Time
+	// top is the highest number this process has written for each lineage. The
+	// numbers go on from there, so that lines lost from the ledger's end
+	// leave a gap.
+	top map[string]int64
+	// noted names the mark of an incomplete record that the ledger holds.
+	noted string
 
 	// mu is held across a removal and its entry (Revoke), and by every
 	// move of the generation, so none comes between them.
@@ -259,6 +330,18 @@ type Guard struct {
 	st    *State                 // the directory's copy; nil when empty or unusable
 	row   *store.RestoreGuardRow // the database's row as last read or written
 	stale bool                   // the directory lags the database by one write
+	// madeTo is the highest generation, for each lineage, of the entries
+	// Replay has gone through since Check: Settle moves past them.
+	madeTo map[string]int64
+	// kept is set once this directory's ledger is known to have held a line,
+	// so that one found empty has been lost.
+	kept bool
+	// restored is set by Check when it took the database as restored, and
+	// lost when the ledger does not reach back to the backup, whose time is
+	// about lostSince: Settle then marks the record incomplete.
+	restored  bool
+	lost      bool
+	lostSince time.Time
 }
 
 // RequireMountPoint refuses a RESTORE_GUARD_DIR that is not a mount point of
@@ -427,13 +510,15 @@ var fileLockWait = 10 * time.Second
 // keys are set, and appends it, synced. The caller holds the file lock, so
 // the number is the next whichever process writes. The highest numbers are
 // cached, and the file is read again only when its size or time has changed
-// since this guard last saw it. It returns the number given.
-func (g *Guard) appendLocked(e Entry) (int64, error) {
+// since this guard last saw it. A ledger that held lines and now holds none
+// has been lost, which marks the record incomplete. A mark that the ledger
+// does not hold is written first. It returns the number given.
+func (g *Guard) appendLocked(ctx context.Context, e Entry) (int64, error) {
 	path := ledgerPath(g.dir)
 	fi, err := os.Stat(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		g.lastSeq, g.cachedSize, g.cachedMod = map[string]int64{}, 0, time.Time{}
+		g.lastSeq, g.cachedSize, g.cachedMod, g.noted = map[string]int64{}, 0, time.Time{}, ""
 	case err != nil:
 		return 0, err
 	case g.lastSeq == nil || fi.Size() != g.cachedSize || !fi.ModTime().Equal(g.cachedMod):
@@ -441,14 +526,55 @@ func (g *Guard) appendLocked(e Entry) (int64, error) {
 		if err != nil {
 			return 0, err
 		}
-		g.lastSeq = map[string]int64{}
+		g.lastSeq, g.noted = map[string]int64{}, ""
 		for _, x := range raw {
 			if x.Seq > g.lastSeq[x.Lineage] {
 				g.lastSeq[x.Lineage] = x.Seq
 			}
 		}
 	}
-	e.Seq = g.lastSeq[e.Lineage] + 1
+	if g.kept && len(g.lastSeq) == 0 {
+		slog.Error(LogLost)
+		_ = g.markIncompleteLocked(ctx, g.now(), e.Gen)
+	}
+	if err := g.noteIncompleteLocked(e.Lineage, e.Gen); err != nil {
+		return 0, err
+	}
+	return g.appendNext(e)
+}
+
+// noteIncompleteLocked writes the mark of an incomplete record to the ledger,
+// unless the ledger holds it or its acceptance already.
+func (g *Guard) noteIncompleteLocked(lineage string, gen int64) error {
+	name := unrecordedGap(g.inc)
+	if g.inc.IncSince == 0 || g.noted == name {
+		return nil
+	}
+	entries, _, _, err := g.ledger()
+	if err != nil {
+		return err
+	}
+	_, held := acceptedGaps(entries)[name]
+	for _, e := range entries {
+		inc, ok := unrecordedIn(e)
+		held = held || ok && unrecordedGap(inc) == name
+	}
+	if !held {
+		if _, err := g.appendNext(Entry{Lineage: lineage, Gen: gen, At: g.now().Unix(), Kind: KindUnrecorded,
+			Args: []string{strconv.FormatInt(g.inc.IncSince, 10), strconv.FormatInt(g.inc.IncGen, 10)}}); err != nil {
+			return err
+		}
+	}
+	g.noted = name
+	return nil
+}
+
+// appendNext gives e the next number, and appends it.
+func (g *Guard) appendNext(e Entry) (int64, error) {
+	if g.top[e.Lineage] > g.lastSeq[e.Lineage] {
+		slog.Error(LogShort)
+	}
+	e.Seq = max(g.lastSeq[e.Lineage], g.top[e.Lineage]) + 1
 	seq := e.Seq
 	if g.seal != nil {
 		var err error
@@ -460,8 +586,11 @@ func (g *Guard) appendLocked(e Entry) (int64, error) {
 		g.lastSeq = nil
 		return 0, err
 	}
-	g.lastSeq[e.Lineage] = seq
-	if fi, err := os.Stat(path); err == nil {
+	if g.top == nil {
+		g.top = map[string]int64{}
+	}
+	g.lastSeq[e.Lineage], g.top[e.Lineage], g.kept = seq, seq, true
+	if fi, err := os.Stat(ledgerPath(g.dir)); err == nil {
 		g.cachedSize, g.cachedMod = fi.Size(), fi.ModTime()
 	} else {
 		g.lastSeq = nil
@@ -475,12 +604,12 @@ const checkpointEvery = time.Hour
 
 // checkpointLocked writes a checkpoint at the database's guard, which tells
 // a rebuilt host how far a copy of the ledger reaches.
-func (g *Guard) checkpointLocked() {
+func (g *Guard) checkpointLocked(ctx context.Context) {
 	if !g.usable() || g.row == nil || g.row.Lineage == "" {
 		return
 	}
 	now := g.now()
-	if _, err := g.appendLocked(Entry{Lineage: g.row.Lineage, Gen: g.row.Gen, At: now.Unix(), Kind: KindCheckpoint}); err != nil {
+	if _, err := g.appendLocked(ctx, Entry{Lineage: g.row.Lineage, Gen: g.row.Gen, At: now.Unix(), Kind: KindCheckpoint}); err != nil {
 		slog.Error(LogRecord, "kind", KindCheckpoint, "err", logsafe.Err(err))
 		return
 	}
@@ -551,6 +680,7 @@ func Open(dir string, db DB, now func() time.Time) *Guard {
 	g.st = st
 	if st != nil {
 		g.inc = State{IncSince: st.IncSince, IncGen: st.IncGen}
+		g.kept = st.Gen > 0
 	}
 	return g
 }
@@ -558,7 +688,7 @@ func Open(dir string, db DB, now func() time.Time) *Guard {
 func (g *Guard) usable() bool { return g.dir != "" && g.dirErr == nil }
 
 // Prune drops the ledger's entries older than ledgerKeep. Only the gateway's
-// start calls it: a command run beside a running gateway must not rewrite a
+// start calls it, once it has answered a restore: a command run beside a running gateway must not rewrite a
 // file the gateway appends to.
 func (g *Guard) Prune() {
 	if !g.usable() {
@@ -580,6 +710,7 @@ func (g *Guard) LoadRow(ctx context.Context) error {
 	defer g.mu.Unlock()
 	row, err := g.readRow(ctx)
 	g.row = row
+	g.mergeIncomplete(row)
 	return err
 }
 
@@ -659,11 +790,13 @@ func (g *Guard) Check(ctx context.Context) (Verdict, []Entry, error) {
 		return Verdict{}, nil, err
 	}
 	g.row = row
+	g.madeTo, g.restored, g.lost = nil, false, false
 	g.mergeIncomplete(row)
 	v := judge(row, g.st, g.usable(), g.db.Created())
 	if !v.Restored || !g.usable() {
 		return v, nil, nil
 	}
+	g.lost, g.lostSince = true, v.BackupAt
 	entries, raw, bad, err := g.ledger()
 	if err != nil {
 		// The ledger cannot be read, so it does not reach back.
@@ -671,8 +804,15 @@ func (g *Guard) Check(ctx context.Context) (Verdict, []Entry, error) {
 		v.Known = false
 		return v, nil, nil
 	}
+	g.restored = true
 	if bad > 0 {
 		slog.Warn(LogSkipped, "lines", bad)
+	}
+	for _, e := range entries {
+		// The next mark is then never named as one that this ledger holds.
+		if inc, ok := unrecordedIn(e); ok {
+			g.mergeMark(inc)
+		}
 	}
 	v = g.scope(ctx, v, row, entries, raw, bad)
 	return v, selectEntries(entries, v), nil
@@ -688,7 +828,8 @@ func (g *Guard) Check(ctx context.Context) (Verdict, []Entry, error) {
 // holds none. It is partial (the email says how far it reached, and never
 // that nothing was removed) when it came from elsewhere (another lineage
 // than the directory's own), when a line is missing or unreadable, or when
-// any line could not be read or opened.
+// any line could not be read or opened. A record that lacks its first lines
+// reaches no further than the backup.
 func (g *Guard) scope(ctx context.Context, v Verdict, row *store.RestoreGuardRow, entries, raw []Entry, bad int) Verdict {
 	if !v.Known && (row == nil || row.Lineage == "") {
 		lineages := map[string]bool{}
@@ -704,12 +845,27 @@ func (g *Guard) scope(ctx context.Context, v Verdict, row *store.RestoreGuardRow
 	if !v.Known {
 		return v
 	}
-	at, last, gap := reach(entries, raw, v.Lineage)
-	if at.IsZero() {
+	run := spanOf(entries, raw, v.Lineage)
+	if !run.found {
 		v.Known = false
 		return v
 	}
-	v.ReachesTo, v.ReachSeq = at, last
+	v.ReachesTo, v.ReachSeq = time.Unix(run.last.At, 0), run.last.Seq
+	gap := run.gap
+	g.lost = run.lacksStart(v.From)
+	if g.lost {
+		gap = true
+		// Nothing says how much of the time after the backup is lost.
+		v.ReachSeq = run.first.Seq - 1
+		switch ev, err := g.db.ListAdminEvents(ctx, 1, 0); {
+		case !v.BackupAt.IsZero():
+			v.ReachesTo = v.BackupAt
+		case err == nil && len(ev) == 1:
+			v.ReachesTo = ev[0].CreatedAt
+		default:
+			v.ReachesTo = time.Time{} // not known: the email says so
+		}
+	}
 	v.Partial = g.st == nil || g.st.Lineage != v.Lineage || !v.Since.IsZero() || gap || bad > 0
 	// A removal made unrecorded at or after the restored database's
 	// generation: the record reaches no further than the first such.
@@ -729,34 +885,41 @@ func (g *Guard) mergeIncomplete(row *store.RestoreGuardRow) {
 	if row == nil || row.IncompleteSince.IsZero() {
 		return
 	}
-	if since := row.IncompleteSince.Unix(); g.inc.IncSince == 0 || since < g.inc.IncSince {
-		g.inc.IncSince = since
-	}
-	if row.IncompleteGen > g.inc.IncGen {
-		g.inc.IncGen = row.IncompleteGen
-	}
+	g.mergeMark(State{IncSince: row.IncompleteSince.Unix(), IncGen: row.IncompleteGen})
 }
 
-// markIncompleteLocked records that a removal was made at gen that the
-// ledger could not record: in the directory's generation file when it can
-// be written, which a restore does not reach, and in the database, which
-// can be written when the directory cannot. Each failure is logged.
-func (g *Guard) markIncompleteLocked(ctx context.Context, gen int64) {
-	now := g.now()
+func (g *Guard) mergeMark(m State) {
+	if g.inc.IncSince == 0 || m.IncSince < g.inc.IncSince {
+		g.inc.IncSince = m.IncSince
+	}
+	g.inc.IncGen = max(g.inc.IncGen, m.IncGen)
+}
+
+// markIncompleteLocked records that the ledger lacks, or may lack, a removal
+// made since then, at gen at the latest: in the directory's generation file
+// when it can be written, which a restore does not reach, and in the
+// database, which can be written when the directory cannot. The ledger's next line is
+// preceded by the mark (noteIncompleteLocked). Each failure is logged. The
+// generation marked always rises, on a new lineage too, so that an accepted
+// mark (AcceptGap) is never taken for a later one.
+func (g *Guard) markIncompleteLocked(ctx context.Context, since time.Time, gen int64) error {
+	if row, err := g.readRow(ctx); err == nil {
+		g.mergeIncomplete(row)
+	}
 	if g.inc.IncSince == 0 {
-		g.inc.IncSince = now.Unix()
+		g.inc.IncSince = since.Unix()
 	}
-	if gen > g.inc.IncGen {
-		g.inc.IncGen = gen
-	}
+	g.inc.IncGen = max(g.inc.IncGen+1, gen)
 	if g.usable() && g.st != nil {
 		if err := g.writeStateLocked(*g.st); err != nil {
 			slog.Error(LogIncomplete, "err", logsafe.Err(err))
 		}
 	}
-	if err := g.db.MarkIncomplete(ctx, now, gen); err != nil {
+	err := g.db.MarkIncomplete(ctx, since, g.inc.IncGen)
+	if err != nil {
 		slog.Error(LogIncomplete, "err", logsafe.Err(err))
 	}
+	return err
 }
 
 // Incomplete is when the record of removals became incomplete, and the
@@ -779,6 +942,18 @@ func (g *Guard) Incomplete() (time.Time, int64) {
 // directory that cannot be written, never leaves a database with a guard
 // over an empty directory: that is the sign of a rebuilt host. If that
 // first write fails, the database is left as it was.
+//
+// After a restore, the generation also moves past every entry Replay went
+// through. A new host's directory starts at the backup's generation, and the
+// ledger put back holds higher ones; without this, those entries would read
+// as not yet applied, and would be made again over later changes, until the
+// minutes had caught up with them. A higher generation cannot hide a later
+// restore: a restore is a database behind the directory, and this only moves
+// the directory further ahead of every backup taken before. A line that was
+// missing or could not be read fails the check by itself (Inspect), however
+// far the generation has moved. A ledger that does not reach back to the
+// backup shows no gap once the generation has moved on, so the record is
+// marked incomplete first.
 func (g *Guard) Settle(ctx context.Context, restoredAt time.Time) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -810,6 +985,25 @@ func (g *Guard) Settle(ctx context.Context, restoredAt time.Time) error {
 	if old != nil && old.Lineage == st.Lineage && old.Gen > st.Gen {
 		st.Gen = old.Gen
 	}
+	if g.lost {
+		since := g.lostSince
+		if since.IsZero() {
+			since = g.now()
+		}
+		if err := g.markIncompleteLocked(ctx, since, st.Gen); err != nil {
+			return err
+		}
+		g.lost = false
+		if old == nil {
+			// The mark has made the database's row.
+			var err error
+			if old, err = g.readRow(ctx); err != nil {
+				return err
+			}
+		}
+	}
+	g.forgetAccepted(ctx)
+	made := g.madeTo[st.Lineage]
 	if g.st == nil {
 		if err := writeStateFile(g.dir, st); err != nil {
 			// The database keeps its guard, but a marker is cleared and a
@@ -825,13 +1019,13 @@ func (g *Guard) Settle(ctx context.Context, restoredAt time.Time) error {
 		first := st
 		g.st = &first
 	}
-	st.Gen++
+	st.Gen = max(st.Gen, made) + 1
 	next.Lineage, next.Gen, next.At = st.Lineage, st.Gen, g.now()
 	if err := g.swap(ctx, old, next); err != nil {
 		return err
 	}
 	err := g.writeStateLocked(st)
-	g.checkpointLocked()
+	g.checkpointLocked(ctx)
 	return err
 }
 
@@ -877,6 +1071,12 @@ func (g *Guard) advanceLocked(ctx context.Context) error {
 	if !g.usable() || g.row == nil || g.row.Lineage == "" {
 		return nil
 	}
+	// A restored database keeps the generation of its backup until the
+	// restore has been answered, whether a command beside the gateway or an
+	// orderly stop asks: it is what the removals to make again are chosen by.
+	if !g.stale && judge(g.row, g.st, true, false).Restored {
+		return nil
+	}
 	if g.stale {
 		return g.writeStateLocked(State{Lineage: g.row.Lineage, Gen: g.row.Gen})
 	}
@@ -915,9 +1115,10 @@ func (g *Guard) Tick(ctx context.Context) (Verdict, error) {
 		return v, nil
 	}
 	g.row = row
+	g.mergeIncomplete(row)
 	err = g.advanceLocked(ctx)
 	if g.now().Sub(g.checkpointed) >= checkpointEvery {
-		g.checkpointLocked()
+		g.checkpointLocked(ctx)
 	}
 	return Verdict{}, err
 }
@@ -963,7 +1164,7 @@ func (g *Guard) Revoke(ctx context.Context, prepare func() ([]Removal, error), c
 	if recorded {
 		for _, r := range rs {
 			e := Entry{Lineage: lineage, Gen: gen, At: g.now().Unix(), Kind: r.Kind, Args: r.Args}
-			seq, err := g.appendLocked(e)
+			seq, err := g.appendLocked(ctx, e)
 			if err != nil {
 				recorded = false
 				break
@@ -979,7 +1180,7 @@ func (g *Guard) Revoke(ctx context.Context, prepare func() ([]Removal, error), c
 		for _, r := range rs {
 			slog.Error(LogUnrecorded, "kind", logsafe.Value(r.Kind))
 		}
-		g.markIncompleteLocked(ctx, gen)
+		_ = g.markIncompleteLocked(ctx, g.now(), gen)
 	}
 	if err := change(); err != nil {
 		// A change that made only some of its removals says which
@@ -995,7 +1196,7 @@ func (g *Guard) Revoke(ctx context.Context, prepare func() ([]Removal, error), c
 			}
 			written = undone
 		}
-		g.voidLocked(written)
+		g.voidLocked(ctx, written)
 		if partial == nil || partial.Err != nil {
 			return err
 		}
@@ -1046,11 +1247,11 @@ func (g *Guard) currentLocked(ctx context.Context) (string, int64, bool) {
 // voidLocked appends a void line for each intent in written, naming it by
 // its number, generation and kind, so that a line of another process that
 // happened to share its number can never be cancelled by it.
-func (g *Guard) voidLocked(written []Entry) {
+func (g *Guard) voidLocked(ctx context.Context, written []Entry) {
 	for _, w := range written {
 		e := Entry{Lineage: w.Lineage, Gen: w.Gen, At: g.now().Unix(), Kind: KindVoid,
 			Args: []string{strconv.FormatInt(w.Seq, 10), strconv.FormatInt(w.Gen, 10), w.Kind}}
-		if _, err := g.appendLocked(e); err != nil {
+		if _, err := g.appendLocked(ctx, e); err != nil {
 			slog.Error(LogRecord, "kind", KindVoid, "err", logsafe.Err(err))
 		}
 	}

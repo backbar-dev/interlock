@@ -24,8 +24,8 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/secretbox` | 1 | 184 | 113 |
 | `internal/session` | 6 | 992 | 601 |
 | `internal/totp` | 2 | 291 | 208 |
-| `internal/server` (39 of its 115 files, below) | 39 | 11917 | 8184 |
-| **Total** | **75** | **20823** | **14195** |
+| `internal/server` (39 of its 116 files, below) | 39 | 11919 | 8186 |
+| **Total** | **75** | **20825** | **14197** |
 
 The files of `internal/server` counted:
 
@@ -60,7 +60,7 @@ The files of `internal/server` counted:
 | `route_access.go` | 147 | 114 |
 | `sealed_reseal.go` | 68 | 47 |
 | `seen_browser.go` | 117 | 70 |
-| `server.go` | 430 | 296 |
+| `server.go` | 432 | 298 |
 | `sessions.go` | 481 | 333 |
 | `sessions_end.go` | 347 | 254 |
 | `signed_identity.go` | 166 | 113 |

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	texttemplate "text/template"
 	"time"
@@ -65,24 +66,25 @@ type Server struct {
 	handoffs *handoffCodes
 	// demo is a demonstration build's sign-in (signin_demo.go); an empty
 	// struct in the standard build.
-	demo         demoField
-	mailSlots    chan struct{}  // emails being sent (see sendMail)
-	noticeSlots  chan struct{}  // security notices being sent (see sendNotice)
-	renders      *renderLimiter // drawing slots, renderSlots outside tests (render_slots.go)
-	renderWait   time.Duration  // how long a drawing waits for a slot (renderWait)
-	groupRecheck *groupRecheck  // refusal-path group re-reads (group_recheck.go)
-	feeds        *feedSyncer    // groups filled from endpoints (group_feeds.go)
-	csp          string         // precomputed Content-Security-Policy (see cspPolicy)
-	origin       string         // AUTH_PUBLIC_URL's origin (publicOrigin)
-	pages        pages
-	adminPages   pages
-	emailTmpl    *texttemplate.Template
-	handler      http.Handler
-	now          func() time.Time
-	loc          *time.Location    // timezone for rendering timestamps in the admin UI
-	branding     brandingCache     // public branding snapshot (see logo_cache.go)
-	appRoles     roles.Manifest    // each app's roles (APP_ROLES_FILE, see app_roles.go)
-	signer       *assertion.Signer // signs Remote-Assertion; nil without AUTH_SIGNING_KEY (signed_identity.go)
+	demo           demoField
+	mailSlots      chan struct{}  // emails being sent (see sendMail)
+	noticeSlots    chan struct{}  // security notices being sent (see sendNotice)
+	restoreNotices sync.Mutex     // held for a round of sendRestoreNotices
+	renders        *renderLimiter // drawing slots, renderSlots outside tests (render_slots.go)
+	renderWait     time.Duration  // how long a drawing waits for a slot (renderWait)
+	groupRecheck   *groupRecheck  // refusal-path group re-reads (group_recheck.go)
+	feeds          *feedSyncer    // groups filled from endpoints (group_feeds.go)
+	csp            string         // precomputed Content-Security-Policy (see cspPolicy)
+	origin         string         // AUTH_PUBLIC_URL's origin (publicOrigin)
+	pages          pages
+	adminPages     pages
+	emailTmpl      *texttemplate.Template
+	handler        http.Handler
+	now            func() time.Time
+	loc            *time.Location    // timezone for rendering timestamps in the admin UI
+	branding       brandingCache     // public branding snapshot (see logo_cache.go)
+	appRoles       roles.Manifest    // each app's roles (APP_ROLES_FILE, see app_roles.go)
+	signer         *assertion.Signer // signs Remote-Assertion; nil without AUTH_SIGNING_KEY (signed_identity.go)
 	// mldsa signs Remote-Assertion-ML-DSA-87 through its note cache; nil
 	// without AUTH_SIGNING_KEY_ML_DSA_87 (signed_identity.go).
 	mldsa     *assertion.NoteCache

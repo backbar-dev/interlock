@@ -1,0 +1,16 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM744
+  control: "The check looks for a gap in every lineage of the record."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/inspect.go
+  package: ./internal/restoreguard
+  tests:
+    - TestCheckReadsEveryLineage
+  find: |
+    		gaps = append(gaps, s.missing...)
+    		earlier = earlier || len(s.missing) > 0
+  replace: |
+    		gaps = append(gaps, s.missing[:0]...)
+    		earlier = earlier || len(s.missing) > 0

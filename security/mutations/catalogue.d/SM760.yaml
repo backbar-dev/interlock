@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM760
+  control: "Pruning drops a line that cannot be read with the next line that can."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/journal.go
+  package: ./internal/restoreguard
+  tests:
+    - TestDamagedLineIsPrunedInItsTurn
+  find: |
+    		if keep {
+  replace: |
+    		if _, ok := parseLine(line); keep || !ok {

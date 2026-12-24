@@ -1,0 +1,14 @@
+# Restore detection and the revocation ledger (G87)
+
+- id: SM740
+  control: "The check never says that every recorded removal holds when none is recorded."
+  row: G87
+  asvs: V7.4.1
+  file: internal/restoreguard/inspect.go
+  package: ./internal/restoreguard
+  tests:
+    - TestNothingRecordedIsNotSaidToHold
+  find: |
+    	case len(recorded) == 0:
+  replace: |
+    	case false:
