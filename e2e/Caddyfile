@@ -6,6 +6,11 @@
 	local_certs
 	skip_install_trust
 	auto_https disable_redirects
+	# Caddy cleans its storage as it starts. On empty storage this can delete a
+	# site's folder while its first certificate is saved there, and Caddy tries
+	# again only after a minute. Remove this line once the pinned Caddy has the
+	# correction: https://github.com/caddyserver/certmagic/issues/426
+	storage_clean_interval off
 }
 
 import /etc/caddy/auth.caddy
