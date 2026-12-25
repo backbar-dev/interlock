@@ -1,0 +1,340 @@
+# Interlock's capability manifest: what the sign-in already provides, in the
+# words that the author of a new app might search for. Circuit's kitregister
+# reads this file and derives every status from the repository, so no status is
+# written here. The schema is explained in
+# https://github.com/backbar-dev/circuit/blob/main/design-docs/decisions/derived-feature-register.md
+# An app adopts most of these by naming its roles and importing a guard in its
+# Caddy snippet, as the README section "Protecting an app" describes.
+schema: 1
+component: Interlock
+slug: interlock
+
+retired_terms: scripts/retired-terms.json
+
+capabilities:
+  # ---- signing in ----
+  - id: interlock.email-code-sign-in
+    name: Sign in with an emailed code
+    kind: capability
+    summary: A person signs in with an email address and a one-time code sent to that address, so an app needs no sign-in page and stores no passwords.
+    aka: [log in with an email code, login, log on, one-time code, OTP, passwordless, authentication, user accounts]
+    code:
+      - internal/server/signin_code.go
+      - internal/server/login_pages.go
+      - internal/server/code_entry.go
+      - internal/otp
+    tests:
+      - internal/server/signin_code_test.go
+      - internal/otp/otp_test.go
+    docs: [design-docs/signing-in.md]
+
+  - id: interlock.passkey-sign-in
+    name: Sign in with a passkey
+    kind: capability
+    summary: Where the server switches passkeys on, a person can add a passkey on a phone or computer after an emailed code, and sign in with the passkey the next time.
+    aka: [passkeys, WebAuthn, Face ID, Touch ID, Windows Hello, fingerprint, biometric login]
+    code:
+      - internal/passkey
+      - internal/server/passkeys.go
+      - internal/server/passkeys_register.go
+      - internal/server/passkeys_signin.go
+      - internal/server/passkeys_page.go
+    tests:
+      - internal/server/passkeys_test.go
+      - internal/server/passkeys_computer_test.go
+      - internal/passkey/passkey_test.go
+    docs: [design-docs/passkeys.md]
+
+  - id: interlock.approved-passkey-rule
+    name: An app that opens only with an approved passkey
+    kind: feature
+    summary: The roles manifest that the gateway reads can mark an app, so that the app opens only after a sign-in with a passkey that was added with a setup code from a sysadmin. No app is marked by default.
+    aka: [require a passkey, verified passkey, passkey setup code, stronger sign-in for one app]
+    code:
+      - internal/server/passkey_required.go
+      - internal/store/passkey_setup.go
+    tests:
+      - internal/server/passkey_required_pkreview_test.go
+      - internal/roles/manifest_pkreview_test.go
+    docs: [design-docs/proposals/verified-passkeys.md]
+    parent: interlock.passkey-sign-in
+
+  - id: interlock.second-factor
+    name: Second factor with an authenticator app
+    kind: capability
+    summary: The admin pages ask a sysadmin for an authenticator code or an admin passkey. On a server set to hold health information, an app opens only after a second factor.
+    aka: [two-factor, 2FA, MFA, multi-factor, TOTP, authenticator code, step-up, health information]
+    code:
+      - internal/totp
+      - internal/server/admin_step.go
+      - internal/server/admin_totp.go
+      - internal/server/totp_setup.go
+      - internal/server/staff_totp.go
+    tests:
+      - internal/server/totp_test.go
+      - internal/server/totp_setup_test.go
+      - internal/server/staff_totp_test.go
+      - internal/server/lifetimes_test.go
+    docs: [design-docs/administrators.md]
+
+  # ---- who may open what ----
+  - id: interlock.app-roles
+    name: Roles for each app
+    kind: capability
+    summary: An app declares its roles, each path names the role it needs, and the gateway refuses a request from anyone who does not hold that role.
+    aka: [who may see this page, permissions, access control, authorisation, protect a page, restrict a page, admin area]
+    code:
+      - internal/roles
+      - internal/policy
+      - internal/server/app_roles.go
+      - internal/server/verify.go
+    tests:
+      - internal/server/app_roles_test.go
+      - internal/roles/roles_test.go
+      - internal/roles/manifest_test.go
+      - e2e/chain_test.go
+    docs: [design-docs/who-can-reach-what.md, design-docs/concepts/role-and-paths.md]
+
+  - id: interlock.give-access
+    name: Sysadmins give each role to people
+    kind: capability
+    summary: On the admin pages, a sysadmin gives an app's role to a person, a list or everyone at an email domain. A person's role can end on a chosen date.
+    aka: [assign roles, who assigns roles, grant access, manage users, user management, groups, mailing list, email domain, temporary access]
+    code:
+      - internal/server/admin_give.go
+      - internal/server/admin_apps.go
+      - internal/server/admin_groups.go
+      - internal/server/admin_people.go
+    tests:
+      - internal/server/admin_give_test.go
+      - internal/server/admin_apps_test.go
+      - internal/server/admin_people_test.go
+    docs: [design-docs/administrators.md, design-docs/who-can-reach-what.md]
+
+  - id: interlock.guests
+    name: Guests from the public
+    kind: capability
+    summary: A sysadmin can open an app's User role to guests, so that anyone who confirms an email address can sign in to that app. A guest can delete their own account.
+    aka: [public sign-up, self registration, external users, applicants, open to anyone, delete my account]
+    code:
+      - internal/server/app_roles_signin.go
+      - internal/server/account_delete.go
+    tests:
+      - internal/server/guest_test.go
+      - internal/server/guests_roles_test.go
+      - internal/server/account_delete_test.go
+    docs: [design-docs/concepts/guests.md]
+
+  - id: interlock.invitations
+    name: Invitations by email
+    kind: capability
+    summary: A sysadmin invites a person by email to one role in one app, and the person receives the role after opening the link and entering a code sent to the invited address.
+    aka: [invite someone, invite a user, onboarding, invitation link]
+    code:
+      - internal/server/admin_invites.go
+      - internal/server/admin_invite_send.go
+      - internal/server/invite_public.go
+      - internal/store/invitations.go
+    tests:
+      - internal/server/invites_test.go
+      - internal/store/invitations_test.go
+    docs: [design-docs/concepts/invitation.md]
+
+  - id: interlock.network-access
+    name: Open an app to a network without signing in
+    kind: capability
+    summary: A person on a listed network can open an app's User pages without signing in when that network holds the role, and the app then receives an empty Remote-User.
+    aka: [IP allowlist, on-site access, shared computer, kiosk, office network, no login on site]
+    code:
+      - internal/policy/policy.go
+      - internal/roles/resolve.go
+    tests:
+      - internal/server/network_grant_test.go
+      - internal/server/app_roles_test.go
+      - e2e/network_test.go
+    docs: [design-docs/concepts/network.md]
+
+  - id: interlock.public-paths
+    name: Public pages beside protected pages
+    kind: capability
+    summary: An app can leave chosen paths open without sign-in, such as a webhook or a health check. The supplied Caddy snippets remove the session cookie and any identity headers that a client sends.
+    aka: [public page, no login needed, webhook, anonymous visitors, landing page]
+    code:
+      - deploy/auth.caddy
+    tests:
+      - caddy_catalogue_test.go
+      - e2e/chain_test.go
+
+  - id: interlock.emergency-cards
+    name: Emergency cards with a QR code
+    kind: capability
+    summary: Scanning a printed card opens one app with one role for a limited time without signing in. Each scan is recorded and sysadmins can be notified, and a card can be withdrawn.
+    aka: [break-glass, break the glass, QR code access, emergency access, urgent access]
+    code:
+      - internal/breakglass
+      - internal/server/breakglass.go
+      - internal/server/card_scan.go
+      - internal/server/admin_cards.go
+    tests:
+      - internal/server/card_roles_test.go
+      - internal/server/extensions_test.go
+      - internal/server/session_cutoffs_test.go
+      - internal/breakglass/notify_test.go
+    docs: [design-docs/break-glass-cards.md]
+
+  # ---- what an app receives ----
+  - id: interlock.identity-headers
+    name: Who the person is, sent to the app
+    kind: capability
+    summary: With each admitted request an app receives Remote-User, Remote-Email and Remote-Roles, the person's roles in that app. The guard removes any copy that a client sends.
+    aka: [current user, logged in user, user email, username, identity, request headers, Remote-User, Remote-Email, Remote-Roles, SSO headers]
+    code:
+      - internal/server/verify.go
+      - internal/server/signed_identity.go
+      - deploy/auth.caddy
+    tests:
+      - internal/server/app_roles_test.go
+      - internal/server/card_roles_test.go
+      - e2e/chain_test.go
+    docs: [security/app-identity-contract.md]
+
+  - id: interlock.signed-assertion
+    name: Signed assertion of the person's identity
+    kind: capability
+    summary: Where the server sets a signing key, each admitted request also carries Remote-Assertion, a token that names the app, the person and their roles, which the app can verify.
+    aka: [Remote-Assertion, JWT, JWS, signed identity, token, Ed25519, ML-DSA-87, signing key]
+    code:
+      - internal/assertion
+      - internal/server/signed_identity.go
+    tests:
+      - internal/server/signed_identity_test.go
+      - internal/server/signed_identity_mldsa_test.go
+      - internal/assertion/assertion_test.go
+    docs: [security/app-identity-contract.md]
+
+  - id: interlock.group-members-for-apps
+    name: Read the members of a group from an app
+    kind: capability
+    summary: An app can ask the gateway for the email addresses in a group, for work outside a request such as a weekly email, once a sysadmin has approved that app and group.
+    aka: [member list, list of users, email everyone in a group, staff directory, members endpoint, app feeds]
+    code:
+      - internal/server/members_api.go
+      - internal/server/member_reader_approvals.go
+      - internal/config/member_readers.go
+    tests:
+      - internal/server/members_api_test.go
+      - internal/config/member_readers_test.go
+
+  # ---- sessions ----
+  - id: interlock.sign-out
+    name: One sign-out for every app
+    kind: capability
+    summary: An app posts a form to /_backbar/sign-out on its own address, and the gateway ends the person's session in that browser for every app.
+    aka: [sign out, log out, logout, logout button, single sign-out, end session]
+    code:
+      - internal/server/address_signout.go
+      - internal/server/handoff.go
+    tests:
+      - internal/server/address_signout_test.go
+      - internal/server/cookie_names_test.go
+      - e2e/chain_test.go
+
+  - id: interlock.single-sign-on
+    name: Move between apps without signing in again
+    kind: capability
+    summary: A person who has signed in opens the server's other apps without signing in again, and each address holds its own session cookie. A person can choose to stay signed in.
+    aka: [single sign-on, SSO, shared session, session cookie, keep me signed in, remember me, session length]
+    code:
+      - internal/server/handoff.go
+      - internal/server/session_cookie.go
+      - internal/server/cookie_renewal.go
+      - internal/session
+    tests:
+      - internal/server/handoff_test.go
+      - internal/server/cookie_names_test.go
+      - internal/server/lifetimes_test.go
+    docs: [design-docs/signing-in.md]
+
+  - id: interlock.your-sessions
+    name: Your sessions
+    kind: capability
+    summary: A person can see where they are signed in and sign out another browser, or every other browser, from their own page. A sysadmin can end anyone's sessions.
+    aka: [active sessions, sign out on every device, lost phone, signed in devices]
+    code:
+      - internal/server/own_sessions.go
+      - internal/server/admin_sessions.go
+      - internal/server/sessions_end.go
+    tests:
+      - internal/server/own_sessions_test.go
+      - internal/server/sessions_test.go
+
+  # ---- keeping access up to date ----
+  - id: interlock.suspend-access
+    name: Suspend and restore one person's access
+    kind: capability
+    summary: A sysadmin suspends an email address, which ends its sessions and refuses its later sign-ins. The address keeps its roles, so restoring access returns what it still holds.
+    aka: [block a user, disable an account, ban, someone has left, deactivate, revoke access]
+    code:
+      - internal/server/standing.go
+      - internal/store/standing.go
+    tests:
+      - internal/server/standing_review_test.go
+      - internal/server/standing_review2_test.go
+      - internal/store/standing_review_test.go
+    docs: [design-docs/concepts/standing.md]
+
+  - id: interlock.unused-role-removal
+    name: Remove roles that nobody uses
+    kind: capability
+    summary: The gateway emails a person whose own role in an app has gone unused, removes the role later if the app is still unused, and sends sysadmins a summary of who holds each role.
+    aka: [access review, stale access, inactive users, unused access, who has access]
+    code:
+      - internal/server/access_review.go
+      - internal/store/access_review.go
+    tests:
+      - internal/server/access_review_test.go
+      - internal/store/access_review_test.go
+
+  - id: interlock.group-feeds
+    name: Fill a list from a feed
+    kind: capability
+    summary: The gateway can keep a list's members in step with a feed of email addresses from another system, and it holds a large change until the change is accepted or a set wait ends.
+    aka: [sync users, import staff, roster, group sync, staff feed]
+    code:
+      - internal/server/group_feeds.go
+      - internal/server/group_feed_sync.go
+      - internal/config/group_feeds.go
+    tests:
+      - internal/server/group_feeds_test.go
+      - internal/server/group_feed_holds_test.go
+    docs: [design-docs/concepts/list.md]
+
+  - id: interlock.access-log
+    name: Record of sign-ins, app visits and access changes
+    kind: capability
+    summary: The gateway records sign-in attempts, the apps that each person opened in each hour, and the changes made on the admin pages, where sysadmins can read the records.
+    aka: [audit log, audit trail, login history, who opened the app, access log]
+    code:
+      - internal/server/access_audit.go
+      - internal/server/admin_access.go
+      - internal/server/audit_text.go
+      - internal/store/sqlite_audit.go
+    tests:
+      - internal/server/access_audit_test.go
+      - internal/server/admin_access_test.go
+      - internal/server/admin_audit_test.go
+
+  - id: interlock.restore-guard
+    name: Restore guard for removed access
+    kind: capability
+    summary: When the gateway's database is restored from a backup, the gateway signs everyone out and repeats the recorded removals of access made since that backup.
+    aka: [backup, restore from backup, undo a restore, revoked access returns, disaster recovery]
+    code:
+      - internal/restoreguard
+      - internal/server/restore.go
+      - internal/store/restore_guard.go
+    tests:
+      - internal/server/restore_test.go
+      - internal/server/stateful_restore_test.go
+      - internal/restoreguard/replay_test.go
+    docs: [design-docs/what-the-gateway-holds.md]
