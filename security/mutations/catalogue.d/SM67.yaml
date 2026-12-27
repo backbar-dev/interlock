@@ -12,4 +12,6 @@
   find: |
     	if s.totpReplay.used(emailAddr, code) {
   replace: |
-    	if !s.totpReplay.use(emailAddr, code) {
+    	reused := s.totpReplay.used(emailAddr, code)
+    	s.totpReplay.remember(emailAddr, code)
+    	if reused {
