@@ -276,11 +276,11 @@ func run() error {
 }
 
 // logCookieDomain names, at the start and in -check-config, the domain the
-// session cookie is sent to when COOKIE_DOMAIN is unset: every host under
-// DOMAIN, whether or not it is behind the gateway's Caddy.
+// sign-out mark is set on when COOKIE_DOMAIN is unset: every host under
+// DOMAIN reads it, whether or not it is behind the gateway's Caddy.
 func logCookieDomain(cfg *config.Config) {
 	if cfg.CookieDomainDefaulted {
-		slog.Info("COOKIE_DOMAIN is not set, so the session cookie is sent to every host under this domain", "cookie_domain", cfg.CookieDomain)
+		slog.Info("COOKIE_DOMAIN is not set, so the sign-out mark is sent to every host under this domain", "cookie_domain", cfg.CookieDomain)
 	}
 }
 

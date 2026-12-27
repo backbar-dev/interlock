@@ -9,7 +9,7 @@ import (
 	"github.com/backbar-dev/interlock/internal/proclog/proclogtest"
 )
 
-const cookieDomainMsg = "COOKIE_DOMAIN is not set, so the session cookie is sent to every host under this domain"
+const cookieDomainMsg = "COOKIE_DOMAIN is not set, so the sign-out mark is sent to every host under this domain"
 
 // cookieDomainLines is each record of the cookie domain notice.
 func cookieDomainLines(t *testing.T, logs *proclogtest.Buffer) []map[string]any {
@@ -24,7 +24,7 @@ func cookieDomainLines(t *testing.T, logs *proclogtest.Buffer) []map[string]any 
 }
 
 // With COOKIE_DOMAIN unset, the start and -check-config each write one INFO
-// line naming the domain the session cookie covers; with it set, neither
+// line naming the domain the sign-out mark covers; with it set, neither
 // writes the line.
 func TestCookieDomainIsNamedWhenUnset(t *testing.T) {
 	for _, set := range []bool{false, true} {
