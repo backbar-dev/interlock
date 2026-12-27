@@ -345,21 +345,55 @@ var byDesign = []disagreement{
 		},
 	},
 
+	{
+		name: "attested credential data at sign-in is refused",
+		why: "WebAuthn (section 6.1) puts attested credential data in a registration only. go-webauthn parses it " +
+			"in a sign-in that sets the flag and carries it; the gateway refuses every byte after the head that " +
+			"is not the one extension map the extensions flag announces.",
+		applies: func(c corpusCase) bool {
+			ad := c.AuthenticatorData
+			return c.Kind == "sign-in" && len(ad) >= 55 && ad[32]&0x40 != 0 &&
+				!(ad[32]&0x80 != 0 && oneCBORMap(ad[37:]))
+		},
+	},
+
 	// This package accepts what go-webauthn refuses.
 	{
 		name:     "tokenBinding is not read",
 		weAccept: true,
 		why: "Token binding was withdrawn from browsers, and the gateway does not read the member. go-webauthn " +
-			"refuses a tokenBinding without a valid status. Nothing in it is trusted by either verifier.",
+			"refuses a tokenBinding without a valid status, or with an id that is not a string, and reads the " +
+			"member's name without regard to case. Nothing in it is trusted by either verifier.",
 		applies: func(c corpusCase) bool {
-			v, ok := exactMember(c.ClientDataJSON, "tokenBinding")
-			if !ok {
-				return false
+			valid := true
+			for _, name := range memberNames(c.ClientDataJSON) {
+				if strings.EqualFold(name, "tokenBinding") {
+					v, _ := exactMember(c.ClientDataJSON, name)
+					var tb struct{ Status, ID string }
+					err := json.Unmarshal([]byte(v), &tb)
+					valid = valid && err == nil && (tb.Status == "present" || tb.Status == "supported" || tb.Status == "not-supported")
+				}
 			}
-			var tb struct{ Status string }
-			_ = json.Unmarshal([]byte(v), &tb)
-			valid := tb.Status == "present" || tb.Status == "supported" || tb.Status == "not-supported"
 			return !valid && otherwiseAcceptable(c)
+		},
+	},
+	{
+		name:     "the browser's hint member is not read",
+		weAccept: true,
+		why: "Chromium adds new_keys_may_be_added_here to remind servers not to compare the client data as a " +
+			"string. go-webauthn decodes it as a string and refuses another type; the gateway ignores it, as it " +
+			"does any member it does not know.",
+		applies: func(c corpusCase) bool {
+			for _, name := range memberNames(c.ClientDataJSON) {
+				if strings.EqualFold(name, "new_keys_may_be_added_here") {
+					v, _ := exactMember(c.ClientDataJSON, name)
+					var h string
+					if json.Unmarshal([]byte(v), &h) != nil {
+						return otherwiseAcceptable(c)
+					}
+				}
+			}
+			return false
 		},
 	},
 	{
@@ -696,6 +730,10 @@ func mutations() []corpusCase {
 	signIn("extension data nested four deep", a, 0, append(a.Head(rp.ID, 0x85), nestedExt(4)...), getCD, nil)
 	signIn("extension data with seventeen extensions", a, 0, append(a.Head(rp.ID, 0x85), manyExt(17)...), getCD, nil)
 	signIn("extension data with an extension named twice", a, 0, append(a.Head(rp.ID, 0x85), 0xa2, 0x61, 'a', 0x01, 0x61, 'a', 0x02), getCD, nil)
+	attested := a.Register(rp.ID, rp.Origin, ch, refHandle).AuthenticatorData[37:]
+	signIn("attested credential data, flag set", a, 0, append(a.Head(rp.ID, 0x45), attested...), getCD, nil)
+	signIn("attested credential data, flag clear", a, 0, append(a.Head(rp.ID, 0x05), attested...), getCD, nil)
+	signIn("attested credential data and an extension map, both flags set", a, 0, append(append(a.Head(rp.ID, 0xc5), attested...), 0xa0), getCD, nil)
 	signIn("a registration's client data", a, 0, a.Head(rp.ID, 0x05), createCD, nil)
 
 	// The registration's attested credential data and COSE key.
@@ -863,6 +901,10 @@ func clientDataMutations(ch []byte) []cdMutation {
 		raw("topOrigin null", `{"type":"TYPE","challenge":"CH","origin":"ORIGIN","topOrigin":null}`),
 		raw("tokenBinding present", `{"type":"TYPE","challenge":"CH","origin":"ORIGIN","tokenBinding":{"status":"present","id":"x"}}`),
 		raw("tokenBinding without status", `{"type":"TYPE","challenge":"CH","origin":"ORIGIN","tokenBinding":{}}`),
+		raw("tokenBinding in another case, without status", `{"type":"TYPE","challenge":"CH","origin":"ORIGIN","tokenBiNding":{}}`),
+		raw("tokenBinding with a number for its id", `{"type":"TYPE","challenge":"CH","origin":"ORIGIN","tokenBinding":{"status":"present","id":5}}`),
+		raw("the browser's hint", `{"type":"TYPE","challenge":"CH","origin":"ORIGIN","new_keys_may_be_added_here":"do not compare clientDataJSON against a template"}`),
+		raw("the browser's hint as a number", `{"type":"TYPE","challenge":"CH","origin":"ORIGIN","new_keys_may_be_added_here":5}`),
 		raw("not an object", `["TYPE","CH","ORIGIN"]`),
 		raw("trailing garbage", `{"type":"TYPE","challenge":"CH","origin":"ORIGIN"}x`),
 		raw("empty", ``),

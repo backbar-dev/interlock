@@ -1,0 +1,7 @@
+go test fuzz v1
+[]byte("\xfc\xd9@\x10\x048+\xa9\xc7P\x8e\xd3#kwS[E禱\xaaw\xf7bv\xf4\xb8\x8c\xa4w\xc6")
+[]byte("{\"type\":\"webauthn.get\",\"challenge\":\"_NlAEAQ4K6nHUI7TI2t3U1tF56axqnf3Ynb0uIykd8Y\",\"origin\":\"https://auth.example.org\",\"tokenBiNding\":{}}")
+[]byte("ڛ\x7f!\xadC\x7fVu>\xa9\xb8\t\xbf\xb5\xfc\xb10ڊ÷$`\x81\xce\xd1+\x92e\r\x7f%0000")
+uint32(0)
+bool(true)
+[]byte("0")
