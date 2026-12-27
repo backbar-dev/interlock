@@ -130,12 +130,14 @@ a network only with Caddy.
 ## Releases
 
 Every change is checked before an image is published. The checks build both
-variants, run a selection of the tests and the demonstration's end-to-end test,
-and start the built image to confirm that it serves its health check. A person
-starts the full tests, the scan for known vulnerabilities and the end-to-end
-tests of the guards by hand. The base images and
-the build tools are pinned to exact versions, and Renovate proposes updates to
-them. Each server pins the image it runs by digest.
+variants, run a selection of the tests, and start the built image to confirm
+that it serves its health check. The demonstration image also has to pass its
+own end-to-end test. The full tests, the scan for known vulnerabilities and the
+end-to-end tests of the guards run on every push to `main` and every Sunday,
+beside publishing and not before it, so a failure there does not hold back an
+image. The base images and the build tools are pinned to exact versions, and
+Renovate proposes updates to them. Each server pins the image it runs by
+digest.
 
 ## What the gateway does not protect against
 

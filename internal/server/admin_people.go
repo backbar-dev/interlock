@@ -110,7 +110,7 @@ const (
 	msgPersonNotOpen1 = "%s is not open to %s."
 	// The panel under the grid: how a group is filled.
 	msgGroupRoster    = ", filled from the roster"
-	msgGroupByHand    = ", kept by hand" // DRAFT, not yet approved
+	msgGroupByHand    = ", kept by hand"
 	msgThrough        = "through"
 	msgCredStaff      = "Staff, through the trusted organisation %s"
 	msgLatelyOpened   = "Opened %s"

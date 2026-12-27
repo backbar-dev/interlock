@@ -3,7 +3,7 @@
 # check-no-demo.sh — build the standard gateway unstripped and fail if its
 # symbol table names any demonstration code: the internal/demo package, its
 # mailbox, the server's demonstration sign-in or the store's demonstration
-# accounts. CI runs this in the test job; the image itself is
+# accounts. CI runs this; the image itself is
 # built stripped, so the check is made on a binary built the same way but
 # with its symbols kept.
 

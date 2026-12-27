@@ -69,13 +69,16 @@ number, duration or rate is refused at start, never read as its default
 ## Settings in transition
 
 `GUARD_CONTRACT` is temporary, and `TestGuardContractTransitionReminder` fails
-when a date below has passed. The scaffold's renderer writes the manifest's
-`@contract` line, each server's deploy runs `-check-config` with the new image
-before it recreates the container, and its CI runs `-check-guards` on
-`apps/auth/auth.caddy`. What remains is this:
+when a date below has passed. On a server on Machine v2026.12.26.3, the
+renderer writes the manifest's `@contract` line, the server's CI runs
+`-check-guards`, and the deploy runs `-check-config` where the gateway's
+service carries the pre-deploy check's label. A failed `-check-config` leaves
+the running gateway in place while the rest of the deploy goes ahead (G92 in
+the [security assumptions](../docs/security-assumptions.md)). What remains is
+this:
 
-1. **The servers** each pin this release, copy the new catalogue and render
-   (README, "The guard contract").
+1. **The servers** each move to that Machine release or a later one, pin this
+   release, copy the new catalogue and render (README, "The guard contract").
 2. **The next release, by 1 March 2027,** defaults to `enforce`, once every
    server's `-check-config` prints no guard contract warning. `warn` stays
    available for that release as an escape.

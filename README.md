@@ -697,6 +697,8 @@ and exits 1, so the manifest must not carry the line before the pin does.
 `@contract` in its manifest, and only logs the line as one it skips. Only its
 `-check-config` objects. To roll a server back to an older gateway, revert the
 pull request that changed the pin, the catalogue and the manifest together.
+Rolling back past the release that gave each address its own session cookie
+(guard contract 6) also signs out everyone who signed in after the upgrade.
 
 **What the strips cannot cover.** Every guarded and public route deletes each
 request header whose name holds an underscore or a dot, because CGI and WSGI
@@ -1711,8 +1713,8 @@ in `security/zap/af-plan.yaml`.
 `scripts/security-mutate.sh` runs the security mutation catalogue
 (`security/mutations/catalogue.d`). Each entry breaks one security control
 in a temporary copy of the module, and the run fails unless the tests the entry
-names then fail. The workflow "Optional extended checks", which a person
-starts by hand, runs it too. `go run ./cmd/seccomplexity` rewrites
+names then fail. The workflow "Extended checks" runs it on every push to
+`main` and every Sunday. `go run ./cmd/seccomplexity` rewrites
 `security/complexity.md`, which records the size of the security-critical code,
 the dependencies, the endpoints, the ways in and the settings; CI fails when
 the file is stale, so any growth shows in the pull request's diff.
