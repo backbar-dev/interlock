@@ -135,9 +135,9 @@ that it serves its health check. The demonstration image also has to pass its
 own end-to-end test. The full tests, the scan for known vulnerabilities and the
 end-to-end tests of the guards run on every push to `main`, beside publishing
 and not before it, so a failure there does not stop an image from being
-published. A person can also start them by hand. The base images and the build tools are pinned to exact versions, and
-Renovate proposes updates to them. Each server pins the image it runs by
-digest.
+published. A person can also start them by hand. The base images and the build
+tools are pinned to exact versions, and Renovate proposes updates to them. Each
+server pins the image it runs by digest.
 
 ## What the gateway does not protect against
 
