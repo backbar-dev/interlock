@@ -155,8 +155,14 @@ jobs:
     # The security mutation catalogue (security/mutations/catalogue.d):
     # each entry breaks one control in a copy of the module and runs the
     # tests that must notice. A mutation that survives fails the job.
+    # Two halves run side by side, since the whole takes most of the limit:
+    # every second entry of the folder, by file name, which is the entry's ID.
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [0, 1]
     env:
       GOTOOLCHAIN: local
     steps:
@@ -168,7 +174,13 @@ jobs:
           go-version: "1.27.5"
           cache-dependency-path: go.sum
       - name: Security mutations
-        run: go run ./cmd/secmutate -workers 4 -summary "$GITHUB_STEP_SUMMARY"
+        env:
+          HALF: ${{ matrix.half }}
+        run: |
+          set -euo pipefail
+          ids=$(cd security/mutations/catalogue.d && printf '%s\n' *.yaml |
+            awk -v half="$HALF" 'NR % 2 == half { sub(/\.yaml$/, ""); print }' | paste -sd, -)
+          go run ./cmd/secmutate -workers 4 -only "$ids" -summary "$GITHUB_STEP_SUMMARY"
 
   e2e:
     # The whole chain: the production Caddy with deploy/auth.caddy, the image
