@@ -1714,7 +1714,7 @@ in `security/zap/af-plan.yaml`.
 (`security/mutations/catalogue.d`). Each entry breaks one security control
 in a temporary copy of the module, and the run fails unless the tests the entry
 names then fail. The workflow "Extended checks" runs it on every push to
-`main` and every Sunday. `go run ./cmd/seccomplexity` rewrites
+`main`, and a person can start it by hand. `go run ./cmd/seccomplexity` rewrites
 `security/complexity.md`, which records the size of the security-critical code,
 the dependencies, the endpoints, the ways in and the settings; CI fails when
 the file is stale, so any growth shows in the pull request's diff.
