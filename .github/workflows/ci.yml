@@ -1,16 +1,34 @@
-name: Optional extended checks
+name: Extended checks
+# The checks that take too long for a pull request. They run on every push to
+# main, every Sunday on main, and by hand on any branch. They run beside
+# publishing, not before it. The weekly run reports a vulnerability published
+# in a week without a push.
 on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "20 17 * * 0" # Sun 17:20 UTC
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push waits for the running check and never cancels it. GitHub keeps
+# one waiting run per branch, the newest.
+concurrency:
+  group: extended-checks-${{ github.ref }}
+  cancel-in-progress: false
+
+# GOTOOLCHAIN=local holds every Go step to the go-version of its job. Without
+# it, a go.mod that asks for a newer Go would make the toolchain silently
+# download one. Each job reports for itself, so that one failure hides no other.
 jobs:
-  test:
+  static:
+    # Pinned, so dead code cannot come back unnoticed. Bump staticcheck
+    # alongside the Go upgrade.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
-      # Hold every Go step to the go-version below. Without this, a go.mod that
-      # asks for a newer Go would make the toolchain silently download one.
       GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -19,41 +37,96 @@ jobs:
           go-version: "1.27.5"
           cache-dependency-path: go.sum
       - run: go vet ./...
+      - name: Vet the demonstration build
+        if: success() || failure()
+        run: go vet -tags demo ./...
+      - name: Install staticcheck
+        id: staticcheck
+        if: success() || failure()
+        run: go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
       - name: Static analysis
-        # Pinned, and GOTOOLCHAIN=local holds this job to the go-version above,
-        # so dead code and the checks below cannot come back unnoticed. Bump
-        # alongside the Go upgrade.
-        run: |
-          go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
-          staticcheck ./...
-      - run: go test -race -timeout 20m ./...
-      - name: The demonstration build
-        # The demo build tag compiles the demonstration sign-in. The whole
-        # suite runs in it too: tests of the standard build alone carry
-        # !demo or call standardOnly, and every other must pass in both.
-        run: |
-          go vet -tags demo ./...
-          staticcheck -tags demo ./...
-          go test -tags demo -timeout 20m ./...
+        if: (success() || failure()) && steps.staticcheck.outcome == 'success'
+        run: staticcheck ./...
+      - name: Static analysis of the demonstration build
+        if: (success() || failure()) && steps.staticcheck.outcome == 'success'
+        run: staticcheck -tags demo ./...
+
+  race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version: "1.27.5"
+          cache-dependency-path: go.sum
+      - run: go test -race -timeout 35m ./...
+
+  demo:
+    # The demo build tag compiles the demonstration sign-in. The whole suite
+    # runs in it too: tests of the standard build alone carry !demo or call
+    # standardOnly, and every other must pass in both.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version: "1.27.5"
+          cache-dependency-path: go.sum
+      - run: go test -tags demo -timeout 20m ./...
+
+  generated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version: "1.27.5"
+          cache-dependency-path: go.sum
       - name: The standard binary holds no demonstration code
+        if: success() || failure()
         run: scripts/check-no-demo.sh
       - name: Security complexity is current
+        if: success() || failure()
         # security/complexity.md records the size of the security-critical
         # code, the dependencies, the endpoints, the ways in and the
         # settings. Growth never fails this; a stale file does.
         run: go run ./cmd/seccomplexity -check
       - name: Security assumptions page is current
+        if: success() || failure()
         # The tables of docs/security-assumptions.md are generated from
         # docs/assumptions, one file per row. scripts/regen.sh rewrites them.
         run: go run ./cmd/assumptions -check
       - name: Data format file is current
+        if: success() || failure()
         # deploy/data.json says how the gateway stores its data, and the
         # image's run.backbar.data label is its digest (cmd/dataformat).
         run: go run ./cmd/dataformat -check && go run -tags demo ./cmd/dataformat -check
-      - run: CGO_ENABLED=0 go build ./...
+      - name: The packages build without cgo
+        if: success() || failure()
+        run: CGO_ENABLED=0 go build ./...
+
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version: "1.27.5"
+          cache-dependency-path: go.sum
       - name: Vulnerability scan
-        # Pinned, and GOTOOLCHAIN=local holds this job to the go-version above.
-        # Bump alongside the Go upgrade.
+        # Pinned. Bump alongside the Go upgrade.
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
           govulncheck ./...
@@ -63,6 +136,7 @@ jobs:
     # for a short while. A failure is a real counter-example:
     # add it to testdata/fuzz as a seed when fixing it.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       GOTOOLCHAIN: local
     steps:
@@ -79,6 +153,7 @@ jobs:
           done
           scripts/test-named.sh ./internal/passkey/ -run '^$' -fuzz '^FuzzVerifyNeverAcceptsWithoutTheKey$' -fuzztime 30s
       - name: Fuzz the passkey verifier against go-webauthn
+        if: success() || failure()
         # Any disagreement not listed in byDesign (differential_test.go) fails.
         run: |
           set -e
@@ -90,8 +165,14 @@ jobs:
     # The security mutation catalogue (security/mutations/catalogue.d):
     # each entry breaks one control in a copy of the module and runs the
     # tests that must notice. A mutation that survives fails the job.
+    # Two halves run side by side, since the whole takes most of the limit:
+    # every second entry of the folder, by file name, which is the entry's ID.
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [0, 1]
     env:
       GOTOOLCHAIN: local
     steps:
@@ -103,13 +184,20 @@ jobs:
           go-version: "1.27.5"
           cache-dependency-path: go.sum
       - name: Security mutations
-        run: go run ./cmd/secmutate -workers 4 -summary "$GITHUB_STEP_SUMMARY"
+        env:
+          HALF: ${{ matrix.half }}
+        run: |
+          set -euo pipefail
+          ids=$(cd security/mutations/catalogue.d && printf '%s\n' *.yaml |
+            awk -v half="$HALF" 'NR % 2 == half { sub(/\.yaml$/, ""); print }' | paste -sd, -)
+          go run ./cmd/secmutate -workers 4 -only "$ids" -summary "$GITHUB_STEP_SUMMARY"
 
   e2e:
     # The whole chain: the production Caddy with deploy/auth.caddy, the image
     # built from this commit, and an app that echoes what it receives. See
     # docs/security-assumptions.md for what each check proves.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       GOTOOLCHAIN: local
     steps:

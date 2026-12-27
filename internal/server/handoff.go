@@ -87,13 +87,13 @@ func (s *Server) resolveAddress(r *http.Request, host string, now time.Time) (*s
 	if !ok || host == "" {
 		return nil, ""
 	}
-	h := string(session.TokenHash(value))
+	h := session.TokenHash(value)
 	l := s.live
 	l.mu.RLock()
 	var found *store.Session
-	if a := l.addrs[h]; a != nil && a.Host == host {
+	if a := l.addrs[string(h)]; a != nil && a.Host == host {
 		found = l.byID[a.SessionID]
-	} else if x := l.byHash[h]; x != nil && x.Kind == session.KindSmoke {
+	} else if x := l.byHash[string(h)]; x != nil && x.Kind == session.KindSmoke {
 		found = x
 	}
 	var cp store.Session
