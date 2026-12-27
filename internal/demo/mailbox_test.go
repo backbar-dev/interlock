@@ -17,7 +17,7 @@ func openFrom(t *testing.T, m *Mailbox, visitor, network string) (opened, error)
 	return opened{a, n}, err
 }
 
-// One network (an IPv6 /48 or an
+// F1 of the break test of 15 December 2026: one network (an IPv6 /48 or an
 // IPv4 /24) holds at most perNetwork deliveries, however many visitors
 // (/56s) it holds, its oldest giving way; and a visitor still holds at most
 // perVisitor inside it.
