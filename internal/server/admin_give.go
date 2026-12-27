@@ -475,30 +475,30 @@ type giveFact struct{ Label, Value string }
 
 // giveView is one step of the flow.
 type giveView struct {
-	Step                int // giveStepWho … giveStepCheck
-	Number, Of          int
-	StepOf              string
-	Stepper             []giveStepView
-	CloseHref           string
-	Problem             string
-	Who                 *giveWhoView
-	PersonValue         string
-	Lists, Domains      []giveChoice
-	Keep                []giveField // the choices so far, for a step's form
-	Apps                []giveTile
-	AppLabel            string
-	RolesIn             string
-	Roles               []giveRoleView
-	NoRoles             string
-	NextLabel           string
-	End, Day, Today     string
-	Facts               []giveFact
-	Sum                 *giveSummary
-	Post                []giveField // Save's fields
-	BackHref            string
-	Same                bool // nothing would change, so there is no Save
-	T                   giveWords
-	AnyRoleSum, AnyRole bool
+	Step            int // giveStepWho … giveStepCheck
+	Number, Of      int
+	StepOf          string
+	Stepper         []giveStepView
+	CloseHref       string
+	Problem         string
+	Who             *giveWhoView
+	PersonValue     string
+	Lists, Domains  []giveChoice
+	Keep            []giveField // the choices so far, for a step's form
+	Apps            []giveTile
+	AppLabel        string
+	RolesIn         string
+	Roles           []giveRoleView
+	NoRoles         string
+	NextLabel       string
+	End, Day, Today string
+	Facts           []giveFact
+	Sum             *giveSummary
+	Post            []giveField // Save's fields
+	BackHref        string
+	Same            bool // nothing would change, so there is no Save
+	T               giveWords
+	AnyRole         bool
 }
 
 type giveWhoView struct {

@@ -152,11 +152,6 @@ func (s *Server) sessionLive(x *store.Session, now time.Time) bool {
 	return max <= 0 || now.Sub(x.SignedIn) <= max
 }
 
-// errSessionsUnavailable means the session could not be read because the
-// database could not be reached. The caller answers 503 and leaves the cookie
-// alone, rather than signing the person out.
-var errSessionsUnavailable = errors.New("sessions unavailable")
-
 // resolveSession finds the session a request's cookie names, and the
 // cookie's token.
 //

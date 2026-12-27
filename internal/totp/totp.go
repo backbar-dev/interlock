@@ -96,21 +96,11 @@ func keyURL(issuer, account, secret string) (string, error) {
 	return parsed.String(), nil
 }
 
-// Validate reports whether code is currently valid for secret: the code for
-// the current step, or for the step either side of it.
-func Validate(code, secret string) bool {
-	return validateAt(code, secret, time.Now())
-}
-
-// validateAt is Validate at t.
-func validateAt(code, secret string, t time.Time) bool {
-	_, ok := validateStepAt(code, secret, t)
-	return ok
-}
-
-// ValidateStep is Validate, also reporting the step the code belongs to: the
-// latest of the accepted steps whose code it is. A replay guard keeps that
-// step, so the same code, or any code of an earlier step, is refused.
+// ValidateStep reports whether code is currently valid for secret (the code
+// for the current step, or for the step either side of it) and the step it
+// belongs to: the latest of the accepted steps whose code it is. A replay
+// guard keeps that step, so the same code, or any code of an earlier step, is
+// refused.
 func ValidateStep(code, secret string) (int64, bool) {
 	return validateStepAt(code, secret, time.Now())
 }

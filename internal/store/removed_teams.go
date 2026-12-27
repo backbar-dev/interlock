@@ -151,11 +151,6 @@ type DormantGrants struct {
 	MemberReads []string // groups whose members the app is approved to read
 }
 
-// Empty reports whether nothing is held.
-func (d DormantGrants) Empty() bool {
-	return len(d.Roles) == 0 && len(d.Invitations) == 0 && len(d.MemberReads) == 0
-}
-
 // ReadDormantGrants reads, without changing the database or its schema,
 // what each of apps holds across the whole app. It is read before the store
 // is opened, so that a gateway refused for a @team line has dropped nothing.

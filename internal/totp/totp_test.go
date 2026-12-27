@@ -38,7 +38,7 @@ func TestRFC6238Vectors(t *testing.T) {
 	}
 }
 
-// Validate accepts the current step and one either side, and nothing else.
+// ValidateStep accepts the current step and one either side, and nothing else.
 func TestValidateSkew(t *testing.T) {
 	at := time.Unix(1_800_000_000, 0)
 	for d, want := range map[int]bool{-2: false, -1: true, 0: true, 1: true, 2: false} {
@@ -55,7 +55,7 @@ func TestValidateSkew(t *testing.T) {
 }
 
 // ValidateStep reports the step whose code was given, for each step accepted,
-// and refuses what Validate refuses.
+// and refuses a code that is not digits.
 func TestValidateStep(t *testing.T) {
 	at := time.Unix(1_800_000_000, 0)
 	now := stepAt(at)
@@ -93,6 +93,12 @@ func TestEnrollAndURL(t *testing.T) {
 			t.Errorf("KeyURL(%q, %q, %q) = %q, want an error", c[0], c[1], c[2], u)
 		}
 	}
+}
+
+// validateAt is validateStepAt without the step.
+func validateAt(code, secret string, at time.Time) bool {
+	_, ok := validateStepAt(code, secret, at)
+	return ok
 }
 
 func ExampleGenerateCode() {

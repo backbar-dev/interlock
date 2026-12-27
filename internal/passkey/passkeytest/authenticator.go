@@ -15,9 +15,6 @@ type Authenticator struct {
 	softauthn.Authenticator
 }
 
-// WindowsHello is the identifier (AAGUID) Windows Hello reports.
-var WindowsHello = softauthn.WindowsHello
-
 // New makes an authenticator with a fresh P-256 key and credential ID.
 func New() *Authenticator { return &Authenticator{*softauthn.New()} }
 
