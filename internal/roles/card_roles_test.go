@@ -128,6 +128,9 @@ func TestAdmitsLadder(t *testing.T) {
 			t.Errorf("Admits(%v, %q) = %v, want %v", c.held, c.role, got, c.want)
 		}
 	}
+	if Admits(nil, []string{"user"}, "user") {
+		t.Error("a nil app admits")
+	}
 }
 
 func TestHeldCardRoles(t *testing.T) {

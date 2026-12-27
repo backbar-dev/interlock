@@ -102,29 +102,6 @@ func TestHeld(t *testing.T) {
 	}
 }
 
-func TestAdmits(t *testing.T) {
-	cases := []struct {
-		held []string
-		role string
-		want bool
-	}{
-		{[]string{"admin"}, "user", true},
-		{[]string{"admin"}, "admin", true},
-		{[]string{"user"}, "admin", false},
-		{nil, "user", false},
-		{[]string{"editor"}, "admin", false},
-	}
-	a := &App{Name: "x"}
-	for _, c := range cases {
-		if got := Admits(a, c.held, c.role); got != c.want {
-			t.Errorf("Admits(%v, %q) = %v, want %v", c.held, c.role, got, c.want)
-		}
-	}
-	if Admits(nil, []string{"user"}, "user") {
-		t.Error("a nil app admits")
-	}
-}
-
 func TestMaySignIn(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	env := Env{Domains: map[string][]string{"staff": {"rdh.org.example"}}, Now: now}
