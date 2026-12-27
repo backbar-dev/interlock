@@ -1,24 +1,6 @@
 package store
 
-// Independent review of standing (design-docs/proposals/standing.md, with
-// design-docs/proposals/standing-review.md). Each test asserts a rule from
-// the design, not from an implementation, which does not exist yet.
-//
-// The builder provides, on the Store interface and on *SQLite:
-//
-//	SuspendAccess(ctx context.Context, email, by string, at time.Time) error
-//	RestoreAccess(ctx context.Context, email string) error
-//	Suspended(ctx context.Context, email string) (bool, error)
-//	ListSuspended(ctx context.Context) ([]Suspension, error)
-//
-//	type Suspension struct {
-//		Email, By string
-//		At        time.Time
-//	}
-//
-// The address passed in is the one the caller has normalised (lower case,
-// trimmed, and with any +tag removed, review finding 2). The store compares
-// without regard to case all the same, as role_assignments does.
+// The store's side of standing (design-docs/proposals/standing.md).
 
 import (
 	"context"
@@ -109,7 +91,7 @@ func TestStandingListRecordsWhoAndWhen(t *testing.T) {
 	}
 }
 
-// Review finding 2: the store compares without regard to case, so an
+// The store compares without regard to case, so an
 // address written in another case is the same address.
 func TestStandingIgnoresCase(t *testing.T) {
 	ctx := context.Background()

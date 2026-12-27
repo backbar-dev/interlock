@@ -8,7 +8,7 @@ weight: 15
 lastmod: 2026-12-09
 ---
 
-On 8 December 2026 the owner chose new words for access (the [administration pages](../admin-pages/) and Machine's glossary). The rename of workspace to team is done (#248). This page plans the other renames as small pull requests. Each stage adds its retired words to `scripts/retired-terms.json`, so that the old words cannot come back in new lines (retired-term-ok: this page quotes them).
+On 8 December 2026 the owner chose new words for access (Machine's glossary). This page plans the other renames as small pull requests. Each stage adds its retired words to `scripts/retired-terms.json`, so that the old words cannot come back in new lines (retired-term-ok: this page quotes them).
 
 | Old word | New word | Where the old word is today |
 |---|---|---|
@@ -35,4 +35,4 @@ Each stage is one pull request, in this order.
 
 ## What does not change
 
-The stored values keep their old words: the `groups.kind` and `role_assignments.kind` values, the `group_domains` table, the `pending_add_list` columns, the audit actions (`group_domain_add`), the restore ledger's kinds and the `kind` of a live session. Renaming a stored value needs a migration that a rollback must survive, as the demonstration tables showed in #248, and it buys nothing that a reader sees. Machine's glossary records each of these as a place where the code keeps an older word.
+The stored values keep their old words: the `groups.kind` and `role_assignments.kind` values, the `group_domains` table, the `pending_add_list` columns, the audit actions (`group_domain_add`), the restore ledger's kinds and the `kind` of a live session. Renaming a stored value needs a migration that a rollback must survive, and it buys nothing that a reader sees. Machine's glossary records each of these as a place where the code keeps an older word.

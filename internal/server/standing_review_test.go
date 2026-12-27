@@ -1,29 +1,8 @@
 package server
 
-// Independent review of standing (design-docs/proposals/standing.md, with
-// design-docs/proposals/standing-review.md). Each test drives the real
-// handlers and asserts a rule from the design, not from an implementation,
-// which does not exist yet. This file covers the sysadmin's side: the two
-// posts, what they end and keep, and who is told. standing_review2_test.go
-// covers the sign-in paths.
-//
-// The builder provides, in this package:
-//
-//	POST /admin/people/suspend   form fields email, csrf
-//	POST /admin/people/restore   form fields email, csrf
-//	    Both are routed in admin.go, behind requireAdmin and checkCSRF,
-//	    audited with auditAdmin (target: the address) and followed by
-//	    emailOtherAdmins. A refused request changes nothing.
-//	const msgStandingGood      = "In good standing"
-//	const msgStandingSuspended = "Access suspended"
-//	    Shown on the person's page (/admin/people?email=), and the second
-//	    also on the page a proven but suspended person sees at sign-in.
-//
-// and, through store.Store, SuspendAccess, RestoreAccess, Suspended and
-// ListSuspended (internal/store/standing_review_test.go).
-//
-// Every address the posts take is normalised as the sign-in page normalises
-// it, and with any +tag removed (review finding 2).
+// Standing from the sysadmin's side, through the real handlers: the two posts,
+// what they end and keep, and who is told (design-docs/proposals/standing.md).
+// standing_review2_test.go covers the sign-in paths.
 
 import (
 	"context"
@@ -201,7 +180,7 @@ func TestStandingSuspendEndsEverySession(t *testing.T) {
 	}
 }
 
-// "What holds" 4 and review finding 10: a session of a suspended address
+// "What holds" 4: a session of a suspended address
 // that was not ended (as after a database restore) is not admitted, and is
 // ended rather than left to renew.
 func TestStandingAdmissionRefusesASessionThatSurvived(t *testing.T) {
@@ -292,7 +271,7 @@ func TestStandingRestoreReturnsWhatWasHeld(t *testing.T) {
 	}
 }
 
-// "What holds" 6 and review findings 2 and 8: a sysadmin cannot be
+// "What holds" 6: a sysadmin cannot be
 // suspended, the sysadmin's own address included, in any case, with spaces
 // around it or with a +tag. Nothing is stored, nothing is audited, and the
 // sysadmin signs in as before.
@@ -319,7 +298,7 @@ func TestStandingSysadminCannotBeSuspended(t *testing.T) {
 	}
 }
 
-// Review finding 8: an address suspended before it was added to
+// An address suspended before it was added to
 // ADMIN_EMAILS is a sysadmin, and the settings win.
 func TestStandingSettingsWinForASysadmin(t *testing.T) {
 	srv, sender, _ := stServer(t)
@@ -362,7 +341,7 @@ func TestStandingUnknownAddressCanBeSuspended(t *testing.T) {
 	}
 }
 
-// Review finding 2: the posted address is normalised, and a +tag is part of
+// The posted address is normalised, and a +tag is part of
 // the same mailbox. An address the sign-in page would refuse is refused.
 func TestStandingNormalisesTheAddress(t *testing.T) {
 	srv, _, admin := stServer(t)

@@ -1,9 +1,7 @@
 package server
 
-// The builder's tests of standing, for what the independent reviewer left to
-// the builder (design-docs/proposals/standing-review.md, "Tests written from
-// the design"): an old-format cookie after a suspension, the mail that is held
-// back, the start-up warning, and the person's page.
+// Standing: the mail that is held back, the start-up warning, the person's page
+// and the second check (design-docs/proposals/standing.md).
 
 import (
 	"context"

@@ -1,18 +1,17 @@
 # An app that needs a verified passkey
 
-Status: a held draft. Nothing here is switched on by default, and the scaffold
-does not yet render the manifest line. The owner approved the wording and
-settled the four open questions on 14 December 2026.
+Status: built, and off unless the manifest marks an app. The scaffold does not
+yet render the manifest line.
 
 ## The problem
 
 Every sign-in to the gateway starts from an emailed code, and a passkey is
 added from a session that an emailed code started (G18). A passkey therefore
 resists phishing at sign-in, but nothing stops whoever controls the mailbox
-from adding one of their own. An app cannot ask for more than the mailbox
+from adding one of their own. Without this rule, an app cannot ask for more than the mailbox
 gives. The Australian Signals Directorate's Essential Eight asks for
-phishing-resistant multi-factor authentication for sensitive systems, and the
-gateway has no way to let one app demand it.
+phishing-resistant multi-factor authentication for sensitive systems, and this
+rule lets one app demand it.
 
 ## The rule
 
@@ -22,9 +21,7 @@ An app is marked in the app roles manifest:
 
 `@require` puts a condition on an app's door. Every admission to the app
 must meet the condition, whatever role the reader holds. `passkey` is the
-one condition the gateway knows. The owner decided on 14 December 2026 that
-conditions are one concept, so the rule was folded into this line before
-the draft was opened.
+one condition the gateway knows.
 
 A marked app admits only a person's own sign-in that was made with a
 **verified passkey**, and that person must still hold a role in the app that
@@ -83,9 +80,7 @@ page changes, no handler answers, and no passkey is stored as verified.
 
 12. **A network's role and a guests grant do not count.** At such an app a
     person is admitted by what they hold themselves, and the admin pages
-    offer neither holder for the app's role. The independent review found
-    that a role given to a listed network admitted a verified person who
-    held no role of their own; the fix and its test are in this change.
+    offer neither holder for the app's role.
 
 ## What the rule does not do
 
@@ -98,7 +93,7 @@ page changes, no handler answers, and no passkey is stored as verified.
   no new claim. The gateway refuses before the app is reached.
 - It does not check the authenticator's make or model (attestation).
 
-## Settled by the owner, 14 December 2026
+## Settled by the owner
 
 - **A role given to guests** does not count at such an app. The grant is
   made on the admin pages and not in the manifest, so the deploy cannot

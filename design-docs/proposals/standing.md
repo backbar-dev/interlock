@@ -1,18 +1,13 @@
 # Standing: suspending one address's access
 
-Status: a design. The owner approved the direction and the words on
-14 December 2026, and answered the three questions that the independent
-review raised. Teams were removed from Backbar on 15 December 2026, so what
-this design says about teams no longer applies. [The review](standing-review.md) lists its findings, and the
-tests beside the code were written from this design before any code.
+Status: built (`internal/server/standing.go`, `internal/store/standing.go`).
 
 ## The problem
 
-A sysadmin cannot stop one person with one action. Stopping a person today
-means ending their sign-ins, taking each role, and removing them from each
-list and team. A person at a trusted organisation can still sign in
-afterwards. Everything taken away must be given again by hand if the stop was
-a mistake.
+Without a suspension, stopping one person means ending their sign-ins, taking
+each role, and removing them from each list. A person at a trusted
+organisation can still sign in afterwards. Everything taken away must be given
+again by hand if the stop was a mistake.
 
 ## The rule
 
@@ -31,8 +26,8 @@ While an address is suspended:
    address.
 5. Interlock only emails the address a sign-in code that the person asks for.
 
-A suspension keeps everything the address holds: roles, places on lists and
-in teams, passkeys, end dates and open invitations. Restoring access returns
+A suspension keeps everything the address holds: roles, places on lists,
+passkeys, end dates and open invitations. Restoring access returns
 what the address still holds.
 
 ## What a suspension covers
@@ -75,8 +70,8 @@ what the address still holds.
    suspended". No session starts, no invitation is accepted, no passkey setup
    code is spent and no passkey is added.
 6. **Admission refuses at a Standing step.** The step follows the checks on
-   the kind of session and comes before the app, its conditions, the team and
-   the roles. The refusal has its own outcome and reason, sends the app no
+   the kind of session and comes before the app, its conditions and the
+   roles. The refusal has its own outcome and reason, sends the app no
    identity, offers no recheck, and does not fall through to a network. The
    gateway ends a session refused at this step. The step applies to staff,
    visiting and guest sessions only.
@@ -96,7 +91,7 @@ what the address still holds.
 
 ## Mail to a suspended address
 
-Interlock holds back reminders, the access review's notice, team notices,
+Interlock holds back reminders, the access review's notice,
 the notice that a sysadmin removed passkeys and the new-browser notice.
 Interlock leaves a suspended address out of the page that checks an
 invitation, and refuses to send an invitation to it again. The access review
@@ -106,7 +101,7 @@ under the access review's name, as for any address.
 ## What a suspension does not do
 
 - It removes nothing. A final removal of every role is not built.
-- It does not suspend a group, an app or a team.
+- It does not suspend a group or an app.
 - It does not expire.
 - It does not pause the access review, so a long suspension can outlast an
   unused role. Restoring access returns what the address still holds, and the
@@ -123,5 +118,3 @@ under the access review's name, as for any address.
 - The confirmation page says what a suspension covers and what it keeps.
 - The People list filters by standing.
 - The path instrument stops at Standing for a suspended address.
-
-The owner approves each string before it is wired in.

@@ -1,19 +1,8 @@
 package policy
 
-// Independent review of standing (design-docs/proposals/standing.md, with
-// design-docs/proposals/standing-review.md). Each test asserts a rule from
-// the design, not from an implementation, which does not exist yet.
-//
-// The builder provides, in this package:
-//
-//	Reader.Suspended bool  // the session's address is suspended; the
-//	                       // handler sets it for a person's own sign-in
-//	DeniedSuspended Outcome // a new outcome, with an Outcome.String entry
-//	ReasonSuspended string  // the decision log's reason for it
-//
-// The Standing step sits after the refusals of an unmapped kind and of the
-// deploy check, and before the guard, the app, its conditions and the
-// roles ("What holds" 4; review finding 9).
+// The rules of standing at admission (design-docs/proposals/standing.md). The
+// Standing step sits after the refusals of an unmapped kind and of the deploy
+// check, and before the guard, the app, its conditions and the roles.
 
 import (
 	"net/netip"
@@ -200,7 +189,7 @@ func TestStandingDoesNotChangeACardOrANetwork(t *testing.T) {
 	}
 }
 
-// Review finding 14: a suspended person's session at an app a network would
+// A suspended person's session at an app a network would
 // admit is refused at Standing; it does not fall through to the network, as
 // a card away from its own app does.
 func TestStandingDoesNotFallThroughToTheNetwork(t *testing.T) {
@@ -225,7 +214,7 @@ func TestStandingFailsClosedWhileRoleDataIsUnavailable(t *testing.T) {
 	}
 }
 
-// Review finding 9: the new outcome has a name, so the decision log and the
+// The outcome has a name, so the decision log and the
 // path instrument can print it.
 func TestStandingOutcomeHasAName(t *testing.T) {
 	defer func() {

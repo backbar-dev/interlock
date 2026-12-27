@@ -1,10 +1,7 @@
 package server
 
-// Independent review of standing, the sign-in paths
-// (design-docs/proposals/standing.md, with
-// design-docs/proposals/standing-review.md). The contract is the one at the
-// top of standing_review_test.go. Each test asserts a rule from the design,
-// not from an implementation.
+// Standing on the sign-in paths, through the real handlers
+// (design-docs/proposals/standing.md).
 
 import (
 	"context"
@@ -144,7 +141,7 @@ func TestStandingCodeSignInRefusedOnlyAfterProof(t *testing.T) {
 	}
 }
 
-// Review finding 2: a +tagged form of a suspended mailbox is refused too.
+// A +tagged form of a suspended mailbox is refused too.
 func TestStandingTaggedAddressRefusedAfterProof(t *testing.T) {
 	srv, sender, admin := stServer(t)
 	stSuspend(t, admin, stAmy)
@@ -221,7 +218,7 @@ func TestStandingRefusedSignInSpendsNothing(t *testing.T) {
 	}
 }
 
-// The rule, 2, and "What holds" 9, with review finding 1: an invitation's
+// The rule, 2, and "What holds" 9: an invitation's
 // code step for a suspended address sends a code, as for anyone, and after
 // proof refuses without accepting the invitation or giving its role. The
 // invitation stays open, and once access is restored it can be accepted.
@@ -336,7 +333,7 @@ func TestStandingStopsStaffMembersAndGuests(t *testing.T) {
 // after the code (or the passkey) has been accepted and before the session
 // starts. The store hook posts the suspension at that moment, from the
 // sysadmin's browser, on the same server. No session starts, and an
-// invitation the code step names is not accepted (review finding 1).
+// invitation the code step names is not accepted.
 //
 // The hook runs before the sign-in takes the session lock, so the order is
 // fixed: the suspension holds the lock first. The other order (a session
@@ -429,7 +426,7 @@ func TestStandingFailsClosedWhenTheStoreCannotBeRead(t *testing.T) {
 	c.postWith("/request", url.Values{"email": {stAmy}}, phone)
 	code := sender.code()
 	if code == "" {
-		t.Fatal("no code; /request must not read standing (review finding 12)")
+		t.Fatal("no code; /request must not read standing")
 	}
 	rec := c.postWith("/verify-code", url.Values{"code": {code}}, phone)
 	if c.cookies[session.SessionCookie] != nil {
@@ -484,7 +481,7 @@ func TestStandingMemberReadersOmitTheAddress(t *testing.T) {
 	}
 }
 
-// Review finding 6: a sysadmin cannot create an invitation for a suspended
+// A sysadmin cannot create an invitation for a suspended
 // address, so no invitation email reaches its mailbox.
 func TestStandingNoInvitationToASuspendedAddress(t *testing.T) {
 	standardOnly(t)
