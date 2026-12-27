@@ -681,19 +681,6 @@ func TestFreshnessCannotBeClaimed(t *testing.T) {
 	}
 }
 
-// flip changes every character of s.
-func flip(s string) string {
-	b := []byte(s)
-	for i := range b {
-		if b[i] == 'A' {
-			b[i] = 'B'
-		} else {
-			b[i] = 'A'
-		}
-	}
-	return string(b)
-}
-
 // The sign-in page ticks "Keep me signed in" for a session that was kept, so
 // signing in again does not shorten it, and for no other.
 func TestSignInAgainKeepsTheRememberedLifetime(t *testing.T) {
