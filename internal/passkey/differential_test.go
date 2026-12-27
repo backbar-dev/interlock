@@ -272,16 +272,7 @@ var byDesign = []disagreement{
 		why: "Go's encoding/json matches member names without regard to case, so go-webauthn reads \"Type\" as " +
 			"\"type\". The gateway reads each member by its exact name and refuses one whose name differs from a " +
 			"member it reads only in case.",
-		applies: func(c corpusCase) bool {
-			for _, name := range memberNames(c.ClientDataJSON) {
-				for _, want := range []string{"type", "challenge", "origin", "crossOrigin", "topOrigin"} {
-					if name != want && strings.EqualFold(name, want) {
-						return true
-					}
-				}
-			}
-			return false
-		},
+		applies: func(c corpusCase) bool { return memberInOtherCase(c.ClientDataJSON) },
 	},
 	{
 		name: "the reported algorithm must be ES256",
@@ -345,21 +336,55 @@ var byDesign = []disagreement{
 		},
 	},
 
+	{
+		name: "attested credential data at sign-in is refused",
+		why: "WebAuthn (section 6.1) puts attested credential data in a registration only. go-webauthn parses it " +
+			"in a sign-in that sets the flag and carries it; the gateway refuses every byte after the head that " +
+			"is not the one extension map the extensions flag announces.",
+		applies: func(c corpusCase) bool {
+			ad := c.AuthenticatorData
+			return c.Kind == "sign-in" && len(ad) >= 55 && ad[32]&0x40 != 0 &&
+				!(ad[32]&0x80 != 0 && oneCBORMap(ad[37:]))
+		},
+	},
+
 	// This package accepts what go-webauthn refuses.
 	{
 		name:     "tokenBinding is not read",
 		weAccept: true,
 		why: "Token binding was withdrawn from browsers, and the gateway does not read the member. go-webauthn " +
-			"refuses a tokenBinding without a valid status. Nothing in it is trusted by either verifier.",
+			"refuses a tokenBinding without a valid status, or with an id that is not a string, and reads the " +
+			"member's name without regard to case. Nothing in it is trusted by either verifier.",
 		applies: func(c corpusCase) bool {
-			v, ok := exactMember(c.ClientDataJSON, "tokenBinding")
-			if !ok {
-				return false
+			valid := true
+			for _, name := range memberNames(c.ClientDataJSON) {
+				if strings.EqualFold(name, "tokenBinding") {
+					v, _ := exactMember(c.ClientDataJSON, name)
+					var tb struct{ Status, ID string }
+					err := json.Unmarshal([]byte(v), &tb)
+					valid = valid && err == nil && (tb.Status == "present" || tb.Status == "supported" || tb.Status == "not-supported")
+				}
 			}
-			var tb struct{ Status string }
-			_ = json.Unmarshal([]byte(v), &tb)
-			valid := tb.Status == "present" || tb.Status == "supported" || tb.Status == "not-supported"
 			return !valid && otherwiseAcceptable(c)
+		},
+	},
+	{
+		name:     "the browser's hint member is not read",
+		weAccept: true,
+		why: "Chromium adds new_keys_may_be_added_here to remind servers not to compare the client data as a " +
+			"string. go-webauthn decodes it as a string and refuses another type; the gateway ignores it, as it " +
+			"does any member it does not know.",
+		applies: func(c corpusCase) bool {
+			for _, name := range memberNames(c.ClientDataJSON) {
+				if strings.EqualFold(name, "new_keys_may_be_added_here") {
+					v, _ := exactMember(c.ClientDataJSON, name)
+					var h string
+					if json.Unmarshal([]byte(v), &h) != nil {
+						return otherwiseAcceptable(c)
+					}
+				}
+			}
+			return false
 		},
 	},
 	{
@@ -404,6 +429,42 @@ func memberNames(cd []byte) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// memberInOtherCase reports whether the client data has a member whose name
+// differs only in case from one the gateway reads.
+func memberInOtherCase(cd []byte) bool {
+	for _, name := range memberNames(cd) {
+		for _, want := range []string{"type", "challenge", "origin", "crossOrigin", "topOrigin"} {
+			if name != want && strings.EqualFold(name, want) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// memberTwice reports whether the client data, a JSON object, names one of
+// its own members twice. It does not use the verifier's duplicateMember, so a
+// fault there cannot hide here.
+func memberTwice(cd []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(cd))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return false
+	}
+	seen := map[any]bool{}
+	for dec.More() {
+		name, err := dec.Token()
+		var v json.RawMessage
+		if err != nil || dec.Decode(&v) != nil {
+			return false
+		}
+		if seen[name] {
+			return true
+		}
+		seen[name] = true
+	}
+	return false
 }
 
 // spkiPoint returns the coordinates of a P-256 SubjectPublicKeyInfo.
@@ -471,10 +532,11 @@ func withinCOSELimits(b []byte) bool {
 // otherwiseAcceptable holds when the parts of c the gateway reads are as an
 // accepted ceremony requires, by the fuzz targets' own tests: the client
 // data, the head of the authenticator data, and the key and what follows it
-// (at registration) or the signature and counter (at sign-in).
+// (at registration) or what follows the head, the signature and the counter
+// (at sign-in). So a listed reason cannot hide a second fault.
 func otherwiseAcceptable(c corpusCase) bool {
 	ad := c.AuthenticatorData
-	if !authDataAcceptable(ad) {
+	if !authDataAcceptable(ad) || ad[32]&0x18 == 0x10 || memberTwice(c.ClientDataJSON) || memberInOtherCase(c.ClientDataJSON) {
 		return false
 	}
 	if c.Kind == "register" {
@@ -482,12 +544,12 @@ func otherwiseAcceptable(c corpusCase) bool {
 			c.PublicKeyAlg == passkey.AlgES256 && coseMatchesSPKI(ad, c.PublicKey) &&
 			len(ad) >= 55 && bytes.Equal(ad[55:55+min(len(ad)-55, int(binary.BigEndian.Uint16(ad[53:55])))], c.CredentialID)
 	}
-	if !clientDataAcceptable(c.ClientDataJSON, "webauthn.get", c.Challenge) {
+	if !clientDataAcceptable(c.ClientDataJSON, "webauthn.get", c.Challenge) || !extensionsWellFormed(ad[32], ad[37:]) {
 		return false
 	}
 	k, err := x509.ParsePKIXPublicKey(c.StoredKey)
 	pub, ok := k.(*ecdsa.PublicKey)
-	if err != nil || !ok {
+	if err != nil || !ok || pub.Curve != elliptic.P256() {
 		return false
 	}
 	h := sha256.Sum256(c.ClientDataJSON)
@@ -696,6 +758,41 @@ func mutations() []corpusCase {
 	signIn("extension data nested four deep", a, 0, append(a.Head(rp.ID, 0x85), nestedExt(4)...), getCD, nil)
 	signIn("extension data with seventeen extensions", a, 0, append(a.Head(rp.ID, 0x85), manyExt(17)...), getCD, nil)
 	signIn("extension data with an extension named twice", a, 0, append(a.Head(rp.ID, 0x85), 0xa2, 0x61, 'a', 0x01, 0x61, 'a', 0x02), getCD, nil)
+	attested := a.Register(rp.ID, rp.Origin, ch, refHandle).AuthenticatorData[37:]
+	signIn("attested credential data, flag set", a, 0, append(a.Head(rp.ID, 0x45), attested...), getCD, nil)
+	signIn("attested credential data, flag clear", a, 0, append(a.Head(rp.ID, 0x05), attested...), getCD, nil)
+	signIn("attested credential data and an extension map, both flags set", a, 0, append(append(a.Head(rp.ID, 0xc5), attested...), 0xa0), getCD, nil)
+
+	// A disagreement excused by the client data, with a second fault that both
+	// verifiers refuse: the excuse must not hide the fault.
+	for _, odd := range []string{`"tokenBinding":{}`, `"new_keys_may_be_added_here":5`} {
+		cd := func(typ, extra string) []byte {
+			return []byte(`{"type":"` + typ + `","challenge":"` + enc(ch) + `","origin":"` + rp.Origin + `",` + odd + extra + `}`)
+		}
+		for _, f := range []struct {
+			name, member string
+			flags        byte
+			tail         []byte
+		}{
+			{"a trailing byte", "", 0, []byte{0}},
+			{"backup state without eligibility", "", 0x10, nil},
+			{"a member named twice", `,"origin":"` + rp.Origin + `"`, 0, nil},
+			{"a member in another case", `,"Origin":"` + rp.Origin + `"`, 0, nil},
+		} {
+			signIn(odd+" and "+f.name, a, 0, append(a.Head(rp.ID, 0x05|f.flags), f.tail...), cd("webauthn.get", f.member), nil)
+			reg(odd+" and "+f.name, func(c *corpusCase) {
+				c.ClientDataJSON = cd("webauthn.create", f.member)
+				c.AuthenticatorData[32] = 0x45 | f.flags
+				c.AuthenticatorData = append(c.AuthenticatorData, f.tail...)
+			})
+		}
+		signIn(odd+" and a P-384 key", a, 0, a.Head(rp.ID, 0x05), cd("webauthn.get", ""), func(c *corpusCase) {
+			h := sha256.Sum256(c.ClientDataJSON)
+			digest := sha256.Sum256(append(bytes.Clone(c.AuthenticatorData), h[:]...))
+			c.StoredKey = p384SPKI
+			c.Signature, _ = ecdsa.SignASN1(rand.Reader, p384, digest[:])
+		})
+	}
 	signIn("a registration's client data", a, 0, a.Head(rp.ID, 0x05), createCD, nil)
 
 	// The registration's attested credential data and COSE key.
@@ -863,6 +960,10 @@ func clientDataMutations(ch []byte) []cdMutation {
 		raw("topOrigin null", `{"type":"TYPE","challenge":"CH","origin":"ORIGIN","topOrigin":null}`),
 		raw("tokenBinding present", `{"type":"TYPE","challenge":"CH","origin":"ORIGIN","tokenBinding":{"status":"present","id":"x"}}`),
 		raw("tokenBinding without status", `{"type":"TYPE","challenge":"CH","origin":"ORIGIN","tokenBinding":{}}`),
+		raw("tokenBinding in another case, without status", `{"type":"TYPE","challenge":"CH","origin":"ORIGIN","tokenBiNding":{}}`),
+		raw("tokenBinding with a number for its id", `{"type":"TYPE","challenge":"CH","origin":"ORIGIN","tokenBinding":{"status":"present","id":5}}`),
+		raw("the browser's hint", `{"type":"TYPE","challenge":"CH","origin":"ORIGIN","new_keys_may_be_added_here":"do not compare clientDataJSON against a template"}`),
+		raw("the browser's hint as a number", `{"type":"TYPE","challenge":"CH","origin":"ORIGIN","new_keys_may_be_added_here":5}`),
 		raw("not an object", `["TYPE","CH","ORIGIN"]`),
 		raw("trailing garbage", `{"type":"TYPE","challenge":"CH","origin":"ORIGIN"}x`),
 		raw("empty", ``),

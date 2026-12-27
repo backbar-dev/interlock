@@ -8,7 +8,7 @@ weight: 15
 lastmod: 2026-12-09
 ---
 
-On 8 December 2026 the owner chose new words for access (the [administration pages](../admin-pages/) and Machine's glossary). The rename of workspace to team is done (#248). This page plans the other renames as small pull requests. Each stage adds its retired words to `scripts/retired-terms.json`, so that the old words cannot come back in new lines (retired-term-ok: this page quotes them).
+On 8 December 2026 the owner chose new words for access (the [administration pages](../administrators.md) and Machine's glossary). The rename of workspace to team is done (#248). This page plans the other renames as small pull requests. Each stage adds its retired words to `scripts/retired-terms.json`, so that the old words cannot come back in new lines (retired-term-ok: this page quotes them).
 
 | Old word | New word | Where the old word is today |
 |---|---|---|
