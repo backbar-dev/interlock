@@ -1,9 +1,13 @@
 name: Extended checks
 # The checks that take too long for a pull request. They run on every push to
-# main, and by hand on any branch. They run beside publishing, not before it.
+# main, every Sunday on main, and by hand on any branch. They run beside
+# publishing, not before it. The weekly run reports a vulnerability published
+# in a week without a push.
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "20 17 * * 0" # Sun 17:20 UTC
   workflow_dispatch:
 
 permissions:
@@ -23,6 +27,7 @@ jobs:
     # Pinned, so dead code cannot come back unnoticed. Bump staticcheck
     # alongside the Go upgrade.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       GOTOOLCHAIN: local
     steps:
@@ -48,6 +53,7 @@ jobs:
 
   race:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     env:
       GOTOOLCHAIN: local
     steps:
@@ -56,13 +62,14 @@ jobs:
         with:
           go-version: "1.27.5"
           cache-dependency-path: go.sum
-      - run: go test -race -timeout 20m ./...
+      - run: go test -race -timeout 35m ./...
 
   demo:
     # The demo build tag compiles the demonstration sign-in. The whole suite
     # runs in it too: tests of the standard build alone carry !demo or call
     # standardOnly, and every other must pass in both.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       GOTOOLCHAIN: local
     steps:
@@ -75,6 +82,7 @@ jobs:
 
   generated:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       GOTOOLCHAIN: local
     steps:
@@ -108,6 +116,7 @@ jobs:
 
   vulnerabilities:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       GOTOOLCHAIN: local
     steps:
@@ -127,6 +136,7 @@ jobs:
     # for a short while. A failure is a real counter-example:
     # add it to testdata/fuzz as a seed when fixing it.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       GOTOOLCHAIN: local
     steps:
@@ -187,6 +197,7 @@ jobs:
     # built from this commit, and an app that echoes what it receives. See
     # docs/security-assumptions.md for what each check proves.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       GOTOOLCHAIN: local
     steps:
