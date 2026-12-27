@@ -1,8 +1,6 @@
 package restoreguard
 
-// Every piece of prose for restore detection is kept here, once. The email
-// and the admin log's wording were approved by the owner on 7 December 2026;
-// the operator commands' output and the log lines stand as written.
+// Every piece of prose for restore detection is kept here, once.
 
 // The email to the administrators after a restore. Each %s is filled by
 // the server (restore.go): a time, or a count in words with its noun.
@@ -24,8 +22,7 @@ const (
 	// After a host rebuilt with its ledger put back from the platform's
 	// copy, which may stop short of the moment the old host was lost. The
 	// first %s: "the one removal", "the four removals" or "no removals"; the
-	// second: the time of the ledger's newest record. Approved by the owner
-	// on 7 December 2026.
+	// second: the time of the ledger's newest record.
 	MsgEmailRepeatedUpTo = "The gateway has repeated %s recorded up to %s. If you removed a passkey, card, authenticator, role or list membership after then, remove it again."
 	// %s: "one card" or "two cards".
 	MsgEmailCardsLost = "The gateway has withdrawn %s that had been replaced since the backup, because the restore lost each new code. If a card is still needed, create a new one on the Cards page."

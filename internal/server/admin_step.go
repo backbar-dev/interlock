@@ -231,8 +231,7 @@ const totpLockoutWindow = 15 * time.Minute
 const adminStepMaxAge = 12 * time.Hour
 
 // The line under the heading of the admin second step, with a passkey offered
-// and without. %s is adminStepMaxAge in words ("12 hours"). Approved by the
-// owner on 23 November 2026.
+// and without. %s is adminStepMaxAge in words ("12 hours").
 const (
 	msgStepUpSubPasskey = "The admin pages need a second step, which lasts %s. Use your passkey, or enter the 6-digit code from your authenticator app."
 	msgStepUpSub        = "The admin pages need a second step, which lasts %s. Enter the 6-digit code from your authenticator app."

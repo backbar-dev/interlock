@@ -34,8 +34,7 @@ import (
 
 const accountDeletePath = "/account/delete"
 
-// The strings the owner approved on 6 December 2026. Change them only with
-// the owner's agreement. Cancel is the Sessions page's (msgSessCancel).
+// The strings of the page. Cancel is the Sessions page's (msgSessCancel).
 const (
 	msgDelLink    = "Delete your account"
 	msgDelTitle   = "Delete your account"

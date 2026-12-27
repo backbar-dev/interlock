@@ -246,7 +246,7 @@ func TestRoleGuardNetworkWithoutSession(t *testing.T) {
 	}
 }
 
-// Finding 5 of the source review of 15 December 2026: a network decision
+// A network decision
 // never falls back to RemoteAddr, which is Caddy's own address and may lie
 // inside a granted range, and it reads the last X-Forwarded-For line. A
 // request with no forwarded address, or a malformed one, matches no network;

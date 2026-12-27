@@ -73,11 +73,10 @@ func (s *Server) holdsCardToPages(app string) bool {
 // Machine writes a Backbar copy since round 24. Such a card holds one role
 // declared with card: true, and reaches every route that admits that role
 // or user and whose readers Machine lists card on, with every method the
-// route allows, forms and assets included, and no other route (A3, owner,
-// 16 December 2026). roles.Admits and the route's readers decide that; a
+// route allows, forms and assets included, and no other route (A3). roles.Admits and the route's readers decide that; a
 // scan still lands on the card page. An app with a @card-role line is
 // hand-written or from an older Machine, and a @network-grant line alone
-// does not release it (review of #43).
+// does not release it.
 func cardReachesRole(a *roles.App) bool {
 	return len(a.CardHolds) > 0 && len(a.CardRoles) == 0
 }

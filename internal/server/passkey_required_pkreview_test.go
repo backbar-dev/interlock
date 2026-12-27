@@ -1,6 +1,6 @@
 package server
 
-// Independent review of the @require passkey rule and the setup code
+// The @require passkey rule and the setup code
 // (design-docs/proposals/verified-passkeys.md). Each test drives the real
 // handlers and asserts a property from the design.
 
@@ -278,8 +278,7 @@ func TestPkReviewRuleSwitchedOffMidway(t *testing.T) {
 	}
 }
 
-// The setup code stands in for the recent emailed code (the owner's decision
-// of 14 December 2026): a session started with an ordinary passkey, and an
+// The setup code stands in for the recent emailed code (G18): a session started with an ordinary passkey, and an
 // emailed-code session that is no longer recent, can each add a verified
 // passkey with it. Without the setup code G18 holds as before.
 func TestPkReviewSetupCodeStandsInForARecentEmailedCode(t *testing.T) {

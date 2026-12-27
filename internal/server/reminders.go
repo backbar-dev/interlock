@@ -27,7 +27,7 @@ var (
 	reminderEvery = time.Hour
 )
 
-// The reminders' strings, approved on 13 November 2026.
+// The reminders' strings.
 const (
 	msgEndsPersonSubject = "Your access to %s ends on %s"
 	msgEndsPersonBody    = "Your access to %s as %s ends on %s. If you still need it after that date, you can ask %s to extend it.\n"

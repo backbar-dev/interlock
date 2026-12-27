@@ -2,8 +2,7 @@ package server
 
 import "strings"
 
-// Wording from the UI/UX review, approved on 13 November 2026. Each string
-// is kept here, once.
+// Shared wording. Each string is kept here, once.
 
 // Too many incorrect codes: on the invitation's code page and on the
 // sign-in code page.
@@ -61,9 +60,9 @@ func withArticle(domain string) string {
 }
 
 // The daily cap on wrong codes for one address, on the sign-in code page and
-// the invitation's code page. Approved by the owner on 5 December 2026.
+// the invitation's code page.
 const msgDailyWrongCodes = "This address has had too many wrong codes today. You can sign in with a passkey, or try again tomorrow."
 
 // The site's daily budget of wrong codes, once spent, on the sign-in code page
-// and the invitation's code page. Approved by the owner on 5 December 2026.
+// and the invitation's code page.
 const msgSitePaused = "Sign-in codes are paused for new devices. You can sign in with a passkey, or from your organisation's network."

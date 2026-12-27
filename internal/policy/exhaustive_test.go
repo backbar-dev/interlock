@@ -206,8 +206,7 @@ func guardAllowed(m roles.Manifest, g Guard) bool {
 //     and a guest never matches a domain; a member whose address is at a
 //     role-holding domain is staff (G33) and holds the domain's roles until
 //     renewal re-tiers the session (see R01, finding F2); a person assignment naming its own address is honoured
-//     whatever the session's kind, by the owner's decision of 7 December
-//     2026 (see TestPersonAssignmentAppliesToAGuestSession);
+//     whatever the session's kind (see TestPersonAssignmentAppliesToAGuestSession);
 //   - adding a grant never turns an admission into a refusal;
 //   - a refusal that a fresh read of the groups could change is flagged only
 //     for a person or a guest refused by role, and never for a session
@@ -476,7 +475,7 @@ func TestWithdrawnCardIsNeverAdmittedAsACard(t *testing.T) {
 }
 
 // A person assignment naming an address applies to that person even while
-// their session is a guest's (owner's decision, 7 December 2026; G8). A
+// their session is a guest's (G8). A
 // guest session that is live when the assignment is made stays a guest's,
 // and is admitted by the assignment from its next request; through guests,
 // a list or a network, a guest still holds no more than User.

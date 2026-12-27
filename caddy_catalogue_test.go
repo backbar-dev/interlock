@@ -158,7 +158,7 @@ func TestCaddyCataloguesKnowBothSessionNames(t *testing.T) {
 	}
 }
 
-// F2 of the break test of 15 December 2026: the catalogues' cookie strip,
+// The catalogues' cookie strip,
 // run as Caddy runs it (Go's regexp, every match replaced), leaves no cookie
 // that Go's parser, and so the gateway, would read under either session
 // name, whatever white space stands around the name, and keeps the app's own
@@ -207,8 +207,7 @@ func TestCookieStripLeavesNoSessionForGo(t *testing.T) {
 	}
 }
 
-// Finding 4 of the source review of 15 December 2026, and E1 and E5 of the
-// seventh proxy breaking round. In both shipped catalogues:
+// In both shipped catalogues:
 //   - strip_client_identity and strip_public delete other products' trusted
 //     identity headers and the rewriting, client-address and
 //     client-certificate names frameworks read;
@@ -298,7 +297,7 @@ func TestGuardsStripOtherProductsHeadersAndConnection(t *testing.T) {
 	}
 }
 
-// Condition 29-1 of the review of 16 December 2026: every public
+// Every public
 // reverse_proxy in the shipped files and the documented recipes, the one
 // that imports strip_public, sits in a block that imports public_route
 // before it, so that a public route refuses other upgrades and drops a

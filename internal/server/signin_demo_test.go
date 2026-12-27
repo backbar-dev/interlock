@@ -1029,10 +1029,10 @@ func (w *demoWorld) sendFrom(c *client, addr, as string) int {
 	return rec.Code
 }
 
-// M1 (the review of #26): the cap on open deliveries counts a visitor by an
+// The cap on open deliveries counts a visitor by an
 // IPv4 address or an IPv6 /56. One /56's 166 /64s hold at most ten; ten
 // browsers behind one IPv4 address all keep their sign-ins; one IPv4 /24
-// holds at most 50 (F1 of the break test of 15 December 2026); filling the
+// holds at most 50; filling the
 // 500 needs ten such networks, and a newcomer from another network still
 // signs in, taking the place of the busiest network's oldest; and a visitor
 // who presses Send twice holds a single delivery.
@@ -1155,7 +1155,7 @@ func TestDemoIPv6SiteCannotFillTheDemonstration(t *testing.T) {
 	}
 }
 
-// F1 of the break test of 15 December 2026: 50 /56s of one IPv6 /48, ten
+// 50 /56s of one IPv6 /48, ten
 // browsers each, hold 50 deliveries, not the 500, and an ordinary visitor
 // still signs in.
 func TestDemoIPv6NetworkCannotFillTheDemonstration(t *testing.T) {
@@ -1215,7 +1215,7 @@ func TestDemoCapKey(t *testing.T) {
 	}
 }
 
-// L1 (the review of #26): every demonstration route has the 64 KiB body
+// Every demonstration route has the 64 KiB body
 // ceiling, including the ones demoFilter answers itself.
 func TestDemoRoutesHaveTheBodyCeiling(t *testing.T) {
 	w := newDemoWorld(t)

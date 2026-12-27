@@ -26,8 +26,7 @@ import (
 // new code" posts the token to /invite/send again. /verify-code then accepts
 // the invitation and signs the person in, and /invite/done shows the result.
 
-// The strings of the invitation's pages and email, approved on 13 November
-// 2026.
+// The strings of the invitation's pages and email.
 const (
 	msgInviteSubject    = "An invitation to %s"
 	msgInviteBody       = "%s has invited you %s."

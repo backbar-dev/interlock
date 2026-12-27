@@ -1,6 +1,6 @@
 package policy
 
-// Second independent review of the @require passkey rule
+// The @require passkey rule
 // (design-docs/proposals/verified-passkeys.md). Each test asserts a property
 // from the design, not from the code.
 

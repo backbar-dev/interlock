@@ -1,6 +1,6 @@
 package store
 
-// Independent review of the verified-passkey storage
+// The verified-passkey storage
 // (design-docs/proposals/verified-passkeys.md, "What holds" 1, 2, 5, 6, 9, 10).
 
 import (

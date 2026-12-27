@@ -18,8 +18,7 @@ import (
 	"github.com/backbar-dev/interlock/internal/store"
 )
 
-// The words of the pages. The first four are approved by the owner. The rest
-// are DRAFTS awaiting the owner's approval.
+// The words of the pages.
 const (
 	msgStandingGood      = "In good standing"
 	msgStandingSuspended = "Access suspended"

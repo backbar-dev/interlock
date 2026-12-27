@@ -1,7 +1,7 @@
 package server
 
 // Wording for card roles: roles an app's snippet keeps for break-glass cards
-// only (@card-role). DRAFTS awaiting the owner's approval, 1 December 2026.
+// only (@card-role).
 // Each string is kept here, once.
 
 // The new-card form: the role a card holds, and its refusals.

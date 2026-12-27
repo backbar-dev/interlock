@@ -11,7 +11,7 @@ import (
 	"github.com/backbar-dev/interlock/internal/store"
 )
 
-// Tests for the UI/UX fixes of 13 November 2026.
+// Tests of the pages' markup and wording.
 
 // A person whose end date has passed holds nothing: the overview counts
 // nobody, the app is closed, and the app page names the row as ended.

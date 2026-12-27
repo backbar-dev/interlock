@@ -32,7 +32,7 @@ const (
 	maxInviteMessage = 500
 )
 
-// The strings of the Invitations pages, approved on 13 November 2026.
+// The strings of the Invitations pages.
 const (
 	msgInviteWaiting = "The invitation to %s for %s has not been accepted after a week."
 	// The check step.

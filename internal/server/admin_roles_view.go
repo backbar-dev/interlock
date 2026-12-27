@@ -385,7 +385,7 @@ type reachView struct {
 func weakerReach(level int) bool { return level >= holderLevel[store.AssignGuests] }
 
 // msgNobodyHolds and msgOnlyOtherRoles are the empty user row's wording. The
-// second, approved on 13 November 2026, says that a user role with no holders
+// second says that a user role with no holders
 // of its own is still reached by the holders of the app's other roles.
 const (
 	msgNobodyHolds    = "Nobody holds this role."

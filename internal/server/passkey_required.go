@@ -27,7 +27,7 @@ import (
 // passkeySetupCodeTTL is how long a passkey setup code lasts.
 const passkeySetupCodeTTL = totpSetupCodeTTL
 
-// The wording of the rule, which the owner approved on 14 December 2026. It
+// The wording of the rule. It
 // is gathered here so that it can be read and changed in one place.
 const (
 	msgPkNeededLead = "This page can only be opened after you sign in with an approved passkey."

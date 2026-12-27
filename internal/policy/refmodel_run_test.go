@@ -210,8 +210,7 @@ func describeCase(c Case) string {
 // known class is counted and reported, not failed, so the test stays green
 // while a finding awaits review. Empty means every divergence fails.
 var known = map[string]func(Case, mDecision, mDecision) bool{
-	// None: every divergence fails. A1 was the model's mistake and F2 was
-	// found to be a documentation error by an independent review (PR 226); F1 is now in the model.
+	// None: every divergence fails.
 }
 
 func TestDifferentialAgainstDecide(t *testing.T) {

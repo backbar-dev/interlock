@@ -120,7 +120,7 @@ func postOrigin(r *http.Request, want string) originEvidence {
 // empty, so it is "null"; and it computes Sec-Fetch-Site against the page
 // being left, the app, so it is "same-site". That is exactly the shape of a
 // sibling host's forged post, and was refused with "Please start from the
-// sign-in page" (iPhone Safari, December 2026). The two cannot be told
+// sign-in page" (iPhone Safari). The two cannot be told
 // apart by their headers, so they are told apart by what is done: nothing
 // is posted, issued or changed, and a signed-in browser is only sent where
 // a signed-in browser could go anyway.
@@ -513,8 +513,7 @@ func clientIPFrom(forwardedFor []string, remoteAddr string) string {
 // forwardedIP is the address Caddy appended: the last element of the last
 // X-Forwarded-For line, when it is a well-formed IP. Reading the last line,
 // rather than the first, means a proxy that appends a line of its own
-// rather than joining it to the client's still decides (finding 5 of the
-// source review of 15 December 2026). Honouring only a well-formed IP keeps
+// rather than joining it to the client's still decides. Honouring only a well-formed IP keeps
 // an attacker-shaped string from becoming its own rate-limit key.
 func forwardedIP(lines []string) (string, bool) {
 	if len(lines) == 0 {

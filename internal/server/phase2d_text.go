@@ -2,8 +2,7 @@ package server
 
 import "github.com/backbar-dev/interlock/internal/store"
 
-// The strings added in phase 2d. Every string in this file was approved on
-// 13 November 2026.
+// Strings kept here, once, so that the wording can be changed in one place.
 
 // A domain group's organisation name, on the group page and the new-group
 // form, and in the audit log.

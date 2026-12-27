@@ -774,7 +774,7 @@ func TestGuardContractTransitionReminder(t *testing.T) {
 	}
 }
 
-// Finding 8 of the source review of 15 December 2026: COOKIE_INSECURE=true
+// COOKIE_INSECURE=true
 // is refused beside an https AUTH_PUBLIC_URL, naming the setting, unless the
 // host can never be a public server's (localhost, a name under localhost or
 // under test, or a loopback address). Beside an http address it stays the

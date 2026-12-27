@@ -1,6 +1,6 @@
 package server
 
-// Second independent review of the @require passkey rule and the setup code
+// The @require passkey rule and the setup code
 // (design-docs/proposals/verified-passkeys.md). Each test drives the real
 // handlers and asserts a property from the design, not from the code.
 

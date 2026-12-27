@@ -19,9 +19,7 @@ import (
 // one card's page, and the card's drawings (PDF and SVG preview), which both
 // come from breakglass.Card.Layout.
 
-// Wording of the cards pages that the code builds. The prototype's wording is
-// used where it has some; the rest was written in phase 2c and approved on
-// 13 November 2026.
+// Wording of the cards pages that the code builds.
 const (
 	msgCardUntested    = "has never been tested. Scan it while you are signed in to confirm it works."
 	msgCardBusy        = "has been used %s times in the last 30 days."
@@ -35,8 +33,7 @@ const (
 	msgCardReplaceSubj = "The break-glass card for %s has been replaced"
 	msgCardWithdrawSub = "The break-glass card for %s has been withdrawn"
 	msgCardNoPages     = msgCardNoPagesApproved
-	// Cards made for a group before app roles, which name no app. Drafted on
-	// 28 November 2026 for approval.
+	// Cards made for a group before app roles, which name no app.
 	msgLegacyHeading = "Cards that open nothing"
 	msgLegacyNote    = "Each card in this section was made for a group before app roles. The gateway refuses every scan of a group card. You can withdraw each card from its page."
 )

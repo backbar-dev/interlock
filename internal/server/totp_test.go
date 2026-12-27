@@ -474,7 +474,7 @@ func TestTOTPAttemptCapHoldsUnderConcurrency(t *testing.T) {
 	}
 }
 
-// Finding 6 of the source review of 15 December 2026: wrong authenticator
+// Wrong authenticator
 // codes have a daily cap per address, kept in the database, that outlasts
 // the 15-minute windows. After 20 wrong codes spread across windows on one
 // day, a correct code is refused as locked, and the administrators are told
@@ -567,7 +567,7 @@ func (addWrongFails) AddWrongTOTPCode(context.Context, string, string) (int, err
 
 // A wrong code that cannot be counted against the day's cap is answered as
 // unavailable, not as wrong, so a store that fails only to write it never
-// leaves the cap open (condition 29-3 of the review of 16 December 2026).
+// leaves the cap open.
 func TestTOTPWrongCodeThatCannotBeCountedIsUnavailable(t *testing.T) {
 	standardOnly(t)
 	srv, _ := testServer(t)

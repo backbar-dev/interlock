@@ -1,8 +1,6 @@
 package server
 
-// The strings added by the UI/UX fixes of 13 November 2026. None of them has
-// been approved yet: each is kept here, once, so that the wording can be
-// changed in one place.
+// Strings kept here, once, so that the wording can be changed in one place.
 
 // The Until cell of a person whose end date has passed, on an app's page.
 const msgPersonEnded = "Ended %s"
@@ -56,8 +54,7 @@ func init() {
 	orgNameText.Button = msgOrgButtonFull
 }
 
-// A network or guests may hold only an app's User role (decided on
-// 13 November 2026). The refusal is the UI/UX review's sentence; the
+// A network or guests may hold only an app's User role. The
 // heading and note head the app page's table of older assignments that
 // break the rule, which the gateway ignores.
 const (

@@ -1,11 +1,6 @@
 //go:build demo
 
 // The demonstration build's end-user strings, kept here and nowhere else.
-// The strings marked "approved 8 December 2026" were approved by the owner
-// as written (relayed by the Interlock owner session). Every other string
-// was approved by the owner, 15 December 2026, as written; all of them are
-// listed with the old strings in the handover's
-// evidence/2026-12-15-demo-signin/STRINGS.md.
 
 package server
 
@@ -17,12 +12,12 @@ const (
 	msgDemoLoginAdmin  = "Administrator"
 	msgDemoLoginMember = "Member"
 	msgDemoLoginField  = "Email address"
-	msgDemoStartButton = "Send the code" // approved 8 December 2026
+	msgDemoStartButton = "Send the code"
 	msgDemoLoginShared = "Every visitor to the demonstration shares these two accounts."
 	msgDemoLoginError  = "Please choose the administrator or the member account."
 
 	// The code page, in the demonstration build, and its inbox panel.
-	msgDemoCodeLate    = "If the code has not arrived within a minute, you can send a new code." // approved 8 December 2026
+	msgDemoCodeLate    = "If the code has not arrived within a minute, you can send a new code."
 	msgDemoCodeOther   = "Choose a different account"
 	msgDemoInboxLabel  = "We sent this email to %s:" // the account's address
 	msgDemoInboxEmpty  = "No email has arrived yet."
@@ -33,8 +28,8 @@ const (
 	// account while signed in).
 	msgDemoSwitchTitle = "Switch to the %s account"                                                                       // the account's name
 	msgDemoSwitchBody  = "You are signed in as %s. If you continue, we will sign you out and email a sign-in code to %s." // current, new
-	msgDemoSwitchGo    = "Sign in as %s"                                                                                  // approved 8 December 2026; the new address
-	msgDemoSwitchStay  = "Stay signed in as %s"                                                                           // approved 8 December 2026; the current address
+	msgDemoSwitchGo    = "Sign in as %s"                                                                                  // the new address
+	msgDemoSwitchStay  = "Stay signed in as %s"                                                                           // the current address
 
 	// The refusals, their titles and their link.
 	msgDemoSignInGoneTitle = "This sign-in can no longer be used"

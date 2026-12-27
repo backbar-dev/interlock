@@ -31,13 +31,12 @@ const (
 	msgSaveNote      = "Saving these changes emails the other sysadmins, and each change is recorded in the admin log."
 	msgChangeSubject = "Access to %s has changed"
 	msgChangeBody    = "%s made these changes on %s:\n\n%s\nEach change is recorded in the admin log.\n"
-	// msgAppsFindPerson links the Apps page to the People page. DRAFT
-	// awaiting the owner's approval.
+	// msgAppsFindPerson links the Apps page to the People page.
 	msgAppsFindPerson = "Check what one person can open"
 )
 
 // The strings about assignments left behind for a role, or an app, the
-// manifest no longer declares. DRAFTS awaiting the owner's approval.
+// manifest no longer declares.
 const (
 	// msgLeftoverHeading heads the table of leftovers on an app's page.
 	msgLeftoverHeading = "Roles this app no longer declares"

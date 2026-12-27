@@ -48,7 +48,7 @@ func personHref(email string) string {
 	return peoplePath + "?email=" + url.QueryEscape(email)
 }
 
-// The People page's strings. DRAFTS awaiting the owner's approval.
+// The People page's strings.
 const (
 	msgPeopleTitle        = "People"
 	msgPeopleSearchLabel  = "Email address"
@@ -64,7 +64,7 @@ const (
 	msgPersonLately  = "Lately"
 	msgPersonInvites = "Invitations"
 	// The stops of a person's check, under the vignette above the answer.
-	// DRAFTS awaiting the owner's approval. The other two stops use the words
+	// The other two stops use the words
 	// "Standing" and "Role" that the page already has.
 	msgStationBadge = "Badge"
 	msgStationDoor  = "Door"
@@ -92,8 +92,7 @@ const (
 	msgPersonStaffOnlyT = "Only the staff on this list count as its members."
 	msgPersonSeeInvites = "Open in Invitations"
 	// The grid of roles: its columns, the missing facts and the phrase for
-	// each source a role is held through. The owner approved these on 8
-	// December 2026, except the guests' source, which is today's wording.
+	// each source a role is held through.
 	msgGridApp        = "App"
 	msgGridRole       = "Role"
 	msgGridHeld       = "Held through"
