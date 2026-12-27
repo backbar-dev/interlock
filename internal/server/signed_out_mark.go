@@ -59,10 +59,10 @@ func (s *Server) endedAt(r *http.Request, now time.Time) (time.Time, bool) {
 	if !ok {
 		return time.Time{}, false
 	}
-	h := string(session.TokenHash(value))
+	h := session.TokenHash(value)
 	l := s.live
 	l.mu.RLock()
-	x, found := l.ended[h]
+	x, found := l.ended[string(h)]
 	l.mu.RUnlock()
 	if !found || !now.Before(x.Until) {
 		return time.Time{}, false

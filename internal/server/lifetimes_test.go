@@ -50,7 +50,7 @@ func TestCookieRenewsAtHalfTheIdleLimit(t *testing.T) {
 	for range 4 {
 		at = at.Add(ttl/2 + time.Second)
 		if rec := c.get("/verify", guard); rec.Code != http.StatusOK || len(rec.Header().Values("Set-Cookie")) != 1 {
-			t.Fatalf("in use after %s: %d, Set-Cookie %q", at.Sub(time.Now()).Round(time.Minute), rec.Code, rec.Header().Values("Set-Cookie"))
+			t.Fatalf("in use after %s: %d, Set-Cookie %q", time.Until(at).Round(time.Minute), rec.Code, rec.Header().Values("Set-Cookie"))
 		}
 	}
 	// Unused for longer than SESSION_TTL, it has ended.

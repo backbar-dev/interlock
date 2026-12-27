@@ -730,7 +730,8 @@ func TestDemoCodePageScripts(t *testing.T) {
 }
 
 // The panel shows only the message carrying the live code: after a resend,
-// the new code; while no message has arrived, the empty inbox.
+// the new code, even if the old message arrives late; while no message has
+// arrived, the empty inbox.
 func TestDemoPanelShowsTheLiveCode(t *testing.T) {
 	w := newDemoWorld(t)
 	w.srv.cfg.OTPResendCooldown = time.Minute
@@ -744,8 +745,15 @@ func TestDemoPanelShowsTheLiveCode(t *testing.T) {
 	if rec.Code != http.StatusOK || second == "" || second == first {
 		t.Fatalf("after a resend: %d, %q then %q", rec.Code, first, second)
 	}
-	// An open delivery with no message shows the empty inbox.
+	// The replaced code's message, arriving after the live one's, is not shown.
 	st := w.stateOf(t, c)
+	if err := w.mail.Send(context.Background(), email.Message{To: st.Email, Subject: "Late", Text: first, OTPCode: first}); err != nil {
+		t.Fatal(err)
+	}
+	if got := inboxCode(w.codePage(t, c)); got != second {
+		t.Errorf("after the old message arrived late the panel shows %q, want the live code %q", got, second)
+	}
+	// An open delivery with no message shows the empty inbox.
 	w.mail.Close(st.Email)
 	addr, nonce, err := w.mail.Open(demo.Accounts[0], demo.Client{Visitor: "test", Network: "test"})
 	if err != nil {

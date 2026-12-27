@@ -275,21 +275,6 @@ func readWith(srv *Server, ck *http.Cookie) (*session.Identity, bool) {
 	return srv.readSession(req, srv.now())
 }
 
-// racingStore runs hook once, just after a conversion reads the cutoffs.
-type racingStore struct {
-	store.Store
-	hook func()
-}
-
-func (r *racingStore) ListSessionCutoffs(ctx context.Context) (map[string]int64, error) {
-	m, err := r.Store.ListSessionCutoffs(ctx)
-	if h := r.hook; h != nil {
-		r.hook = nil
-		h()
-	}
-	return m, err
-}
-
 // failingStore fails the cutoff write while fail is set.
 type failingStore struct {
 	store.Store
