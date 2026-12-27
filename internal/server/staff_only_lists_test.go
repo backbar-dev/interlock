@@ -16,7 +16,7 @@ import (
 	"github.com/backbar-dev/interlock/internal/store"
 )
 
-// The lists RDH and MDH made staff only in November 2026, with the roles each
+// The lists RDH and MDH made staff only, with the roles each
 // holds. byRoles are the lists the role rule makes staff only: every RDH list,
 // and on MDH every list but planka-users, which holds only User.
 var serverLists = []struct {

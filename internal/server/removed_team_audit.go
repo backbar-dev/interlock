@@ -1,7 +1,6 @@
 // The audit's labels for the team changes that earlier releases recorded.
 // Teams have been removed from Backbar, but their rows stay in the admin
-// audit, so the audit page still labels each. The owner approved the labels
-// on 8 December 2026.
+// audit, so the audit page still labels each.
 
 package server
 

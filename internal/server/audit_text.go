@@ -16,7 +16,7 @@ import (
 // says the same thing in words when the page is drawn, so older events read
 // alike. Anything it does not recognise is shown as recorded.
 
-// The Detail column's words. DRAFTS awaiting the owner's approval.
+// The Detail column's words.
 const (
 	msgAuditSettings      = "Card sessions last %s; card-use emails go to %s"
 	msgAuditWebhook       = "; a webhook is called"

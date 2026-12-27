@@ -984,7 +984,7 @@
   evidence:
     - test TestOTPTTLIsAtMostTenMinutes
     - test TestCheckConfigBad
-    - code internal/totp/totp.go validateAt
+    - code internal/totp/totp.go validateStepAt
     - row G14
   note: "The gateway refuses OTP_TTL above 10 minutes, so an emailed code lives at most 10 minutes. An authenticator code is accepted one 30-second step either side of now, for up to 90 seconds; the owner keeps that window for clock skew, as a documented exception."
 - id: V6.5.6
@@ -1007,7 +1007,7 @@
   level: 3
   status: reviewed
   evidence:
-    - code internal/totp/totp.go validateAt
+    - code internal/totp/totp.go validateStepAt
   note: "Authenticator codes are checked against the server's clock; the client sends no time."
 - id: V6.6.1
   level: 2
@@ -1743,7 +1743,7 @@
   evidence:
     - code internal/otp/otp.go Equal
     - code internal/session/session.go Verify
-    - code internal/totp/totp.go validateAt
+    - code internal/totp/totp.go validateStepAt
     - code internal/server/members_api.go reader
     - mutation SM89
   note: "Every comparison of a secret, MAC, hash or code uses subtle.ConstantTimeCompare or hmac.Equal, and the TOTP check compares every step in the window without stopping."

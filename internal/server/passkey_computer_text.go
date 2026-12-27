@@ -1,8 +1,7 @@
 package server
 
-// The strings added for passkeys on a person's own computer, approved on 18
-// November 2026. Each is kept here, once. msgPkComputerOnNetwork, added
-// later the same day, awaits approval.
+// The strings added for passkeys on a person's own computer.
+// Each is kept here, once.
 
 // The passkeys page on a computer. The intro and the button are shown first;
 // the warning, the button again, and "Not now" once the person has chosen to
@@ -18,8 +17,7 @@ const (
 
 // A computer on a network in NETWORK_RANGES may not add a passkey. This is
 // shown in place of the offer and as the refusal; %s is the network as
-// NETWORK_RANGES names it ("North network"). The rule is the owner's, 18
-// November 2026; the wording awaits approval.
+// NETWORK_RANGES names it ("North network").
 const msgPkComputerOnNetwork = "A passkey cannot be added on a computer on the %s. You can add one on your own computer when it is not connected to that network."
 
 // The refusal of a passkey that the browser saved on another device, such as
@@ -64,8 +62,7 @@ const (
 
 // The offer of an admin passkey on a computer, straight after the
 // authenticator code at the admin door. The page also shows the approved
-// warning (msgPkComputerWarning) and button (msgPkComputerAdd). Drafted on
-// 23 November 2026 for approval.
+// warning (msgPkComputerWarning) and button (msgPkComputerAdd).
 const (
 	msgPkComputerOfferHeading = "Sign in faster on this computer"
 	msgPkComputerAdminOffer   = "Next time, you can sign in on this computer and open the admin pages with a passkey, without an email code or an authenticator code."

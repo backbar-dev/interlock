@@ -46,8 +46,8 @@ func (s *Server) recentSignIn(id *session.Identity) bool {
 }
 
 // The reasons a person is sent to sign in again, carried in the sign-in
-// page's "why" as a fixed code, and the line the page shows for each
-// (approved by the owner, 7 December 2026). Any other value shows nothing:
+// page's "why" as a fixed code, and the line the page shows for each.
+// Any other value shows nothing:
 // the page never shows text from the URL.
 const (
 	whySessions   = "sessions"

@@ -1,6 +1,6 @@
 package roles
 
-// Independent review of the @passkey manifest line
+// The @passkey manifest line
 // (design-docs/proposals/verified-passkeys.md, "What holds" 7: "The manifest
 // line fails closed"; manifest.go: "A @passkey line is never skipped for its
 // form alone").
@@ -73,7 +73,7 @@ func TestPkReviewSecondLineNeverClears(t *testing.T) {
 	}
 }
 
-// Added by the builder after the review, when the line became @require: a
+// A
 // line the gateway cannot apply in full is a problem, never a silent skip.
 func TestRequireLineProblems(t *testing.T) {
 	for name, tc := range map[string]struct {

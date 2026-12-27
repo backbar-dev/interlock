@@ -1,9 +1,9 @@
 name: Ordinary CI
 on:
   pull_request:
-    branches: [main, development/review-go-1.27.5]
+    branches: [main]
   push:
-    branches: [main, development/ci-split]
+    branches: [main]
 
 permissions:
   contents: read
@@ -173,8 +173,8 @@ jobs:
     # secret, so there the check says it did not run; everywhere else it is
     # required, so a deleted or renamed secret fails. A push is compared with
     # the commit before it. The first push to main compares its full tree
-    # with an empty tree. A scheduled or manual run, or a new tag, only
-    # proves the secret is there. No term is ever printed, and a line that
+    # with an empty tree. Any other event
+    # only proves the secret is there. No term is ever printed, and a line that
     # must name one carries estate-ok. The script is Machine's, copied
     # unchanged.
     runs-on: ubuntu-latest

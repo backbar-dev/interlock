@@ -1,5 +1,5 @@
 // The wording of authenticator setup: the admin door, the Admin 2FA page,
-// the emails and the start-up log. Drafts, awaiting the owner's approval.
+// the emails and the start-up log.
 
 package server
 

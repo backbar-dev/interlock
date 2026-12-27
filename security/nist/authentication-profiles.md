@@ -189,7 +189,6 @@ session token is 256 bits from `crypto/rand`, made at every sign-in and admin
 step, and deleted at sign-out (G36, G37). Section 5.1.1 requires cookies to be
 sent over HTTPS only and to reach the fewest practical hosts, and recommends
 HttpOnly, the `__Host-` prefix and SameSite. The session cookie is Secure,
-HttpOnly and SameSite=Lax, but it is scoped to the whole cookie domain, so
-that one sign-in serves every app, and so it cannot carry `__Host-`. The
+HttpOnly, SameSite=Lax and `__Host-`, and each address holds its own (G73). The
 gateway enforces every timeout on the server, never by the cookie's expiry,
 as Sec. 5.1.1 requires.

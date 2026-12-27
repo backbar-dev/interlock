@@ -1,7 +1,6 @@
 package server
 
-// The access review's wording, every string in one place. Approved by the
-// owner on 7 December 2026.
+// The access review's wording, every string in one place.
 
 // actorAccessReview is the actor the audit log records for a removal the
 // access review makes, shown in the Admin column of the Audit page.
@@ -38,7 +37,7 @@ const (
 	msgSummaryHoldersJoin = ", "
 )
 
-// The summary's cut lists, approved by the owner on 7 December 2026. A list
+// The summary's cut lists. A list
 // cut at summaryRows rows ends with msgSummaryMoreRows (the due and holders
 // sections) or msgSummaryMoreRemoved (the removed section); each %d is the
 // rows left out. A holders row cut at summaryHolders holders ends, after the
@@ -50,7 +49,7 @@ const (
 	msgSummaryMoreHolders = "and %d more"
 )
 
-// Approved by the owner on 7 December 2026. The Give access check step's
+// The Give access check step's
 // headline when the person already holds the role as given but the access
 // review is due to remove it, so saving keeps it. Its %s are the person,
 // the role, the app, the date of removal, the person, the app and the

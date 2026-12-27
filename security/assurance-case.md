@@ -26,10 +26,10 @@ silently fall behind the code.
 | Assumption rows | [docs/security-assumptions.md](../docs/security-assumptions.md) | What each part of the chain relies on, what enforces it, and the test that proves it (rows C1 to C16 and G1 to G92) |
 | ASVS register | [security/asvs/register.yaml](asvs/register.yaml), [report.md](asvs/report.md) | The evidence for each of the 345 ASVS 5.0.0 requirements, with its status. The fails, exceptions and unverified entries are listed in the report |
 | NIST mapping | [security/nist/authentication-profiles.md](nist/authentication-profiles.md) | Each way of signing in set against SP 800-63B-4 |
-| Unit and fuzz tests | `go test ./...`, with the race detector in CI ([ci.yml](../.github/workflows/ci.yml)) | The gateway's decisions. The access decisions and the passkey verifier are also fuzzed in CI |
+| Unit and fuzz tests | `go test ./...`, with the race detector in the extended checks ([ci.yml](../.github/workflows/ci.yml)) | The gateway's decisions. The access decisions and the passkey verifier are also fuzzed there |
 | End-to-end suite | [scripts/e2e.sh](../scripts/e2e.sh), [e2e/chain_test.go](../e2e/chain_test.go) | What the production Caddy, the guard snippets and the built image deliver to a browser and to an app |
 | Passkey vectors and differential test | `TestW3CVectors`, `TestDifferentialAgainstGoWebAuthn`, `FuzzDifferentialSignIn` | The verifier accepts the W3C specification's vectors, and agrees with go-webauthn except in the four documented ways that grant nothing |
-| ZAP scan | [scripts/zap.sh](../scripts/zap.sh), [zap.yml](../.github/workflows/zap.yml), [security/zap/rules.tsv](zap/rules.tsv) | A weekly passive and active scan of the sign-in host, the admin pages and a guarded app, which fails on any High alert and any untriaged Medium alert |
+| ZAP scan | [scripts/zap.sh](../scripts/zap.sh), [zap.yml](../.github/workflows/zap.yml), [security/zap/rules.tsv](zap/rules.tsv) | A passive and active scan, started by hand, of the sign-in host, the admin pages and a guarded app, which fails on any High alert and any untriaged Medium alert |
 | OpenSSF Scorecard | [scorecard.yml](../.github/workflows/scorecard.yml) | A weekly check of the repository's own practices |
 | Benchmarks | [docs/benchmarks.md](../docs/benchmarks.md) | What the gateway costs to run under the production limits, and what one small server answers through Caddy and over TLS |
 | Scaling decision | [docs/scaling.md](../docs/scaling.md) | Why each organisation has one gateway, and how it grows |
@@ -42,9 +42,10 @@ silently fall behind the code.
 - **A1. Only Caddy reaches the gateway and the apps.** No port is published,
   and each app shares a network only with Caddy (C9). This repository cannot
   prove it; each server's CI and compose audit do.
-- **A2. Every site on the cookie domain is trusted.** The session cookie is
-  scoped to the whole domain, so any site there can overwrite it. An
-  untrusted app belongs on its own domain with its own gateway.
+- **A2. Every site on the cookie domain is trusted.** Browsers count each one
+  as the same site as the sign-in host, though none can set or receive another
+  address's session cookie (G73). An untrusted app belongs on its own domain
+  with its own gateway.
 - **A3. The apps enforce the signed identity.** Verifying `Remote-Assertion`
   belongs to the apps' kit (its phase 2), not to the gateway. The case
   assumes that each app verifies it in enforce mode, as the
@@ -185,11 +186,9 @@ G32). Evidence: G3, G17, G22, G27, G32, G58; V8.4.1 (automated).
 
 **Residual risks:**
 
-- **The shared cookie domain.** A sibling app can overwrite the session
-  cookie outright, which can sign a visitor out or sign them in as someone
-  else; it cannot read the cookie (A2, and "Accepted, and why" in the
-  assumptions register). A host on the cookie domain that is not behind this
-  gateway's Caddy receives the cookie with every request.
+- **The shared cookie domain.** A sibling app can set the sign-out mark, which
+  asks the sites to delete what they saved (A2, and "Accepted, and why" in the
+  assumptions register).
 - Until the apps enforce the assertion (A3), an attacker who could reach an
   app's network without passing Caddy could send that app any identity. A1
   is then the only control. Caddy talks to the gateway and the apps in plain
@@ -292,7 +291,7 @@ limit sits under the container's. Evidence: G15, G62,
 **6.4 A flood of refusals cannot fill the disk or hide another refusal.**
 Evidence: G68.
 
-**6.5 The scans find nothing untriaged.** The weekly ZAP scan fails on any
+**6.5 The scans find nothing untriaged.** The ZAP scan, started by hand, fails on any
 High alert and any Medium alert not triaged in
 [rules.tsv](zap/rules.tsv).
 

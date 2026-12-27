@@ -17,11 +17,6 @@ admin pages, a sysadmin gives each role to the people who should hold
 it: everyone at an email domain, a list, named people, or anyone who confirms
 an email address. The gateway keeps its state in one SQLite file.
 
-> **Source migration.** Both Compose examples retain their previous immutable
-> gateway images from the legacy package. The new package examples and commands
-> below require a verified `ghcr.io/backbar-dev/interlock` image and updated
-> Compose pins. Wait for both before deploying this source.
-
 The standalone example is in
 [`deploy/standalone/`](deploy/standalone/), which brings its own Caddy and a
 demo app. Three starting configurations suit it:
@@ -63,8 +58,9 @@ browser ──▶ Caddy (app.example.com)
 1. Caddy calls `GET /verify` on every request to a protected app.
 2. No/invalid session → `/verify` returns a 302 to the login page.
 3. User enters email → a one-time code (`OTP_LENGTH` digits, six by default) is emailed (single-use, ~10 min).
-4. User types the code → the gateway starts a session, and a cookie carrying
-   its random token is set on `.example.com` (shared across all app subdomains).
+4. User types the code → the gateway starts a session and sets a cookie on the
+   sign-in host. Each app address then gets a cookie of its own for the same
+   session, through a hand-off under `/_backbar/`.
 5. `/verify` now returns 200 when the person holds the role the guard names,
    plus `Remote-User`, `Remote-Email` and `Remote-Roles`, which Caddy
    forwards to the app.
@@ -173,9 +169,7 @@ Theatre ships the wiring under `apps/auth/`
      - apps/auth/docker-compose.yml
    ```
 2. Create `apps/auth/.env` from the example and fill it in (see config below).
-3. Deploy after the server example pins a verified image from
-   `ghcr.io/backbar-dev/interlock`. Check the configuration with the new image
-   before each recreate. See
+3. Check the configuration with the new image before each recreate. See
    [Checking the configuration before a deploy](#checking-the-configuration-before-a-deploy).
 
 ### Protecting an app
@@ -288,8 +282,7 @@ break-glass card to the no-access page, which tells the holder to sign in. Use
 it for pages that a shared computer nobody has signed in to must not show,
 such as rosters or staff phone numbers. The gate opens only when the gateway
 answers `Remote-Reader: person`, so in front of an older gateway it stays
-shut. **Release order:** ship the gateway before any server's `auth.caddy`
-uses `role_gate_person`.
+shut.
 
 When a person signs out, the gateway also sets `__Secure-vps_signed_out`
 (`vps_signed_out` without TLS), a cookie on the shared cookie domain that holds only the time of the sign-out (Unix
@@ -360,16 +353,6 @@ the renewed cookie would never reach the browser and every session would run
 out at its original expiry. The gate adds the gateway's own cookie (matched by
 name, under either name) to the response the browser receives, alongside any
 cookie the app sets.
-
-**Release order for the hand-off (guard contract 6).** Each server's copy
-of `auth.caddy` must send `/_backbar/` to the gateway on every guarded
-address, match the renewal of `__Host-backbar-session`, and strip the new
-cookie names, as `deploy/auth.caddy` does, when the server takes a gateway
-release that gives each address its own session: otherwise no address can be
-given its session, and everyone is sent back to sign in. The gateway refuses
-to start under `GUARD_CONTRACT=enforce` with a manifest that declares an
-earlier contract. A server's CI that runs `scripts/e2e.sh` against its copy
-fails until it has them.
 
 **Early hint and decline.** When a role is held only by domain groups, the
 login page shows their domains ("This page is for `example.org` email
@@ -482,12 +465,11 @@ public.{$DOMAIN} {
 }
 ```
 
-> **Strip the cookie and forged identity on public routes too.** The session
-> cookie is scoped to `.<domain>`, so the browser sends it to **every** subdomain
-> and every path — public ones included. A guard strips it automatically, but a
-> plain `reverse_proxy` does not, so a public backend would receive the
-> estate-wide bearer token that protected routes carefully withhold. A public
-> route also has no guard to remove the `Remote-*` headers a client sends, so an
+> **Strip the cookie and forged identity on public routes too.** The browser
+> sends an address's session cookie on every path of that address, public ones
+> included. A guard strips it automatically, but a plain `reverse_proxy` does
+> not, so a public backend would receive the token that protected routes
+> withhold. A public route also has no guard to remove the `Remote-*` headers a client sends, so an
 > app that reads `Remote-User` anywhere (a mixed host whose webhook path shares
 > the app's middleware) would believe a forged identity there. `import
 > strip_public` inside any public backend's `reverse_proxy` removes both, and
@@ -512,7 +494,7 @@ for the annotated list. Key ones:
 | `SESSION_SECRET` | 32+ random bytes (`openssl rand -hex 32`) |
 | `DATA_ENCRYPTION_KEY` | Required. The key that seals the secrets kept at rest, 32 bytes in hex (`openssl rand -hex 32`). A gateway that ran without it seals its stored secrets again with it at the first start that has it |
 | `DATA_ENCRYPTION_KEY_PREVIOUS` | Set only while `DATA_ENCRYPTION_KEY` is being replaced: the key being replaced. See [Rotating the data key](#rotating-the-data-key) |
-| `COOKIE_DOMAIN` | Leading-dot domain for the shared session cookie. Unset, it is `.` followed by `DOMAIN`, and the start log and `-check-config` name that domain |
+| `COOKIE_DOMAIN` | Leading-dot domain of the [sign-out mark](#per-app-access), the one cookie every address shares. Unset, it is `.` followed by `DOMAIN` |
 | `SESSION_TTL` | The idle limit, `sign_in.idle` (default `1h`). Every session ends this long after it was last used, and each session cookie's `Max-Age` is this; a cookie is renewed at the first request after half of it has passed since the cookie was set. A session kept with "Keep me signed in" has no idle limit. `SESSION_RENEW_AFTER` and `SESSION_REMEMBER_TTL` are no longer read |
 | `SESSION_MAX_AGE` | The absolute limit, `sign_in.absolute`: the longest a session lasts from sign-in (default 7 days), and how long a kept session lasts |
 | `DATA_CLASS` | `none` (default), `personal` or `health`, the server's `data.class`. On a health-class server every app requires a second factor. An approved passkey works for any person. An administrator can also use the authenticator step unless the app requires a passkey. Only administrators can set up an authenticator, so enable passkeys for other people. The gateway admits no card or network, `GET /features` declares only `second-factor` and the sign-in page omits "Keep me signed in" |
@@ -658,17 +640,14 @@ would then read other lines than the check does. The guard contract is a separat
 [app identity contract](security/app-identity-contract.md).
 
 Each version's snippets are in `internal/guardcontract/versions/N.caddy`,
-which the gateway embeds. The catalogues here declare version 3
-([`versions/3.caddy`](internal/guardcontract/versions/3.caddy)): version 1
-([`versions/1.caddy`](internal/guardcontract/versions/1.caddy)) with every
-strip also deleting a client's `Remote-Assertion-ML-DSA-87`, `Remote-Team`,
-`Remote-Tenant` and every header whose name holds an underscore or a dot, and
-every gate copying the gateway's `Remote-Assertion-ML-DSA-87`. A server's copy of each named snippet must be
-identical to that text, apart from comments, blank lines and spacing, so that
-copying `deploy/auth.caddy` whole is the way to keep it. A server's own
-additions, such as a snippet that serves icons without sign-in, belong in
-snippets with other names, which the contract leaves alone. Row G92 of the
-[security assumptions](docs/security-assumptions.md) records the rules.
+which the gateway embeds, and the comment at the top of each file says what
+that version changed. This release ships version 6 and needs version 6. A
+server's copy of each named snippet must be identical to that text, apart from
+comments, blank lines and spacing, so that copying `deploy/auth.caddy` whole is
+the way to keep it. A server's own additions, such as a snippet that serves
+icons without sign-in, belong in snippets with other names, which the contract
+leaves alone. Row G92 of the [security assumptions](docs/security-assumptions.md)
+records the rules.
 
 Two checks hold a catalogue to its contract, and they look at different
 things:
@@ -687,139 +666,48 @@ things:
   so it compares the declared version with the one the gateway needs, but
   cannot tell whether the catalogue's content still matches that number.
 
-A server's copy is therefore held to the contract only where the platform
-runs `-check-guards` with the new image, in the server's CI and in the check
-before each deploy. In this repository, `caddy_contract_test.go` runs the
-same check on every catalogue shipped here.
-
-The catalogue declares its version on its first line, `# guard-contract: 5`.
-The gateway reads the number from the manifest's `@contract<TAB>5` line, and
+The catalogue declares its version on its first line, `# guard-contract: 6`.
+The gateway reads the number from the manifest's `@contract<TAB>6` line, and
 `-check-config` compares it with the version the gateway needs. When the
 manifest declares none or an older one, the check prints:
 
 ```
-warning: guard contract: the manifest declares no guard contract and this gateway needs 1; copy deploy/auth.caddy from the gateway release into apps/auth/auth.caddy and render again; under GUARD_CONTRACT=enforce this check fails
+warning: guard contract: the manifest declares no guard contract and this gateway needs 6; copy deploy/auth.caddy from the gateway release into apps/auth/auth.caddy and render again; under GUARD_CONTRACT=enforce this check fails
 ```
 
-Under `GUARD_CONTRACT=warn`, the default in this release, the check still
-passes. Under `enforce` the same line is a problem and the check exits 1. A
-start never refuses for this: it logs the line once as a warning and serves.
-A value of `GUARD_CONTRACT` other than `warn` or `enforce` is logged as an
-error and read as `warn`. No visitor is ever refused because of the guard
-contract.
+Under `GUARD_CONTRACT=warn`, the default, the check still passes. Under
+`enforce` the same line is a problem and the check exits 1. A start never
+refuses for this: it logs the line once as a warning and serves.
+[security/defaults.md](security/defaults.md#settings-in-transition) says when
+`enforce` becomes the default.
 
-**What is not in place yet.** Enforcement takes effect only once three
-pieces of platform work are done, and none is done today:
+Two things depend on the version whatever the setting. From version 6 the
+gateway reads only each address's own session cookie, so a server on an older
+catalogue can give no address its session, and everyone is sent back to sign
+in. The gateway also refuses to start with `AUTH_SIGNING_KEY_ML_DSA_87` unless
+the manifest declares version 2 or later, since a version 1 catalogue would
+pass a client's `Remote-Assertion-ML-DSA-87` to the apps.
 
-- the scaffold's renderer writes `@contract` into the manifest from the
-  catalogue's marker;
-- each server's deploy runs `-check-config` with the new image before it
-  recreates the container, and stops when the check fails;
-- each server's CI and pre-deploy check run `-check-guards` on
-  `apps/auth/auth.caddy` with the new image, and stop when it fails.
-
-Until these are in place, nothing stops a deploy for the guard contract, even
-under `enforce`. Both checks are available to an operator who runs them by
-hand, as described above.
-
-**Upgrading: the order matters.** A gateway older than this release does not
-know `@contract`. Its `-check-config` reports the line as one it would skip
-(`unknown keyword "@contract"`) and exits 1. A server must therefore pin this
-release, or a later one, before it renders a manifest with `@contract`. The
-pin, the new catalogue and the new manifest may land in the same pull
-request. The order is:
-
-1. Release this gateway. `GUARD_CONTRACT` defaults to `warn`, so a server
-   still on the old catalogue deploys with a warning.
-2. Release the scaffold change that writes `@contract`, and make each
-   server's deploy run `-check-config`.
-3. On each server, in batches that start with the least-used server, pin
-   this release, copy `deploy/auth.caddy` into `apps/auth/auth.caddy` and
-   render with that scaffold.
-4. Once every server's check prints no guard contract warning, a later
-   release makes `enforce` the default, and the release after that removes
-   the setting (see [security/defaults.md](security/defaults.md#settings-in-transition)).
+**Upgrading.** Put the new pin, the new catalogue and the rendered manifest in
+the same pull request. A gateway that does not know `@contract` reports the
+line in `-check-config` as one it would skip (`unknown keyword "@contract"`)
+and exits 1, so the manifest must not carry the line before the pin does.
 
 **Rolling back by pin.** An older gateway starts and serves normally with
 `@contract` in its manifest, and only logs the line as one it skips. Only its
-`-check-config` objects. To roll a server back to an older gateway, either
-deploy the older pin without running the check, or revert the server pull
-request that added the pin, the catalogue and the manifest together.
+`-check-config` objects. To roll a server back to an older gateway, revert the
+pull request that changed the pin, the catalogue and the manifest together.
+Rolling back past the release that gave each address its own session cookie
+(guard contract 6) also signs out everyone who signed in after the upgrade.
 
-A later version of the guard contract follows the same order: every server's
-catalogue declares the new version before a gateway release requires it.
-
-**Version 2.** This release ships guard contract 2 and still needs only 1,
-so a server on version 1 deploys as before. Two things change for a server
-that has not yet copied version 2:
-
-- its e2e run with `E2E_AUTH_CADDY` fails until its catalogue takes version
-  2, because the suite now sends `Remote_User`, `Remote.User` and the other
-  underscore and dot spellings, and the ML-DSA-87 header, on every route, and
-  requires that no app receives them;
-- the gateway refuses `AUTH_SIGNING_KEY_ML_DSA_87` unless the manifest
-  declares guard contract 2, since a version 1 catalogue would pass a
-  client's `Remote-Assertion-ML-DSA-87` to the apps.
-
-Version 2 deletes every request header whose name holds an underscore or a
-dot, on every guarded and public route: CGI and WSGI servers read
-`Remote_User` as `Remote-User`, and PHP folds `Remote.User` the same way.
-Caddy 2.11 already drops such headers before any route runs, unless a server
-lists them in `expected_underscore_headers` or `expected_dot_headers`; the
-strips in version 2 are a second layer that holds when a server does, or runs
-an older Caddy. An app that reads a client's header spelt with an underscore
-or a dot must be given a hyphenated name instead.
-
-**Version 3.** This release ships guard contract 3 and still needs only 1, so a
-server on version 1 or 2 deploys as before. Version 3 changes one thing: both
-strips also delete a client's `Remote-Team`, beside the `Remote-Tenant` that <!-- retired-term-ok -->
-version 2 already deleted. Teams have been removed from Backbar and the gateway
-sends neither header, so the strips remain only so that an app written for an
-earlier release can never read a forged one.
-
-**Version 4.** This release ships guard contract 4 and still needs only 1.
-Version 4 changes one thing: both cookie strips also remove the session cookie
-when white space stands before or after its name, such as
-`vps_auth_session =x`, which Go's cookie parser reads as the session. A browser
-never sends that form. The gateway now reads no session at all from a request
-that carries one, so a server on an older version is not exposed while it
-waits to copy the new catalogue.
-
-**Version 5.** This release ships guard contract 5 and still needs only 1.
-Version 5 changes three things. First, every guard refuses with 403 an
-upgrade to anything but websocket, matched in ASCII and judged on every
-`Upgrade` line together, so a second line refuses too. Before its gate, each
-guard also cuts the client's `Connection` header to `Upgrade` on a websocket
-upgrade and deletes it otherwise, so that a client cannot have Caddy drop the
-gateway's `Remote-*` headers on the way to the app, and deletes every
-`X-Forwarded-*` header the client sent. Second, a new snippet,
-`public_route`, does the same for a public route: import it inside a `route`,
-before the `reverse_proxy` that imports `strip_public`, as the examples below
-show. Every public route on a server needs that line when the server takes
-version 5. Third, both strips delete the identity
-headers that other products and sign-in proxies trust, such as
-`X-WEBAUTH-User`, `X-Forwarded-User` and `Cf-Access-*`, and the path,
-scheme, client-address and client-certificate headers that frameworks read,
-such as `X-Script-Name`, `Client-IP` and `X-Forwarded-Client-Cert`. The list
-cannot be complete, so an app should read only the gateway's `Remote-*`
-headers and Caddy's own `X-Forwarded-For`, `-Proto` and `-Host`.
-
-**Version 6.** This release ships guard contract 6 and needs 6, because the
-gateway no longer reads the earlier shared session cookie. Version 6 changes
-seven things. Every guard, after `strip_client_identity`, and `public_route`,
-last, send `/_backbar`, and every path under it, to the gateway
-(`backbar_paths`). Every renewal matcher names
-`__Host-backbar-session`, and `backbar-session` without TLS. Both strips also
-remove `__Host-backbar-session` and `__Host-backbar-state`, and their names
-without TLS, so that neither an address's session nor a hand-off's state
-reaches an app. The role gate and the person gate also pass the gateway's
-`Remote-Reader` to the app, so that an app can tell a person from a network
-or a card. `strip_client_identity` deletes a client's `X-Auth-Readers` by
-name, as it already did under `X-Auth-*`. The role gates send
-`X-Auth-Readers: person,network,card` and the person gate sends `person`,
-because the gateway reads a request without the header as one for people
-only, with no network reader and no card. Every gate admits a request only
-when the gateway's `Remote-Reader` is one of the kinds the gate named.
+**What the strips cannot cover.** Every guarded and public route deletes each
+request header whose name holds an underscore or a dot, because CGI and WSGI
+servers read `Remote_User` as `Remote-User`, and PHP folds `Remote.User` the
+same way. An app that reads a client's header spelt that way must be given a
+hyphenated name instead. The strips also delete the identity headers that other
+products and sign-in proxies trust, but that list cannot be complete, so an app
+should read only the gateway's `Remote-*` headers and Caddy's own
+`X-Forwarded-For`, `-Proto` and `-Host`.
 
 #### Rotating the data key
 
@@ -1150,21 +1038,11 @@ fxamacker/cbor, which decodes the credential's COSE key.
 Magic codes inherit the security of the user's inbox, so the admin tier needs
 TOTP: set `TOTP_ENABLED=true`. With it off, an emailed code alone would open
 the admin pages, so the gateway refuses to start. Signing in never asks
-for it: an admin signs in like anyone else and holds ordinary `user` groups. The
-admin door (`/totp`) asks for a 6-digit authenticator code, or an admin passkey,
-when an admin opens `/admin` or a route whose `groups=` names `admin`; only then
-does the session carry the `admin` group. The second step lasts 12 hours
-(`adminStepMaxAge`), after which `admin` leaves the apps' headers at the next
-request and the door asks again. Removing an address from `ADMIN_EMAILS` also
-drops `admin` at the next request.
-
-**Enabling TOTP re-challenges existing admin sessions.** Admin sessions minted
-before TOTP was turned on carry no second step, so at their next request they
-lose the `admin` group (at `/verify` and the `/admin` UI) and keep their `user`
-access; the admin door restores it. The switch can't be bypassed by riding a
-pre-existing cookie. **Set up the first sysadmin's authenticator before
-you rely on `TOTP_ENABLED`**: once it is on, a sysadmin with no
-authenticator reaches the admin pages only by setting one up at the door.
+for it: an admin signs in like anyone else. The admin door (`/totp`) asks for a
+6-digit authenticator code, or an admin passkey, when an admin opens `/admin`;
+only then does the session carry the admin tier. The second step lasts 12 hours
+(`adminStepMaxAge`), after which the door asks again. Removing an address from
+`ADMIN_EMAILS` also drops the admin tier at the next request.
 
 **Authenticators are set up at the admin door, never from the inbox alone.**
 A login only proves control of the inbox, so the door never sets up a second
@@ -1220,10 +1098,6 @@ environment as the server (so it shares the at-rest encryption key): `docker
 compose exec auth /app -totp-enroll you@example.com` prints a new secret once,
 and `-totp-remove you@example.com` deletes one. Nothing requires it.
 
-**Strongly recommended when using the admin UI** (below): the admin UI can mint
-instant-grant break-glass credentials, so the admin tier should carry a second
-factor.
-
 ### Signing out
 
 An app posts to `/_backbar/sign-out` on its own host. This ends the current
@@ -1276,16 +1150,6 @@ database being briefly unavailable leaves existing sessions working. This
 needs one gateway process per database, which the gateway enforces. Expired
 rows are deleted at most once an hour, and the last-seen time is written at
 most every five minutes.
-
-**A signed cookie from before the sessions table admits nobody.** The
-conversion of such cookies into sessions has been removed, so a browser that
-still holds one signs in again.
-
-**Moving to a host-only session cookie at each address signs everyone out
-once.** The earlier shared cookie, `__Secure-vps_auth_session` with Domain on
-the parent domain, is no longer read, so each person signs in again after the
-upgrade. Rolling back to an earlier release signs out everyone who signed in
-after the upgrade.
 
 ### Staying signed in
 
@@ -1598,17 +1462,14 @@ network reader), `roles` (the same value as
 `Remote-Roles`), `reader` (`person`, `network` or `card`, as
 `Remote-Reader`), `iat`, `exp` (60 seconds later) and a random `jti`.
 
-This is phase 1: the gateway signs and the guards pass the token through,
-but no app checks it yet. Checking it belongs to the apps' kit, and the
+Checking the token belongs to each app, and the
 [app identity contract](security/app-identity-contract.md) lists the checks
 an app must make. Until an app enforces it, that app relies on Caddy's
-strips and on its network being reachable only through Caddy. The apps' kit will verify it first in log-only mode,
-then refuse a request without a valid assertion. Without `AUTH_SIGNING_KEY`,
-the gateway sends `Remote-Assertion` empty, and `-check-config` and the start
-log say so. A gateway too old to sign sends none, and its guards then hand the
-app Caddy's placeholder text, so the kit must treat anything that does not
-verify as no assertion, and enforcement must wait until every server runs a
-gateway that signs.
+strips and on its network being reachable only through Caddy. Without
+`AUTH_SIGNING_KEY`, the gateway sends `Remote-Assertion` empty, and
+`-check-config` and the start log say so. A gateway too old to sign sends none,
+and its guards then hand the app Caddy's placeholder text, so an app must treat
+anything that does not verify as no assertion.
 
 To set up a server, generate the pair with the gateway image. The command
 reads no settings and uses neither the network nor the database:
@@ -1695,16 +1556,13 @@ interface an app relies on; and [security/defaults.md](security/defaults.md)
 records each security setting's default. None of these is a certification,
 and the gateway has not been independently audited.
 
-- **Every app on the cookie domain is trusted equally.** The session cookie is
-  scoped to `.<domain>` so one login serves every app, which also means any
-  host on that domain can set, overwrite or shadow a cookie of the same name in
-  a visitor's browser. The `__Secure-` prefix stops a page served without TLS
-  from doing so, but not a sibling app served over TLS. The gateway refuses a
-  request that carries more than one session cookie rather than honouring
-  whichever came first, but a sibling that overwrites the shared cookie
-  outright looks like a fresh login. Do not put an
-  app you would not trust with your users' sessions on the same domain; give it
-  its own domain and its own gateway.
+- **Each address holds its own session cookie.** One sign-in serves every app,
+  but each address's cookie is host-only and `__Host-` under TLS, so no app
+  receives another's, and a sibling app cannot set or shadow it. The gateway
+  refuses a request that carries more than one session cookie rather than
+  honouring whichever came first. Browsers still count the apps on one domain
+  as the same site, so give an app you would not trust with your users'
+  sessions its own domain and its own gateway.
 - One-time codes are single-use, short-lived, attempt-capped, and stored only
   as a **keyed HMAC-SHA256** (so a stolen `auth.db` can't brute-force the small
   numeric code space offline); comparison is constant-time.
@@ -1796,8 +1654,9 @@ and the gateway has not been independently audited.
   session that asked for it, so a token dies with its session, and a post from
   the gateway's own origin. Under TLS the sign-in state, the break-glass offer
   and the form token are `__Host-` cookies, which a sibling app cannot shadow,
-  and the session cookie and sign-out mark, which the apps' hosts share, are
-  `__Secure-` cookies, which a page served without TLS cannot set.
+  and neither can it shadow the session cookie, which is `__Host-` too. The
+  sign-out mark, which the apps' hosts share, is a `__Secure-` cookie, which a
+  page served without TLS cannot set.
 - Reversible secrets (break-glass tokens, admin TOTP seeds) are encrypted at
   rest with AES-256-GCM; a stolen `auth.db` is inert without the key.
 - The gateway keeps each session, and the cookie carries only a random token
@@ -1854,8 +1713,8 @@ in `security/zap/af-plan.yaml`.
 `scripts/security-mutate.sh` runs the security mutation catalogue
 (`security/mutations/catalogue.d`). Each entry breaks one security control
 in a temporary copy of the module, and the run fails unless the tests the entry
-names then fail. CI runs it on pull requests that change `internal/` or
-`security/`, and on release tags. `go run ./cmd/seccomplexity` rewrites
+names then fail. The workflow "Extended checks" runs it on every push to
+`main` and every Sunday. `go run ./cmd/seccomplexity` rewrites
 `security/complexity.md`, which records the size of the security-critical code,
 the dependencies, the endpoints, the ways in and the settings; CI fails when
 the file is stale, so any growth shows in the pull request's diff.

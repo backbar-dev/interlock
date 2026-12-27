@@ -50,11 +50,7 @@ func (s *SQLite) CreateSessionAddress(ctx context.Context, a SessionAddress, rep
 	return tx.Commit()
 }
 
-// DeleteSessionAddresses deletes the address tokens with these hashes.
-func (s *SQLite) DeleteSessionAddresses(ctx context.Context, hashes [][]byte) error {
-	return deleteAddresses(ctx, s.db, hashes)
-}
-
+// deleteAddresses deletes the address tokens with these hashes.
 func deleteAddresses(ctx context.Context, db ctxExecer, hashes [][]byte) error {
 	if len(hashes) == 0 {
 		return nil

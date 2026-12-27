@@ -39,8 +39,6 @@ each review changed.
 
 These questions are listed here so that there is one list.
 
-- Whether any tool should move to a separate domain. Every tool on the
-  organisation's domain can set the shared session cookie in a visitor's
-  browser, so a compromised tool could sign a visitor in as someone else. The
-  gateway refuses the cruder forms of this, but only a separate domain with
-  its own gateway removes the risk.
+- Whether any tool should move to a separate domain. Browsers count every tool
+  on the organisation's domain as the same site as the sign-in pages, and only
+  a separate domain with its own gateway sets a tool apart from the others.

@@ -216,7 +216,7 @@ func TestDuplicateSessionCookieIsRefused(t *testing.T) {
 	}
 }
 
-// F2 of the break test of 15 December 2026: a session cookie whose name has
+// A session cookie whose name has
 // white space before its "=" ("backbar-session =x") is read by Go's parser
 // as the session, but a guard's strip before guard contract 4 leaves it for
 // the app. The gateway refuses it, beside a genuine cookie too, so that it

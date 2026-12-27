@@ -11,7 +11,7 @@ Since it was built in May 2026, the gateway has been reviewed adversarially on
 the dates in the table below, several of them in successive rounds. In
 each review, reviewers read the code and the Caddy guards as an
 attacker would and reported what they could reach. Every finding was fixed
-with a test that would have caught it, and the tests run on every change.
+with a test that would have caught it.
 
 ## What each review found
 

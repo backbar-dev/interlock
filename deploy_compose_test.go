@@ -44,7 +44,7 @@ func composeNetworks(t *testing.T, path string) map[string][]string {
 	return out
 }
 
-// Finding 9 of the source review of 15 December 2026: in the standalone
+// In the standalone
 // sample no service but Caddy shares a network with the gateway, so that no
 // app can ask the gateway directly with an X-Forwarded-For of its choosing,
 // and every app is reached only through Caddy.

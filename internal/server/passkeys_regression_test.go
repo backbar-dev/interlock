@@ -146,7 +146,7 @@ func totpNow(t *testing.T, secret string, at time.Time) string {
 // code against the wall clock with one period either side, so a test that
 // makes a code for the period before or after the current one fails if a
 // period ends between making the code and the gateway checking it (as
-// TestReplacingAnAuthenticatorEndsSessions did on CI, 9 December 2026). A
+// TestReplacingAnAuthenticatorEndsSessions once did on CI). A
 // test that makes such codes calls this first, so that it runs within one
 // period.
 func awayFromPeriodEnd(t *testing.T) {

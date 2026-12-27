@@ -1,6 +1,6 @@
 package policy
 
-// Independent review of the @require passkey rule (design-docs/proposals/verified-passkeys.md).
+// The @require passkey rule (design-docs/proposals/verified-passkeys.md).
 // Each test asserts a property from the design, not from the code.
 
 import (
@@ -134,7 +134,7 @@ func TestPkReviewCardLinesInAnyOrder(t *testing.T) {
 	}
 }
 
-// The owner's decision of 14 December 2026: at an app that requires a
+// At an app that requires a
 // passkey, a role given to guests does not count. Every signed-in person
 // holds a guests grant, so counting it would admit anyone with a verified
 // passkey issued for any reason.

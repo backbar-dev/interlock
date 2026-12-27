@@ -138,7 +138,7 @@ func TestBackbarCardHoldsTheCardRoleOnly(t *testing.T) {
 	}
 }
 
-// Review of #43: a hand-written app with @card-role lines keeps its card
+// A hand-written app with @card-role lines keeps its card
 // held to a GET of its card pages, with or without a @network-grant line,
 // which alone does not release it. Only a copy with @card-may-hold and no
 // @card-role does.

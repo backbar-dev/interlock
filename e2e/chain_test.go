@@ -6,9 +6,9 @@
 // with scripts/e2e.sh, which starts the stack and sets the environment.
 //
 // The unit tests prove what the gateway decides. These tests prove what the
-// chain delivers: what reaches the browser, and what reaches the app. Every
-// finding that escaped the unit tests before October 2026 (renewals dropped by
-// Caddy, a cookie read as the wrong kind) sits at that boundary.
+// chain delivers: what reaches the browser, and what reaches the app. Faults
+// that unit tests miss (renewals dropped by Caddy, a cookie read as the wrong
+// kind) sit at that boundary.
 package e2e
 
 import (
@@ -191,8 +191,7 @@ func (b *browser) get(target string, hdr map[string]string) reply {
 
 // submit posts a form from the gateway's own page, with the headers a
 // same-origin navigation sends under the page's no-referrer policy (the
-// "Origin: null" that mobile browsers send, which caused the 11 October 2026
-// outage when it was refused).
+// "Origin: null" that mobile browsers send).
 func (b *browser) submit(path string, form url.Values) reply {
 	return b.do(http.MethodPost, authHost+path, form, map[string]string{
 		"Origin": "null", "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "navigate",
@@ -840,10 +839,9 @@ func TestChain(t *testing.T) {
 		// site or a script could arrange.
 		odd := newBrowser(t)
 		refused := map[string]string{
-			"a second session cookie beside the real one": cookieKey + "=" + token + "; " + cookieKey + "=forged",
-			"the real token under a name in other case":   strings.ToUpper(cookieKey) + "=" + token,
-			"the real token under a lookalike name":       cookieKey + "_=" + token,
-			// F2 of the break test of 15 December 2026.
+			"a second session cookie beside the real one":        cookieKey + "=" + token + "; " + cookieKey + "=forged",
+			"the real token under a name in other case":          strings.ToUpper(cookieKey) + "=" + token,
+			"the real token under a lookalike name":              cookieKey + "_=" + token,
 			"the real token with a space before the equals sign": cookieKey + " =" + token,
 		}
 		for what, cookie := range refused {
@@ -889,8 +887,7 @@ func TestChain(t *testing.T) {
 		}
 	})
 
-	// Finding 4 of the source review of 15 December 2026, and E1 and E5 of
-	// the seventh proxy breaking round (guard contract 5).
+	// Guard contract 5.
 	t.Run("other products' headers never reach an app, and Connection cannot drop the gateway's", func(t *testing.T) {
 		forged := map[string]string{
 			"X-Webauth-User": "boss@admins.example", "X-Forwarded-User": "boss", "X-Forwarded-Email": "boss@admins.example",

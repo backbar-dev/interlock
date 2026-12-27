@@ -1,8 +1,6 @@
 package server
 
-// The strings added by the interaction pass of 15 November 2026. None of them
-// has been approved yet: each is kept here, once, so that the wording can be
-// changed in one place.
+// Strings kept here, once, so that the wording can be changed in one place.
 
 // A person added in a role's picker is shown on the role's row as a pending
 // addition. The status line in the picker says so once the person is added.
@@ -30,8 +28,7 @@ const (
 	msgPersonPastDate   = "The person has not been added, because the end date has passed."
 )
 
-// The strings added by the picker fixes of 18 November 2026, whose wording
-// the owner has seen.
+// The picker's strings.
 
 // The labels of a role row's token that opens its picker: one for a role
 // nobody holds, and one for a role that has holders.

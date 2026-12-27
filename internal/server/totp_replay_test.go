@@ -11,25 +11,32 @@ import (
 func TestTOTPReplayGuard(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	g := newTOTPReplay(func() time.Time { return now })
+	use := func(email, code string) bool {
+		if g.used(email, code) {
+			return false
+		}
+		g.remember(email, code)
+		return true
+	}
 
-	if !g.use("admin@example.com", "123456") {
+	if !use("admin@example.com", "123456") {
 		t.Fatal("first use should be accepted")
 	}
-	if g.use("admin@example.com", "123456") {
+	if use("admin@example.com", "123456") {
 		t.Fatal("immediate reuse of the same code must be rejected as a replay")
 	}
 	// A different code for the same admin is independent.
-	if !g.use("admin@example.com", "654321") {
+	if !use("admin@example.com", "654321") {
 		t.Fatal("a different code should be accepted")
 	}
 	// The same code for a different admin is independent.
-	if !g.use("other@example.com", "123456") {
+	if !use("other@example.com", "123456") {
 		t.Fatal("same code for a different admin should be accepted")
 	}
 	// Once the window has fully elapsed, the record is pruned and the code is no
 	// longer remembered (by then it has long stopped validating anyway).
 	now = now.Add(totpReplayWindow + time.Second)
-	if !g.use("admin@example.com", "123456") {
+	if !use("admin@example.com", "123456") {
 		t.Fatal("after the window elapses the code is forgotten and accepted")
 	}
 }

@@ -323,9 +323,8 @@ func (s *Server) checkTOTPCode(r *http.Request, emailAddr, code string, secret f
 		return codeLocked
 	}
 	// The day's cap on wrong codes for the address, kept in the database,
-	// bounds a guesser who waits out each 15-minute window (finding 6 of the
-	// source review of 15 December 2026). An unknown count is taken as the
-	// cap reached.
+	// bounds a guesser who waits out each 15-minute window. An unknown count is
+	// taken as the cap reached.
 	day := s.codeDay(now)
 	if wrong, err := s.store.WrongTOTPCodesToday(r.Context(), emailAddr, day); err != nil || wrong >= maxDailyWrongTOTP {
 		if err != nil {

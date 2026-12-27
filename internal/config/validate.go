@@ -202,7 +202,7 @@ func ValidPublicURL(public string) error {
 }
 
 // checkInsecureCookies refuses COOKIE_INSECURE=true beside an https
-// AUTH_PUBLIC_URL (finding 8 of the source review of 15 December 2026): a
+// AUTH_PUBLIC_URL: a
 // server reached over TLS would otherwise serve its cookies without Secure
 // and their prefixes, drop HSTS and allow EMAIL_BACKEND=log. Only a host
 // that can never be a public server's is exempt, so that a local or test

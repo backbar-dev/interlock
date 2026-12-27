@@ -12,7 +12,7 @@ import (
 	"github.com/backbar-dev/interlock/internal/email"
 )
 
-// The code email's sentences, approved by the owner. The plain-text
+// The code email's sentences. The plain-text
 // alternative carries the same sentences in the same order.
 const (
 	msgCodeHeading   = "Your sign-in code"

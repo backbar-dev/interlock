@@ -900,8 +900,7 @@ func Case28Directory(t T, cfg Config) {
 // card role admits a person who holds that role and refuses a person who
 // holds only user or another role. A card holds one card role, never user,
 // and reaches every route that admits its role or user and lists card in its
-// readers, with every method the route allows, and no other route (A3,
-// owner, 16 December 2026). The service makes no card for user.
+// readers, with every method the route allows, and no other route (A3). The service makes no card for user.
 func Case29CardRule(t T, cfg Config) {
 	e := newEnv(t, cfg)
 	if !e.feats["cards"] {

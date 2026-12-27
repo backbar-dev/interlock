@@ -1,17 +1,7 @@
 package restoreguard
 
-// Independent review of standing (design-docs/proposals/standing.md, with
-// design-docs/proposals/standing-review.md, finding 4). These tests follow
-// the review rather than the design as written, which leaves a restore from
-// a backup as an open question.
-//
-// The builder provides:
-//
-//	store.Store gains SuspendAccess, RestoreAccess, Suspended and
-//	ListSuspended (see internal/store/standing_review_test.go).
-//	The wrapped store (Wrap) records SuspendAccess in the ledger, under a
-//	kind of its own, before the row is written, and Replay writes the row
-//	again. RestoreAccess is not recorded: a replay only narrows.
+// A suspension survives a restore from a backup, and a restore of access is
+// not replayed (design-docs/proposals/standing.md).
 
 import (
 	"context"

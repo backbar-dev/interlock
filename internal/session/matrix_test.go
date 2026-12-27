@@ -12,7 +12,7 @@ import (
 // exactly one reader accepts it: the reader for its own purpose. Every token
 // is signed with the same key, so this is the property that keeps a token
 // handed to anyone (the sign-in-progress state) from being replayed as a
-// session. It is the October 2026 finding stated as a matrix, so that a new
+// session. It is stated as a matrix, so that a new
 // token kind or reader cannot be added without being placed in it.
 func TestEveryTokenIsReadOnlyForItsOwnPurpose(t *testing.T) {
 	m := NewManager([]byte("0123456789abcdef0123456789abcdef"), time.Hour, 30*time.Minute, "", false)

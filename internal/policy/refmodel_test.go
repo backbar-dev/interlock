@@ -165,7 +165,7 @@ func heldBySession(c Case, a *mApp, o opts) ([]string, []mGrant) {
 			// A guest never matches a domain (above). A member whose
 			// address is at a role-holding domain is staff under G33, so
 			// the session keeps the domain's roles until renewal re-tiers
-			// it; an independent review on PR 226 found this to be a documentation error (finding F2).
+			// it.
 			if o.memberDomainCap && r.Kind == rkMember && g.Role != "user" {
 				continue
 			}

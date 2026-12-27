@@ -67,8 +67,6 @@ type SessionStore interface {
 	// deleting the tokens in replaced in the same transaction
 	// (session_addresses.go).
 	CreateSessionAddress(ctx context.Context, a SessionAddress, replaced [][]byte) error
-	// DeleteSessionAddresses deletes the address tokens with these hashes.
-	DeleteSessionAddresses(ctx context.Context, hashes [][]byte) error
 	// ListSessionAddresses returns the address tokens of every session that
 	// has not expired at now.
 	ListSessionAddresses(ctx context.Context, now time.Time) ([]SessionAddress, error)

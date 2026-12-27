@@ -545,9 +545,8 @@ func LoadLogging(logf func(string, ...any)) (*Config, error) {
 		return nil, fmt.Errorf("LOG_DECISIONS is %q: set it to all, to log every /verify decision, or leave it unset", v)
 	}
 
-	// Default the cookie domain to the server domain (host-shared across
-	// subdomains). Operators should override COOKIE_DOMAIN when DOMAIN is
-	// itself a subdomain to avoid over-scoping the session cookie.
+	// Default the cookie domain to the server domain. Only the
+	// sign-out mark is set on it.
 	if c.CookieDomain == "" && c.Domain != "" {
 		c.CookieDomain = "." + c.Domain
 		c.CookieDomainDefaulted = true
