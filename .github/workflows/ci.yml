@@ -1,13 +1,13 @@
 name: Extended checks
 # The checks that take too long for a pull request. They run on every push to
-# main, every Sunday on main, and by hand on any branch. They run beside
-# publishing, not before it. The weekly run reports a vulnerability published
-# in a week without a push.
+# main, and by hand on any branch. They run beside publishing, not before it.
+#
+# There is no schedule, and nobody should start this workflow by hand on a
+# commit whose image is in use: a run attaches its results to the commit, and a
+# server refuses an image when any check on its commit has failed.
 on:
   push:
     branches: [main]
-  schedule:
-    - cron: "20 17 * * 0" # Sun 17:20 UTC
   workflow_dispatch:
 
 permissions:

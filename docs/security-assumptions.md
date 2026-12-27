@@ -17,8 +17,8 @@ proves what the chain delivers to the browser and to the app, using the
 production Caddy and the image built from this repository. The security
 mutation catalogue (`security/mutations/catalogue.d`) breaks each of the
 main controls in turn and shows that a named test fails. The workflow
-"Extended checks" runs the suite and the catalogue on every push to `main` and
-every Sunday.
+"Extended checks" runs the suite and the catalogue on every push to `main`,
+and a person can start it by hand.
 
 ## The attacker
 
