@@ -16,8 +16,9 @@ gateway decides. The end-to-end suite (`scripts/e2e.sh`, `e2e/chain_test.go`)
 proves what the chain delivers to the browser and to the app, using the
 production Caddy and the image built from this repository. The security
 mutation catalogue (`security/mutations/catalogue.d`) breaks each of the
-main controls in turn and shows that a named test fails; CI runs it on every
-pull request that changes the code, and on every release tag.
+main controls in turn and shows that a named test fails. A person runs it with
+`scripts/security-mutate.sh`, or by starting the workflow "Optional extended
+checks".
 
 ## The attacker
 
@@ -288,21 +289,13 @@ These risks are known. The design docs explain each one for the department.
 - There is no cap on the number of sessions one person may hold. Each
   sign-in needs an emailed code or a passkey, and every session is listed
   and can be ended.
-- Until 30 December 2026 12:00 UTC the gateway still reads old-format
-  cookies to convert them (G38), and still writes cutoffs. Anyone holding
-  `SESSION_SECRET` can sign such a cookie, but only one a genuine release
-  could have issued before `legacyCutoff`, so the forgery ends with the
-  genuine cookies' own expiry. A later release, after 6 January 2027,
-  deletes both. Rolling back to a release
-  before the sessions table signs out everyone whose cookie has been
-  converted, since that release cannot read the new cookie.
-- A sibling app can overwrite the session cookie outright. Every site on the
-  shared cookie domain must be one the department trusts; a third-party or
-  untrusted app belongs on a separate domain with its own gateway.
-- Cutoffs, which now apply only to old-format cookies, and sign-in times are
-  whole seconds, and an old cookie that began in the same second as a cutoff
-  counts as ended. A group change in the same second as a renewal costs a few
-  extra renewals within that second.
+- Browsers count every app on the domain as the same site as the sign-in host.
+  A sibling app cannot set the session cookie under TLS (G73), but it can set
+  the sign-out mark. A third-party or untrusted app belongs on a separate
+  domain with its own gateway.
+- A cutoff from before the gateway started is known only to the second, so it
+  refuses only a sign-in that began in an earlier second. A group change in
+  the same second as a renewal costs a few extra renewals within that second.
 - While every sign-in mail slot is busy, a code request sends nothing and
   stores only an insert-if-absent decoy that leaves no cooldown, for every
   address alike, as when over the send limit; a wrong guess is answered as at
@@ -327,10 +320,6 @@ These risks are known. The design docs explain each one for the department.
   whenever a passkey is added (`notifyPasskeyAdded`,
   `TestAddingAPasskeySendsANotice`), and the key is listed on their passkeys
   page and the access page until removed.
-- Rolling back to a build without passkeys signs out every session the
-  sessions table holds (see above). An old-format cookie still held by a
-  browser would then keep renewing whatever happens to its passkey; if a
-  passkey compromise coincides with a rollback, rotate `SESSION_SECRET`.
 
 ## Reviewing a change
 

@@ -38,15 +38,12 @@ session cookie is sent only over HTTPS and cannot be read by scripts in the
 page. The gateway
 also tells browsers to use HTTPS for every host on the domain.
 
-Because the cookie is shared across the domain, any tool on the domain could
-plant a second cookie with the same name. The gateway refuses a request that
-carries two, rather than guessing which one is genuine. A tool that
-overwrites the real cookie outright cannot be detected, which is why the
-[front page](_index.md) asks whether any tool should move to its own domain.
+Each address holds a session cookie of its own, which browsers send to that
+address alone and which no other tool can set. The gateway refuses a request
+that carries two session cookies, rather than guessing which one is genuine.
 
 Caddy removes the cookie before a request reaches any tool, including tools
-with public pages, so that a compromised tool never holds a credential that
-would open the others.
+with public pages, so that a compromised tool never holds a credential.
 
 ## Between Caddy and the gateway
 
@@ -69,10 +66,9 @@ tool with a public path is then never handed a forged identity. Every public
 route should use it, and a server's own checks can run the end-to-end tests
 against its copy of the guards.
 
-Every change to the gateway is tested end to end before an image is
-published. The tests run the production version of Caddy with these guards,
-in front of the image built from the change, and check what reaches the
-browser and what reaches the app. Each assumption the chain relies on, and
+The end-to-end tests (`scripts/e2e.sh`) run the production version of Caddy
+with these guards, in front of the image built from the change, and check what
+reaches the browser and what reaches the app. Each assumption the chain relies on, and
 the test that proves it, is listed in the repository's security register.
 
 ## The pages
@@ -133,13 +129,13 @@ a network only with Caddy.
 
 ## Releases
 
-Every change is checked before an image is published. The checks run the
-tests with Go's race detector, scan the dependencies for known
-vulnerabilities, and start the built image to confirm that it serves its
-health check. The base images and the build tools are pinned to exact
-versions, and Renovate proposes updates to them. The image is also rebuilt
-every week, so that fixes to the base image reach the servers without a code
-change. Each server pins the image it runs by digest.
+Every change is checked before an image is published. The checks build both
+variants, run a selection of the tests and the demonstration's end-to-end test,
+and start the built image to confirm that it serves its health check. A person
+starts the full tests, the scan for known vulnerabilities and the end-to-end
+tests of the guards by hand. The base images and
+the build tools are pinned to exact versions, and Renovate proposes updates to
+them. Each server pins the image it runs by digest.
 
 ## What the gateway does not protect against
 
@@ -151,6 +147,5 @@ change. Each server pins the image it runs by digest.
   of each tool that gives that role to the network.
 - Anyone who photographs a break-glass card can use it within the limits
   [Break-glass cards](break-glass-cards.md) describes.
-- A tool on the same domain can overwrite the session cookie.
 - Anyone with control of the server itself can read the keys and act as
   anyone.

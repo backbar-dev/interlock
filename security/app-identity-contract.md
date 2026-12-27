@@ -39,6 +39,7 @@ headers from the proxy, and the proxy deletes any copy a client sent:
 | `Remote-User` | The person's email address in lower case, `card:` and the card's number for a break-glass card, or empty for a request admitted by its network |
 | `Remote-Email` | The person's email address, the same value as `Remote-User`, or empty for a card or a request admitted by its network. A card's label is never sent |
 | `Remote-Roles` | The roles the reader holds in this app, comma-separated with no spaces (`user,admin`), and only roles the app's manifest declares |
+| `Remote-Reader` | The kind of reader: `person`, `network` or `card`, the same value as the assertion's `reader` claim (C14) |
 | `Remote-Assertion` | The signed assertion described below, or empty when the provider does not sign |
 | `Remote-Assertion-ML-DSA-87` | The same claims signed with ML-DSA-87 (version 2), or empty when the provider does not sign with ML-DSA-87. An app on version 1 ignores it |
 
@@ -47,9 +48,6 @@ client sends:
 
 - `Remote-Groups`. The provider sends none, so an app never learns a
   person's lists or domain groups (C12).
-- `Remote-Reader`. The provider sends it to the proxy, which does not copy it
-  to the app. The kind of reader reaches the app only as the assertion's
-  `reader` claim (C14).
 - `Remote-Name`, `X-Reader`, `X-Auth-App`, `X-Auth-Role` and
   `X-Auth-Require` (C2, C4, C14).
 - A client's `Remote-Assertion-ML-DSA-87`. The proxy deletes it on every

@@ -2,8 +2,7 @@
 
 This page records, for every security-relevant setting the gateway reads
 (`internal/config`), its default when the setting is unset and whether that
-default is the conservative choice. It was last checked against the code on
-7 December 2026. The settings are described in the README under
+default is the conservative choice. The settings are described in the README under
 "Configuration" and in `deploy/.env.example`.
 
 A default marked "no" is not changed here, because live servers rely on it.
@@ -29,7 +28,7 @@ setting, for the owner to decide.
 | `EMAIL_BACKEND` | `log`, which the gateway refuses unless `COOKIE_INSECURE=true` | Yes | A production server that forgets the setting does not start, rather than writing codes to its log |
 | `SMTP_PORT` | 587, with STARTTLS required | Yes | Mail is never sent unencrypted (G16) |
 | `COOKIE_INSECURE` | Off | Yes | Development only |
-| `COOKIE_DOMAIN` | `.` followed by `DOMAIN`, which the start log and `-check-config` name | No | See below |
+| `COOKIE_DOMAIN` | `.` followed by `DOMAIN` | Yes | Only the sign-out mark, which names nobody, is set on it (C15); every session cookie is host-only (G73) |
 | `ALLOW_APEX_REDIRECT` | Off | Yes | |
 | `DEFAULT_REDIRECT` | Unset; a sign-in with no destination lands on the auth host | Yes | It also decides where a sign-in with no destination counts as going for guests (G40) |
 | `PASSKEYS_ENABLED` | Off | Yes | The only setting that adds a script to the sign-in pages (G21) |
@@ -69,42 +68,19 @@ number, duration or rate is refused at start, never read as its default
 
 ## Settings in transition
 
-`GUARD_CONTRACT` is temporary. Its plan, with the reminder in
-`TestGuardContractTransitionReminder`, depends on two pieces of platform work
-that are not done yet:
+`GUARD_CONTRACT` is temporary, and `TestGuardContractTransitionReminder` fails
+when a date below has passed. The scaffold's renderer writes the manifest's
+`@contract` line, each server's deploy runs `-check-config` with the new image
+before it recreates the container, and its CI runs `-check-guards` on
+`apps/auth/auth.caddy`. What remains is this:
 
-- the scaffold's renderer must write the manifest's `@contract` line from the
-  catalogue's `# guard-contract: N` marker;
-- each server's deploy must run `-check-config` with the new image before it
-  recreates the container, and stop when the check fails;
-- each server's CI and pre-deploy check must run `-check-guards` on
-  `apps/auth/auth.caddy` with the new image, since `-check-config` sees only
-  the declared number and not the catalogue's content.
-
-Until all three are in place, `enforce` stops no deploy, because nothing runs the
-check and no manifest declares a contract. An older gateway's `-check-config`
-refuses the `@contract` line as an unknown keyword, so a server renders it
-only once it has pinned this release or a later one.
-
-1. **This release** reads `@contract` and defaults to `warn`, so a server
-   whose catalogue has no marker yet still passes the check, with a warning.
-2. **The platform** releases the renderer change and makes each server's
-   deploy run `-check-config`, and its CI and deploy run `-check-guards`.
-3. **The servers** pin this release, copy the new catalogue and render, in
-   batches that start with the least-used server. The pin, the catalogue and
-   the manifest may change in the same pull request.
-4. **The next release, by 1 March 2027,** defaults to `enforce`, once steps 2
-   and 3 are done and every server's `-check-config` prints no guard contract
-   warning. `warn` stays available for that release as an escape. If the
-   platform work is not done by then, the date moves.
-5. **The release after, by 1 June 2027,** removes the setting, and a missing
+1. **The servers** each pin this release, copy the new catalogue and render
+   (README, "The guard contract").
+2. **The next release, by 1 March 2027,** defaults to `enforce`, once every
+   server's `-check-config` prints no guard contract warning. `warn` stays
+   available for that release as an escape.
+3. **The release after, by 1 June 2027,** removes the setting, and a missing
    or older contract always fails the check.
-
-**Rolling back by pin.** An older gateway starts and serves with `@contract`
-in its manifest, and only logs the line as one it skips; only its
-`-check-config` objects. To go back to an older pin, either deploy it without
-the check, or revert the server pull request that added the pin, the
-catalogue and the manifest together.
 
 Raising the contract the gateway needs follows the same order: every
 server's catalogue declares the new version first, and a later release
@@ -167,15 +143,7 @@ These are listed for the owner to decide.
    without both. **Effect on a server that does not set them:** it would stop
    starting until the operator generates a key and publishes its line. No
    such change should precede enforcement in the apps.
-3. **The shared cookie domain** (`COOKIE_DOMAIN`). The default scopes the
-   session cookie to every host under `DOMAIN`, which is what lets one
-   sign-in serve every app. Any host on that domain that is not behind the
-   gateway's Caddy receives the cookie, and any host can overwrite it.
-   **Done:** the behaviour is kept, and when the setting is unset the start
-   log and `-check-config` each write one INFO line naming the domain the
-   cookie covers (`TestCookieDomainIsNamedWhenUnset`). **Effect on a server
-   that does not set it:** one more log line, and no change in behaviour.
-4. **The code in the email's subject** (`OTP_EMAIL_SUBJECT`). The default
+3. **The code in the email's subject** (`OTP_EMAIL_SUBJECT`). The default
    puts the code in the subject, where a phone's lock screen and a mail
    client's preview show it. **Proposed:** no change, because the subject is
    what lets a phone offer the code for autofill. If the owner prefers the

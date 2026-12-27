@@ -73,9 +73,7 @@ A static site can also keep some pages for people signed in as themselves.
 Its gate then asks the gateway for a person, and the gateway lets in neither
 the organisation's network nor a break-glass card on those pages.
 
-No tool is told which lists the person is on. The gateway still sends the
-older groups header, empty, because one route on another server copies it;
-the header will be dropped once no route copies it.
+No tool is told which lists the person is on.
 
 A tool can trust these headers because Caddy deletes any copy the browser
 sent, `Remote-Roles` included, before it asks the gateway, and because only

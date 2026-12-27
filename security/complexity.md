@@ -14,7 +14,7 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/assertion` | 3 | 590 | 401 |
 | `internal/authz` | 1 | 314 | 211 |
 | `internal/breakglass` | 9 | 1947 | 1464 |
-| `internal/config` | 7 | 1636 | 1096 |
+| `internal/config` | 7 | 1635 | 1096 |
 | `internal/netsplit` | 1 | 130 | 91 |
 | `internal/otp` | 1 | 56 | 36 |
 | `internal/passkey` | 1 | 553 | 355 |
@@ -24,18 +24,18 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/secretbox` | 1 | 184 | 113 |
 | `internal/session` | 6 | 992 | 601 |
 | `internal/totp` | 2 | 281 | 201 |
-| `internal/server` (39 of its 117 files, below) | 39 | 11898 | 8174 |
-| **Total** | **75** | **20794** | **14178** |
+| `internal/server` (39 of its 117 files, below) | 39 | 11892 | 8174 |
+| **Total** | **75** | **20787** | **14178** |
 
 The files of `internal/server` counted:
 
 | File | Lines | Code lines |
 |---|---:|---:|
-| `account_delete.go` | 230 | 166 |
+| `account_delete.go` | 229 | 166 |
 | `admin.go` | 367 | 277 |
-| `admin_step.go` | 301 | 203 |
+| `admin_step.go` | 300 | 203 |
 | `admin_totp.go` | 435 | 360 |
-| `admission.go` | 294 | 203 |
+| `admission.go` | 293 | 203 |
 | `app_roles.go` | 461 | 314 |
 | `app_roles_signin.go` | 447 | 290 |
 | `breakglass.go` | 278 | 175 |
@@ -44,8 +44,8 @@ The files of `internal/server` counted:
 | `decision_log.go` | 356 | 256 |
 | `dot_segments.go` | 93 | 60 |
 | `fresh_auth.go` | 129 | 56 |
-| `handlers.go` | 605 | 351 |
-| `invite_public.go` | 392 | 306 |
+| `handlers.go` | 604 | 351 |
+| `invite_public.go` | 391 | 306 |
 | `key_rotation.go` | 318 | 226 |
 | `known_device.go` | 111 | 75 |
 | `members_api.go` | 343 | 254 |
@@ -68,7 +68,7 @@ The files of `internal/server` counted:
 | `signin_code.go` | 769 | 449 |
 | `staff_totp.go` | 80 | 63 |
 | `totp_replay.go` | 59 | 35 |
-| `totp_setup.go` | 651 | 491 |
+| `totp_setup.go` | 650 | 491 |
 | `verify.go` | 422 | 221 |
 
 ## Module dependencies
