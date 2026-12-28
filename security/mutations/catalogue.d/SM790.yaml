@@ -1,0 +1,17 @@
+# The demonstration sign-in (G98)
+
+- id: SM790
+  control: "A session that gives way is deleted from the database too."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoTenThousandRobots
+  find: |
+    	if err := s.store.DeleteSessions(ctx, ids); err != nil {
+    		slog.Error("demo: forget
+  replace: |
+    	if err := error(nil); err != nil {
+    		slog.Error("demo: forget

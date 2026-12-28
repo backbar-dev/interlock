@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM799
+  control: "Switches have a limit of their own."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoSwitchIsNoNewSession
+  find: |
+    		if !s.demo.switches.Allow(client) ||
+  replace: |
+    		if client == "" ||

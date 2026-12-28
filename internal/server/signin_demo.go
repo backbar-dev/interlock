@@ -1,32 +1,30 @@
 //go:build demo
 
-// The demonstration build's sign-in. A visitor chooses one of two shared
-// accounts, admin@example.com or member@example.com, on /login, and no
-// address is ever typed. /demo/send opens a throwaway delivery for that one
-// sign-in in the gateway's own mailbox (demo.Mailbox) and sends a genuine
-// code to it, under exactly /request's limits (issueCode); the per-address
-// limits therefore count one sign-in and never every visitor's. The code
-// page shows the delivered message beside the code field, only to the
-// browser whose signed sign-in state names the delivery and its nonce, and
-// the ordinary /verify-code checks the code. Once the code is accepted, the
-// session carries the shared account's address (demoAccountFor), and apps
-// read Remote-Email and the account's roles as for anyone else.
+// The demonstration build's way in. A visitor with no session who opens an
+// app goes through the ordinary hand-off (handoff.go) to /login, which in
+// this build is only a redirect: it leaves a short-lived cookie and goes to
+// /demo/enter, which starts a session of the shared member account and sends
+// the visitor back to the page they asked for. Nothing is pressed, typed or
+// emailed. A browser that keeps no cookies is told so at /demo/enter, and no
+// session is made for it.
 //
-// /demo/switch moves a signed-in visitor to the other account: a GET only
-// shows the confirmation, and only the confirmation's same-origin POST with
-// the form token signs the visitor out and sends the other account's code.
+// /demo/switch moves this browser between the member and the administrator,
+// the two shared accounts and the only addresses that can ever hold a
+// session here (demoSignInAllowed). A press on an app's own link switches at
+// once; any other request for it, such as another site's, only shows a page
+// whose button switches.
 //
-// Visitors share the two accounts, so the demonstration closes /sessions
-// and "Sign out on every device", which would show or end other visitors'
-// sessions. No page may be framed.
+// Anyone can start a session with a few requests, so the sessions are few,
+// short and counted: see the limits below. Visitors share the two accounts,
+// so /sessions and "Sign out on every device", which would show or end other
+// visitors' sessions, are closed. No page may be framed.
 
 package server
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/rand"
 	"embed"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"html/template"
@@ -35,11 +33,14 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/backbar-dev/interlock/internal/authz"
 	"github.com/backbar-dev/interlock/internal/demo"
+	"github.com/backbar-dev/interlock/internal/ratelimit"
 	"github.com/backbar-dev/interlock/internal/restoreguard"
 	"github.com/backbar-dev/interlock/internal/session"
 	"github.com/backbar-dev/interlock/internal/store"
@@ -48,15 +49,6 @@ import (
 //go:embed templates_demo/*.html
 var demoTemplatesFS embed.FS
 
-//go:embed static_demo/panel.js
-var demoPanelJS []byte
-
-// demoPanelSRI is panel.js's Subresource Integrity value.
-var demoPanelSRI = func() string {
-	sum := sha256.Sum256(demoPanelJS)
-	return "sha256-" + base64.StdEncoding.EncodeToString(sum[:])
-}()
-
 // The restore guard's kinds of the retired visits, "demo-team" and its
 // earlier name "demo-workspace", which a ledger written by an earlier // retired-term-ok
 // demonstration release may still hold, in lines that are never rewritten.
@@ -64,28 +56,60 @@ var demoPanelSRI = func() string {
 // held can sign in (demoSignInAllowed), so a replay of either makes nothing.
 // Nothing writes either kind any more.
 func init() {
+	// The title of the page an app's own sign-out ends on
+	// (handleAddressSignOut). This build has no admin pages to show it.
+	adminNotices["session-ended"] = msgDemoSignedOutTitle
 	for _, kind := range []string{"demo-team", "demo-workspace"} { // retired-term-ok
 		restoreguard.RegisterReplay(kind, 1, func(context.Context, restoreguard.DB, []string) error { return nil })
 	}
 }
 
-// demoSignIn is the demonstration sign-in's state: the mailbox the
-// throwaway deliveries are opened in, and the raw store the code page
-// reads the live code's hash from.
+// What a stranger's sessions may cost. A session's lifetime is bounded in
+// the configuration (internal/config/build_demo.go).
+const (
+	// demoMaxSessions is how many sessions are kept. A newcomer past it
+	// takes the place of the session seen least recently, whose visitor is
+	// given a new one at their next page.
+	demoMaxSessions = 2000
+	// demoMaxAddresses is how many app addresses' cookies one session may
+	// hold before it is ended and the browser starts again.
+	demoMaxAddresses = 20
+	// demoEntriesPerClient and demoEntriesPerNetwork are the sessions that
+	// one visitor's address (demoCapKey) and one wider network
+	// (demoNetworkKey) may start in demoEntriesWindow. A visitor starts one
+	// at the first page, after a reset and after a sign-out. Past the limit
+	// everyone behind the address waits.
+	demoEntriesPerClient  = 300
+	demoEntriesPerNetwork = 900
+	// demoSwitchesPerClient and demoSwitchesPerNetwork are how many live
+	// sessions the same two may replace by switching in demoEntriesWindow. A
+	// switch adds no session, but it writes to the database, and the ending
+	// it records is kept until the ended session would have expired.
+	demoSwitchesPerClient  = 1000
+	demoSwitchesPerNetwork = 3000
+	demoEntriesWindow      = time.Hour
+	// demoMaxWays is how many ways in are remembered at once (demoWay).
+	demoMaxWays = 10000
+	// demoRounds is how often one session may begin again at an app that
+	// has already accepted it, in demoRoundsWindow. Browsers give up after
+	// about twenty redirects, and a third round would reach that before our
+	// own page could answer.
+	demoRounds       = 2
+	demoRoundsWindow = time.Minute
+	// demoMaxPath is the longest path that travels with a hand-off. Beyond
+	// it, a tab that loses its place ends at the app's first page.
+	demoMaxPath = 1024
+)
+
+// demoSignIn is the demonstration's state: its limiters.
 type demoSignIn struct {
-	mail *demo.Mailbox
-	st   *store.SQLite
+	clients, networks, switches, switchNetworks, rounds, ways *ratelimit.Limiter
 }
 
-// StartDemo starts the demonstration sign-in over the raw store st. The
-// server's sender must be the demonstration's mailbox. Each shared account
-// is given exactly the roles DEMO_PERSONA_ROLES_FILE names, each an app role
-// APP_ROLES_FILE declares and never a card role.
+// StartDemo starts the demonstration over the raw store st. Each shared
+// account is given exactly the roles DEMO_PERSONA_ROLES_FILE names, each an
+// app role APP_ROLES_FILE declares and never a card role.
 func (s *Server) StartDemo(st *store.SQLite) error {
-	mb, ok := s.sender.(*demo.Mailbox)
-	if !ok {
-		return errors.New("the demonstration build's mail transport must be its own mailbox")
-	}
 	f, err := os.Open(s.cfg.DemoPersonaRolesFile)
 	if err != nil {
 		return fmt.Errorf("DEMO_PERSONA_ROLES_FILE: %w", err)
@@ -113,99 +137,76 @@ func (s *Server) StartDemo(st *store.SQLite) error {
 		return err
 	}
 	s.forgetRoles()
-	mb.Now = func() time.Time { return s.now() }
-	s.demo = &demoSignIn{mail: mb, st: st}
+	s.demo = &demoSignIn{
+		clients:        ratelimit.New(demoEntriesPerClient, demoEntriesWindow, ratelimit.WithName("demo-client")),
+		networks:       ratelimit.New(demoEntriesPerNetwork, demoEntriesWindow, ratelimit.WithName("demo-network")),
+		switches:       ratelimit.New(demoSwitchesPerClient, demoEntriesWindow, ratelimit.WithName("demo-switch")),
+		switchNetworks: ratelimit.New(demoSwitchesPerNetwork, demoEntriesWindow, ratelimit.WithName("demo-switch-network")),
+		ways:           ratelimit.New(1, demoVisitTTL, ratelimit.WithMaxKeys(demoMaxWays), ratelimit.WithName("demo-way")),
+		rounds:         ratelimit.New(demoRounds, demoRoundsWindow, ratelimit.WithName("demo-rounds")),
+	}
 	return nil
 }
 
 // demoSignInAllowed refuses, under the lock a sign-in takes to start a
-// session, a session for a throwaway delivery's address: a delivery only
-// ever receives a code, and the session it leads to carries the shared
-// account's address (demoAccountFor). The demonstration build has no route
-// that signs in any other address: /verify-code takes only a delivery's
-// state (demoStateGuard), and every route that takes a typed address or a
-// credential is closed (demoClosed).
+// session, a session for any address but the two shared accounts'. Before
+// StartDemo there is no way in (demoBegin), and the tests that this build
+// shares with the standard one sign in their own addresses.
 func (s *Server) demoSignInAllowed(_ context.Context, email string) error {
-	if strings.HasSuffix(strings.ToLower(email), "@"+demo.DeliveryDomain) {
+	if _, ok := demo.AccountByAddress(email); !ok && s.demo != nil {
 		return errGrantGone
 	}
 	return nil
 }
 
-// demoAccountFor turns a sign-in state whose code was just accepted into
-// the shared account it was for: the state's delivery and nonce must name an
-// open delivery, which is then closed, and the state's address becomes the
-// account's. Otherwise the visitor is told the sign-in can no longer be
-// used, and false is returned.
-func (s *Server) demoAccountFor(w http.ResponseWriter, st *session.State) bool {
-	if s.demo != nil && demo.ValidDelivery(st.Email) {
-		if a, ok := s.demo.mail.Account(st.Email, st.Handoff); ok {
-			s.demo.mail.Close(st.Email)
-			st.Email = a.Address
-			return true
-		}
-	}
-	s.sessions.ClearState(w)
-	s.demoGone(w)
+// demoAccountFor refuses every emailed code. The routes that take one are
+// closed (demoClosed), so nothing reaches it.
+func (s *Server) demoAccountFor(w http.ResponseWriter, _ *session.State) bool {
+	http.Error(w, "Not found", http.StatusNotFound)
 	return false
 }
 
-// demoChoice is one account on the sign-in page.
-type demoChoice struct {
-	Key, Label, Address string
-	Checked             bool
-}
+// demoRedact leaves every value as it is: the two shared accounts are no
+// one's own address.
+func demoRedact(v string) string { return v }
 
-// demoInbox is the message the code page shows beside the code field.
-type demoInbox struct {
-	Code, Subject, CodeLabel string
-	Paragraphs               []string
-}
-
-// demoView is a demonstration page's text, and its script's integrity.
+// demoView is a demonstration page's text.
 type demoView struct {
-	Title, Body, Label, Field, Button, Note, Stay, Late, Other string
-	Choices                                                    []demoChoice
-	Address                                                    string // the checked account's, on the sign-in page
-	As                                                         string // the account a switch is to
-	InboxLabel, InboxEmpty, InboxHint                          string
-	Inbox                                                      *demoInbox
-	ScriptSRI                                                  string
+	Title, Body, Button, Note, Stay string
+	As                              string // the account a switch is to
 }
 
 // loadDemoTemplates adds the demonstration pages, each on a clone of base.
 func loadDemoTemplates(out pages, base *template.Template) error {
-	for _, name := range []string{"demo_login", "demo_switch", "demo_code", "demo_session_options"} {
+	for _, name := range []string{"demo_page", "demo_switch", "demo_session_options"} {
 		t, err := base.Clone()
 		if err != nil {
 			return err
 		}
-		if _, err := t.ParseFS(demoTemplatesFS, "templates_demo/"+name+".html", "templates_demo/demo_script.html"); err != nil {
+		if _, err := t.ParseFS(demoTemplatesFS, "templates_demo/"+name+".html"); err != nil {
 			return err
 		}
 		out[name] = t
 	}
-	return nil
+	_, err := out["message"].ParseFS(demoTemplatesFS, "templates_demo/demo_message.html")
+	return err
 }
 
-// view fills a page's script integrity.
-func (s *Server) view(v demoView) *demoView {
-	v.ScriptSRI = demoPanelSRI
-	return &v
-}
-
-// demoPage draws the demonstration's code, sign-out and welcome pages in
-// place of the standard ones.
+// demoPage draws the demonstration's sign-out and welcome pages in place of
+// the standard ones.
 func (s *Server) demoPage(page string, data *pageData) string {
 	switch page {
-	case "code":
-		s.fillInbox(data)
-		return "demo_code"
 	case "session_options":
-		if data.Demo == nil {
-			data.Demo = s.view(demoView{Title: msgDemoSignOutTitle, Body: fmt.Sprintf(msgDemoSignOutBody, data.Identity)})
-		}
+		data.Demo = &demoView{Title: msgDemoSignOutTitle, Body: fmt.Sprintf(msgDemoSignOutBody, data.Identity)}
 		return "demo_session_options"
+	case "denied":
+		// The standard page offers a sign-in with another account, which
+		// here is the switch.
+		if a, ok := demo.AccountByAddress(data.Identity); ok && a.Key == "member" {
+			data.LinkHref = s.cfg.PublicURL + "/demo/switch?as=admin&rd=" + url.QueryEscape(data.Redirect)
+			data.Demo = &demoView{Title: msgDemoDeniedTitle, Body: fmt.Sprintf(msgDemoDenied, a.Address), Button: msgDemoToAdmin, Note: msgDemoShared}
+			return "demo_page"
+		}
 	case "welcome":
 		// Your sessions is closed: visitors share the accounts.
 		data.SessionsLink = false
@@ -213,61 +214,16 @@ func (s *Server) demoPage(page string, data *pageData) string {
 	return page
 }
 
-// demoInboxWait is how long the code page waits for the message carrying
-// the live code, which is sent a moment after the code is stored.
-const demoInboxWait = 1500 * time.Millisecond
-
-// fillInbox fills the code page's inbox panel: the message carrying the
-// code stored for the page's delivery, if one has arrived. The page then
-// names the shared account, never the delivery. The page's address comes
-// from the signed sign-in state, and every request that draws this page
-// has had its state's delivery and nonce checked (demoStateGuard,
-// handleDemoCode).
-func (s *Server) fillInbox(data *pageData) {
-	v := demoView{Late: msgDemoCodeLate, Other: msgDemoCodeOther, InboxEmpty: msgDemoInboxEmpty, InboxHint: msgDemoInboxHint}
-	if s.demo != nil && demo.ValidDelivery(data.Email) {
-		if a, ok := s.demo.mail.AccountOf(data.Email); ok {
-			v.InboxLabel = fmt.Sprintf(msgDemoInboxLabel, a.Address)
-			ctx, cancel := context.WithTimeout(context.Background(), demoInboxWait+time.Second)
-			defer cancel()
-			if msg, ok := s.demo.mail.FindByAddress(ctx, data.Email, demoInboxWait, func(code string) bool {
-				h, live, err := s.demo.st.DemoCodeHash(ctx, data.Email, s.now())
-				return err == nil && live && code != "" && h == s.hashCode(code)
-			}); ok {
-				v.Inbox = inboxOf(msg)
-			}
-			data.Email = a.Address
-		}
-	}
-	data.Demo = s.view(v)
-}
-
-// inboxOf lays a message out for the panel: its subject, its code as a
-// button, and the text's other paragraphs.
-func inboxOf(m demo.Message) *demoInbox {
-	in := &demoInbox{Code: m.Code, Subject: m.Subject, CodeLabel: fmt.Sprintf(msgDemoInboxButton, m.Code)}
-	for _, p := range strings.Split(m.Text, "\n\n") {
-		if p = strings.TrimSpace(p); p != "" && p != m.Code {
-			in.Paragraphs = append(in.Paragraphs, p)
-		}
-	}
-	return in
-}
-
-// demoScripts lets a demonstration page load panel.js.
-func (s *Server) demoScripts(data pageData) []string {
-	if data.Demo == nil {
-		return nil
-	}
-	return []string{s.publicOrigin() + "/demo/panel.js"}
-}
+// demoScripts is empty: no demonstration page runs a script.
+func (s *Server) demoScripts(pageData) []string { return nil }
 
 // The routes the demonstration build closes: every page that takes a typed
-// address or enrols a credential, and Your sessions, which would show or
-// end the sessions of other visitors sharing an account. Each answers as an
-// unknown path does.
+// address or a code or enrols a credential, and Your sessions, which would
+// show or end the sessions of other visitors sharing an account. Each
+// answers as an unknown path does.
 var demoClosedExact = map[string]bool{
-	"/request": true, "/passkey/login": true, "/passkey.js": true, "/passkeys": true,
+	"/request": true, "/verify-code": true, "/resend-code": true, "/code.js": true, "/pow-worker.js": true,
+	"/passkey/login": true, "/passkey.js": true, "/passkeys": true,
 	"/break": true, "/account/delete": true, "/totp": true, "/admin": true, "/sessions": true,
 }
 
@@ -286,12 +242,13 @@ func demoClosed(path string) bool {
 	return false
 }
 
-// demoFilter answers a closed route as an unknown path, draws the sign-in
-// page with the demonstration's own and guards the code routes' sign-in
-// state. Sign-out runs before this filter and checks allowSignOutEverywhere.
+// demoFilter answers a closed route as an unknown path and /login with the
+// demonstration's own redirect, and stands before the hand-off and /verify.
 func (s *Server) demoFilter(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case underBackbar(r.URL.Path):
+			s.demoBackbar(next, w, r)
 		case demoClosed(r.URL.Path):
 			http.NotFound(w, r)
 		case r.URL.Path == "/login":
@@ -300,68 +257,323 @@ func (s *Server) demoFilter(next http.Handler) http.Handler {
 				return
 			}
 			s.handleDemoLogin(w, r)
-		case (r.URL.Path == "/verify-code" || r.URL.Path == "/resend-code") && !s.demoStateGuard(w, r):
-		case r.URL.Path == "/resend-code" && r.Method == http.MethodPost:
-			s.handleDemoResend(w, r)
+		case r.URL.Path == "/verify":
+			s.demoVerify(next, w, r)
 		default:
 			next.ServeHTTP(w, r)
 		}
 	})
 }
 
-// demoStateGuard lets a code route through when the request carries no
-// sign-in state (the standard handler then starts the visitor again), or a
-// state whose delivery and nonce name an open delivery. Any other state is
-// refused here, so that no standard handler draws a code page for it.
-func (s *Server) demoStateGuard(w http.ResponseWriter, r *http.Request) bool {
-	st, ok := s.sessions.ReadState(r, s.now())
-	if !ok {
-		return true
+// demoBackbar stands before the hand-off and the sign-out.
+//
+// Several tabs of one app that open at once, as after a reset, overwrite
+// each other's hand-off cookie, which also holds only four. So here each
+// hand-off carries its page (demoTo) as well, and a tab whose own hand-off
+// is lost goes on to that page with the session another tab was given.
+//
+// A hand-off also carries when the browser was sent to begin it (demoAt). A
+// session that an app has already accepted, and that begins again after
+// that, is going round, and is stopped at demoRounds. Tabs that began before
+// the first of them arrived are not counted, however many there are.
+//
+// A session that holds too many app cookies is forgotten. A sign-out ends on
+// a page of its own, since /login would sign the visitor in again at once.
+func (s *Server) demoBackbar(next http.Handler, w http.ResponseWriter, r *http.Request) {
+	host, hostPort, ok := requestHost(r)
+	if !ok || (s.demo == nil && r.URL.Path != signOutPath) {
+		next.ServeHTTP(w, r)
+		return
 	}
-	if s.demo != nil && demo.ValidDelivery(st.Email) {
-		if _, open := s.demo.mail.Account(st.Email, st.Handoff); open {
-			return true
+	now, q := s.now(), r.URL.Query()
+	carried := demoCarried(q.Get(demoTo), q.Get(demoAt))
+	onAuth := host == s.authHost()
+	switch {
+	case onAuth && r.URL.Path == signOutPath:
+		w = &demoRedirect{w, func(to string) string {
+			if rest, ok := strings.CutPrefix(to, s.loginURL("")); ok {
+				return s.cfg.PublicURL + "/demo/signed-out" + rest
+			}
+			return to
+		}}
+	case onAuth && r.URL.Path == handoffPath && r.Method == http.MethodGet:
+		origin, app, ok := s.handoffOrigin(q.Get("rd"))
+		if !ok {
+			break
+		}
+		if id, signedIn := s.readSession(r, now); signedIn {
+			if s.demoAcceptedBefore(id.SID, app, q.Get(demoAt)) && !s.demo.rounds.Allow(strconv.FormatInt(id.SID, 10)+" "+app) {
+				s.demoStopped(w, origin+returnPath(q.Get(demoTo)))
+				return
+			}
+			if s.demoAddresses(id.SID) >= demoMaxAddresses {
+				s.demoForget(r.Context(), []int64{id.SID})
+			}
+		}
+		// The hand-off's code is kept in memory with its state and address,
+		// which are parts of this request's address. A short copy of the
+		// address takes its place, so that a long one is not kept with them.
+		r = r.Clone(r.Context())
+		r.URL.RawQuery = url.Values{"rd": {origin}, "state": {q.Get("state")}}.Encode()
+		w = &demoRedirect{w, func(to string) string {
+			if strings.HasPrefix(to, origin+sessionPath+"?") {
+				return to + carried
+			}
+			u, err := url.Parse(to)
+			if err != nil {
+				return to
+			}
+			lq := u.Query()
+			lq.Set("rd", lq.Get("rd")+carried)
+			u.RawQuery = lq.Encode()
+			return u.String()
+		}}
+	case !onAuth && r.URL.Path == startPath:
+		at := q.Get(demoAt)
+		if at == "" {
+			at = strconv.FormatInt(now.UnixNano(), 10)
+		}
+		carried = demoCarried(returnPath(q.Get("rd")), at)
+		w = &demoRedirect{w, func(to string) string { return to + carried }}
+	case !onAuth && r.URL.Path == sessionPath && q.Get(demoTo) != "":
+		origin := browserOrigin(&url.URL{Scheme: s.addressScheme(r), Host: hostPort})
+		page := origin + returnPath(q.Get(demoTo))
+		x, _ := s.resolveSession(withAddress(r, host), now)
+		if x != nil && s.demoTakeOwn(q.Get("code"), host, x.ID, now) {
+			http.Redirect(w, r, page, http.StatusFound)
+			return
+		}
+		_, err := r.Cookie(s.sessions.HandoffName())
+		// A tab with a session goes on to its page. One without begins
+		// again, as the same hand-off: the time it carries stays.
+		onward := page
+		if x == nil {
+			onward = origin + startPath + "?rd=" + url.QueryEscape(returnPath(q.Get(demoTo))) + demoCarried("", q.Get(demoAt))
+		}
+		w = &demoIssueWriter{ResponseWriter: w, s: s, page: page, onward: onward, cookies: x != nil || err == nil}
+		// Tabs that arrived in step may have been given two sessions. The
+		// new cookie would end the one before it, which another tab may be
+		// using at that moment, so the request does not name it.
+		cs := r.Cookies()
+		r = r.Clone(r.Context())
+		r.Header.Del("Cookie")
+		for _, c := range cs {
+			if !strings.HasSuffix(c.Name, session.SessionCookie) {
+				r.AddCookie(c)
+			}
 		}
 	}
-	s.sessions.ClearState(w)
-	s.demoGone(w)
-	return false
+	next.ServeHTTP(w, r)
 }
 
-// demoRoutes adds the demonstration sign-in's routes.
+// demoTo and demoAt are what a hand-off carries in this build: the path it
+// returns to, and when the browser was sent to begin it (Unix nanoseconds).
+// Both are only the browser's word. The path is read through returnPath, on
+// the app's own address, and a false time only spares or stops the browser
+// that sent it.
+const (
+	demoTo = "to"
+	demoAt = "at"
+)
+
+func demoCarried(to, at string) string {
+	out := ""
+	if to != "" && len(to) <= demoMaxPath {
+		out += "&" + demoTo + "=" + url.QueryEscape(to)
+	}
+	if n, err := strconv.ParseInt(at, 10, 64); err == nil {
+		out += "&" + demoAt + "=" + strconv.FormatInt(n, 10)
+	}
+	return out
+}
+
+// demoAcceptedBefore reports whether the app at host was given the session
+// before at.
+func (s *Server) demoAcceptedBefore(sid int64, host, at string) bool {
+	began, err := strconv.ParseInt(at, 10, 64)
+	if err != nil {
+		return false
+	}
+	l := s.live
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return slices.ContainsFunc(l.addrsOf[sid], func(h string) bool {
+		a := l.addrs[h]
+		return a != nil && a.Host == host && a.Created.UnixNano() < began
+	})
+}
+
+// demoTakeOwn spends a code for the session sid that the browser already
+// holds at host, and reports whether it was one. A second cookie for it would
+// end the first, which other tabs may be using at that moment.
+func (s *Server) demoTakeOwn(code, host string, sid int64, now time.Time) bool {
+	c := s.handoffs
+	c.mu.Lock()
+	v, ok := c.byHash[codeKey(code)]
+	c.mu.Unlock()
+	if !ok || v.host != host || v.sid != sid {
+		return false
+	}
+	_, ok = c.take(code, now)
+	return ok
+}
+
+// demoRedirect changes where a redirect goes.
+type demoRedirect struct {
+	http.ResponseWriter
+	edit func(to string) string
+}
+
+func (d *demoRedirect) WriteHeader(status int) {
+	if to := d.Header().Get("Location"); to != "" {
+		d.Header().Set("Location", d.edit(to))
+	}
+	d.ResponseWriter.WriteHeader(status)
+}
+
+// demoIssueWriter answers for a hand-off that an app address refused: a
+// browser that keeps cookies there goes on, and one that does not is told
+// so.
+type demoIssueWriter struct {
+	http.ResponseWriter
+	s            *Server
+	page, onward string // the page asked for, and where a refused tab goes
+	cookies      bool   // the browser returned a cookie of this address
+	answered     bool
+}
+
+func (d *demoIssueWriter) WriteHeader(status int) {
+	h := d.Header()
+	switch {
+	case status == http.StatusBadRequest && !d.cookies:
+		d.answered = true
+		d.s.demoNotice(d.ResponseWriter, http.StatusForbidden, msgDemoCookiesTitle, msgDemoCookies, msgDemoTryAgain, d.page)
+		return
+	case status == http.StatusBadRequest:
+		d.answered = true
+		h.Del("Content-Type")
+		h.Set("Location", d.onward)
+		status = http.StatusFound
+	}
+	d.ResponseWriter.WriteHeader(status)
+}
+
+func (d *demoIssueWriter) Write(b []byte) (int, error) {
+	if d.answered {
+		return len(b), nil
+	}
+	return d.ResponseWriter.Write(b)
+}
+
+// demoVerify answers a form sent to an app after its session has gone, as
+// at every reset. The form cannot be kept: the browser returns by GET. So
+// the visitor returns to the page the form was on, not to the address it
+// was sent to, which may answer only a POST; and htmx, which cannot follow
+// a redirect to another host, is told to load its page again. Every request
+// sent to sign in is marked with the time (demoAt).
+func (s *Server) demoVerify(next http.Handler, w http.ResponseWriter, r *http.Request) {
+	if s.demo != nil {
+		h, at := w.Header(), demoCarried("", strconv.FormatInt(s.now().UnixNano(), 10))
+		w = &demoRedirect{w, func(to string) string {
+			u, err := url.Parse(to)
+			if err != nil || u.Path != startPath {
+				return to
+			}
+			// The hand-off replaces a dead session's cookie. Deleting it
+			// here could delete the one another tab was given meanwhile.
+			h["Set-Cookie"] = slices.DeleteFunc(h["Set-Cookie"], func(c string) bool {
+				name, _, _ := strings.Cut(c, "=")
+				return strings.HasSuffix(name, session.SessionCookie)
+			})
+			return to + at
+		}}
+	}
+	switch r.Header.Get("X-Forwarded-Method") {
+	case "", http.MethodGet, http.MethodHead, http.MethodOptions:
+		next.ServeHTTP(w, r)
+		return
+	}
+	host := forwardedHost(r)
+	if x, _ := s.resolveSession(withAddress(r, host), s.now()); x != nil || !s.isAppHost(host) {
+		next.ServeHTTP(w, r)
+		return
+	}
+	if r.Header.Get("HX-Request") == "true" {
+		w.Header().Set("HX-Refresh", "true")
+		http.Error(w, "The session has ended.", http.StatusUnauthorized)
+		return
+	}
+	from := "/"
+	if u, err := url.Parse(r.Referer()); err == nil && strings.EqualFold(u.Hostname(), host) {
+		from = u.RequestURI()
+	}
+	r = r.Clone(r.Context())
+	r.Header.Set("X-Forwarded-Uri", from)
+	next.ServeHTTP(w, r)
+}
+
+// demoRoutes adds the demonstration's own routes.
 func (s *Server) demoRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /demo/panel.js", s.handleDemoPanelJS)
-	mux.HandleFunc("POST /demo/send", s.handleDemoSend)
+	mux.HandleFunc("GET /demo/enter", s.handleDemoEnter)
+	mux.HandleFunc("GET /demo/signed-out", s.handleDemoSignedOut)
 	mux.HandleFunc("GET /demo/switch", s.handleDemoSwitchPage)
 	mux.HandleFunc("POST /demo/switch", s.handleDemoSwitch)
-	mux.HandleFunc("GET /demo/code", s.handleDemoCode)
 }
 
-func (s *Server) handleDemoPanelJS(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	w.Write(demoPanelJS)
-}
-
-// demoPoWSubject is what the sign-in page's proof of work is bound to: the
-// page names no address, and the code's delivery is opened only when the
-// form is sent.
-const demoPoWSubject = "demo:sign-in"
-
-func (s *Server) demoRefusal(w http.ResponseWriter, status int, title, body string) {
-	s.render(w, status, "message", pageData{Title: title, Message: body, LinkHref: "/login", LinkText: msgDemoChooseAgain})
-}
-
-// demoGone is the answer for a sign-in state that names no open delivery.
-func (s *Server) demoGone(w http.ResponseWriter) {
-	s.demoRefusal(w, http.StatusGone, msgDemoSignInGoneTitle, msgDemoSignInGone)
+// demoNotice draws a page of the demonstration with one button, to href.
+func (s *Server) demoNotice(w http.ResponseWriter, status int, title, body, button, href string) {
+	s.render(w, status, "demo_page", pageData{LinkHref: href, Demo: &demoView{Title: title, Body: body, Button: button, Note: msgDemoShared}})
 }
 
 func (s *Server) somethingWrong(w http.ResponseWriter) {
 	s.render(w, http.StatusInternalServerError, "message", pageData{Title: "Something went wrong"})
 }
 
-func (s *Server) tooMany(w http.ResponseWriter) {
-	s.render(w, http.StatusTooManyRequests, "message", pageData{Title: "Too many requests", Message: "Please wait a little while and try again."})
+// demoStopped ends a visit that keeps coming back without a session. Its
+// button is the next try, so the cookie of this one goes.
+func (s *Server) demoStopped(w http.ResponseWriter, rd string) {
+	s.setHostCookie(w, s.hostCookie(demoVisitCookie), "", -1, http.SameSiteLaxMode)
+	s.demoNotice(w, http.StatusForbidden, msgDemoStoppedTitle, msgDemoStopped, msgDemoTryAgain, s.demoAgain(rd))
+}
+
+// demoAgain is a button's way in to rd. When rd is a hand-off under way, the
+// button leads to that hand-off's page and begins a new one, since the old
+// one may have run out by the time of the press.
+func (s *Server) demoAgain(rd string) string {
+	if u, err := url.Parse(rd); err == nil && hostOf(rd) == s.authHost() && u.Path == handoffPath {
+		if origin, _, ok := s.handoffOrigin(u.Query().Get("rd")); ok {
+			rd = origin + returnPath(u.Query().Get(demoTo))
+		}
+	}
+	return s.loginURL(rd)
+}
+
+// demoVisitCookie follows one way in: demoTrying and a nonce from /login to
+// /demo/enter, which shows that the browser keeps cookies, then the time
+// the session was started, for demoVisitTTL. A browser back at /login with
+// that time and no session was refused the session, and is not given
+// another without a press.
+const (
+	demoVisitCookie = "demo-visit"
+	demoTrying      = "trying-"
+	demoVisitTTL    = 10 * time.Second
+	demoTryingTTL   = 5 * time.Minute
+)
+
+func (s *Server) demoVisit(r *http.Request) string {
+	c, err := r.Cookie(s.hostCookie(demoVisitCookie))
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+// demoRefused reports whether the browser was given a session moments ago
+// and no longer holds it, other than by signing out.
+func (s *Server) demoRefused(r *http.Request, now time.Time) bool {
+	at, err := strconv.ParseInt(s.demoVisit(r), 10, 64)
+	ago := now.Unix() - at
+	return err == nil && ago >= 0 && ago < int64(demoVisitTTL.Seconds()) && s.sessions.LatestSignedOut(r) < at
 }
 
 // oneValue is the single value of name in v, and false when v holds name
@@ -377,147 +589,226 @@ func oneValue(v url.Values, name string) (string, bool) {
 	return "", false
 }
 
-// renderDemoLogin draws the sign-in page, with the account named by as
-// chosen ("" for none).
-func (s *Server) renderDemoLogin(w http.ResponseWriter, r *http.Request, status int, as, rd, errMsg string) {
-	now := s.now()
-	csrf, err := s.sessions.EnsureCSRF(w, r, csrfTTL, now)
-	if err != nil {
-		s.somethingWrong(w)
-		return
-	}
-	v := demoView{Title: msgDemoLoginTitle, Body: msgDemoLoginBody, Label: msgDemoLoginChoose, Field: msgDemoLoginField,
-		Button: msgDemoStartButton, Note: msgDemoLoginShared}
-	for _, a := range demo.Accounts {
-		label := msgDemoLoginMember
-		if a.Key == "admin" {
-			label = msgDemoLoginAdmin
-		}
-		v.Choices = append(v.Choices, demoChoice{Key: a.Key, Label: label, Address: a.Address, Checked: a.Key == as})
-		if a.Key == as {
-			v.Address = a.Address
-		}
-	}
-	s.render(w, status, "demo_login", pageData{CSRF: csrf, Redirect: rd, Error: errMsg,
-		PoW: s.powFor(r, demoPoWSubject, now, false), Demo: s.view(v)})
+// demoRD is the request's destination, only ever one within the domain,
+// and DEFAULT_REDIRECT when it names none.
+func (s *Server) demoRD(r *http.Request) string {
+	rd, _ := oneValue(r.URL.Query(), "rd")
+	return authz.SafeRedirect(rd, s.cfg.Domain, s.cfg.DefaultRedirect)
 }
 
-// handleDemoLogin is the sign-in page: the two accounts, and a button that
-// sends the chosen account's code. It takes no address.
+// demoPageLoad lets through a request that may start a session: a browser
+// opening a page in its window. A HEAD, a prefetch, a frame, an image and a
+// script's request are answered here and start nothing. Fetch metadata that
+// is absent is let through, since older browsers send none.
+func demoPageLoad(w http.ResponseWriter, r *http.Request) bool {
+	early := strings.ToLower(strings.Join([]string{r.Header.Get("Sec-Purpose"), r.Header.Get("Purpose"), r.Header.Get("X-Purpose"), r.Header.Get("X-Moz")}, " "))
+	mode, dest := r.Header.Get("Sec-Fetch-Mode"), r.Header.Get("Sec-Fetch-Dest")
+	switch {
+	case r.Method == http.MethodHead:
+		w.WriteHeader(http.StatusOK)
+	case strings.Contains(early, "prefetch") || strings.Contains(early, "preview"):
+		http.Error(w, "This page is not prepared in advance.", http.StatusServiceUnavailable)
+	case (mode != "" && mode != "navigate") || (dest != "" && dest != "document"):
+		http.Error(w, "This page opens only in a browser window.", http.StatusForbidden)
+	default:
+		return true
+	}
+	return false
+}
+
+// demoOnward sends a signed-in visitor to rd.
+func (s *Server) demoOnward(w http.ResponseWriter, r *http.Request, rd string) {
+	http.Redirect(w, r, s.loginRedirect(rd), http.StatusSeeOther)
+}
+
+// handleDemoLogin is /login. A browser is shown nothing: it goes on to /demo/enter
+// with a cookie that shows there whether the browser keeps cookies.
 func (s *Server) handleDemoLogin(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	rd, _ := oneValue(q, "rd")
-	as, _ := oneValue(q, "as")
-	if _, ok := demo.AccountByKey(as); !ok {
-		as = ""
-	}
-	s.renderDemoLogin(w, r, http.StatusOK, as, authz.SafeRedirect(rd, s.cfg.Domain, ""), "")
-}
-
-// postedAccount is the account a POST names in its one "as" field, exactly
-// admin or member, and its destination.
-func (s *Server) postedAccount(r *http.Request) (demo.Account, string, bool) {
-	if err := r.ParseForm(); err != nil {
-		return demo.Account{}, "", false
-	}
-	rd, okRD := oneValue(r.PostForm, "rd")
-	as, okAs := oneValue(r.PostForm, "as")
-	a, ok := demo.AccountByKey(as)
-	return a, authz.SafeRedirect(rd, s.cfg.Domain, ""), ok && okAs && okRD
-}
-
-// handleDemoSend sends the chosen account's code: a same-origin POST with
-// the form token. A visitor signed in as the other account is shown the
-// switch confirmation instead, and nothing is sent.
-func (s *Server) handleDemoSend(w http.ResponseWriter, r *http.Request) {
-	if !s.requireSameOrigin(w, r) {
+	if !demoPageLoad(w, r) {
 		return
 	}
-	// The form token as well: requireSameOrigin lets through a request
-	// that carries neither Origin nor Sec-Fetch-Site.
-	now := s.now()
-	if !s.sessions.VerifyCSRF(r, r.PostFormValue("csrf"), now) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
-		return
-	}
-	a, rd, ok := s.postedAccount(r)
-	if !ok {
-		s.renderDemoLogin(w, r, http.StatusBadRequest, "", rd, msgDemoLoginError)
-		return
-	}
-	if id, signedIn := s.readSession(r, now); signedIn {
-		if id.Email == a.Address {
-			http.Redirect(w, r, s.loginRedirect(rd), http.StatusSeeOther)
+	now, rd := s.now(), s.demoRD(r)
+	if id, ok := s.readSession(r, now); ok {
+		// An app that sends its visitors here, rather than to its own
+		// hand-off, goes round by a longer way and is counted here.
+		if app := hostOf(rd); s.demo != nil && s.demoAcceptedBefore(id.SID, app, strconv.FormatInt(now.UnixNano(), 10)) &&
+			!s.demo.rounds.Allow("login "+strconv.FormatInt(id.SID, 10)+" "+app) {
+			s.demoStopped(w, rd)
 			return
 		}
-		s.renderDemoSwitch(w, r, id.Email, a, rd)
+		s.demoOnward(w, r, rd)
 		return
 	}
-	s.demoBegin(w, r, a, rd, s.powSolved(r, demoPoWSubject, now))
+	if s.demoRefused(r, now) {
+		s.demoStopped(w, rd)
+		return
+	}
+	// The deploy check asks for the bare page with curl, and must be
+	// answered 200. A browser from before fetch metadata sees the same page.
+	if !r.URL.Query().Has("rd") && r.Header.Get("Sec-Fetch-Mode") == "" {
+		if rd == "" {
+			rd = s.cfg.PublicURL + "/welcome"
+		}
+		s.demoNotice(w, http.StatusOK, msgDemoFrontTitle, msgDemoFront, msgDemoGoIn, s.loginURL(rd))
+		return
+	}
+	s.setHostCookie(w, s.hostCookie(demoVisitCookie), demoTrying+rand.Text(), int(demoTryingTTL.Seconds()), http.SameSiteLaxMode)
+	http.Redirect(w, r, s.cfg.PublicURL+"/demo/enter?rd="+url.QueryEscape(rd), http.StatusFound)
 }
 
-// demoBegin opens a throwaway delivery for a sign-in as a, sends its code
-// under /request's limits, keeps the delivery and its nonce in the signed
-// sign-in state, and goes to the code page.
-func (s *Server) demoBegin(w http.ResponseWriter, r *http.Request, a demo.Account, rd string, solved bool) {
+// demoWay is the nonce of a visit cookie that /login set, and false for any
+// other value. It is a copy: a part of the header, kept as a key, would keep
+// the whole header in memory.
+func demoWay(visit string) (string, bool) {
+	way, ok := strings.CutPrefix(visit, demoTrying)
+	if !ok || len(way) != demoWayLength || strings.Trim(way, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" {
+		return "", false
+	}
+	return strings.Clone(way), true
+}
+
+// demoWayLength is the length of the text that rand.Text gives.
+const demoWayLength = 26
+
+// handleDemoEnter starts the member's session.
+func (s *Server) handleDemoEnter(w http.ResponseWriter, r *http.Request) {
+	if !demoPageLoad(w, r) {
+		return
+	}
+	now, rd := s.now(), s.demoRD(r)
+	if _, ok := s.readSession(r, now); ok {
+		s.demoOnward(w, r, rd)
+		return
+	}
+	if s.demoRefused(r, now) {
+		s.demoStopped(w, rd)
+		return
+	}
+	way, ok := demoWay(s.demoVisit(r))
+	if !ok {
+		s.demoNotice(w, http.StatusForbidden, msgDemoCookiesTitle, msgDemoCookies, msgDemoTryAgain, s.demoAgain(rd))
+		return
+	}
+	// Tabs that arrive together carry the same cookie. The first is given
+	// the session, and the others return to /login, which finds it. While
+	// no more ways can be remembered, each goes on as if it were the first.
+	if s.demo != nil && s.demo.ways.Try(way) == ratelimit.OverLimit {
+		http.Redirect(w, r, s.loginURL(rd), http.StatusSeeOther)
+		return
+	}
+	member, _ := demo.AccountByKey("member")
+	s.demoBegin(w, r, member, rd)
+}
+
+// demoBegin starts a session of the account a in this browser, in place of
+// any it holds, and goes to rd.
+func (s *Server) demoBegin(w http.ResponseWriter, r *http.Request, a demo.Account, rd string) {
 	now := s.now()
-	if !s.ipLimiter.Allow(clientKey(r)) {
-		s.tooMany(w)
-		return
-	}
 	if s.demo == nil {
-		s.demoGone(w)
+		http.Error(w, "service unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	// This browser's sign-in under way, if any, gives its place to the new
-	// one, so that pressing Send twice holds one delivery.
-	if st, ok := s.sessions.ReadState(r, now); ok && demo.ValidDelivery(st.Email) {
-		if _, open := s.demo.mail.Account(st.Email, st.Handoff); open {
-			s.demo.mail.Close(st.Email)
+	// A switch takes the place of the browser's own session, so it does not
+	// count as a new one. Of several requests that carry the same session,
+	// only the one that ends it is a switch: the others start new sessions.
+	client, network := demoCapKey(clientIP(r)), demoNetworkKey(clientIP(r))
+	busy := func() {
+		s.demoNotice(w, http.StatusTooManyRequests, msgDemoBusyTitle, msgDemoBusy, msgDemoTryAgain, s.demoAgain(rd))
+	}
+	ended := 0
+	if id, ok := s.readSession(r, now); ok {
+		if !s.demo.switches.Allow(client) || !s.demo.switchNetworks.Allow(network) {
+			busy()
+			return
+		}
+		var err error
+		if ended, err = s.endSessionsWhere(r.Context(), func(x *store.Session) bool { return x.ID == id.SID }); err != nil {
+			slog.Error("demo: the current account could not be signed out", "err", logErr(err))
+			s.render(w, http.StatusServiceUnavailable, "message", pageData{Title: msgSignOutFailedTitle, Message: msgSignOutFailed})
+			return
+		}
+		s.sessions.ClearSession(w)
+	}
+	if ended == 0 && (!s.demo.clients.Allow(client) || !s.demo.networks.Allow(network)) {
+		busy()
+		return
+	}
+	s.demoMakeRoom(r.Context())
+	// The shared accounts hold app roles and belong to no staff domain, so
+	// each is a member to the gateway, the administrator of the apps
+	// included.
+	as := session.Identity{Email: a.Address, Kind: session.KindMember}
+	as.Groups = s.computeGroups(r.Context(), a.Address, s.tierRole(&as, authz.RoleMember))
+	if err := s.startSession(w, r, as, s.cfg.SessionTTL, now); err != nil {
+		if !errors.Is(err, errGrantGone) {
+			slog.Error("demo: start a session", "err", logErr(err))
+		}
+		s.somethingWrong(w)
+		return
+	}
+	s.setHostCookie(w, s.hostCookie(demoVisitCookie), strconv.FormatInt(now.Unix(), 10), int(demoVisitTTL.Seconds()), http.SameSiteLaxMode)
+	http.Redirect(w, r, s.loginRedirect(rd), http.StatusSeeOther)
+}
+
+// demoMakeRoom forgets the sessions seen least recently, expired ones among
+// them, once demoMaxSessions are held: a twentieth of them at a time, so
+// that a crowd does not sort the list at every newcomer.
+func (s *Server) demoMakeRoom(ctx context.Context) {
+	type seen struct {
+		id int64
+		at time.Time
+	}
+	l := s.live
+	l.mu.RLock()
+	if len(l.byID) < demoMaxSessions {
+		l.mu.RUnlock()
+		return
+	}
+	all := make([]seen, 0, len(l.byID))
+	for id, x := range l.byID {
+		if x.Kind != session.KindSmoke {
+			all = append(all, seen{id, x.LastSeen})
 		}
 	}
-	address, nonce, err := s.demo.mail.Open(a, demoClient(clientIP(r)))
-	if errors.Is(err, demo.ErrFull) {
-		s.render(w, http.StatusServiceUnavailable, "message", pageData{Title: msgDemoFullTitle, Message: msgDemoFull})
-		return
-	} else if err != nil {
-		s.somethingWrong(w)
-		return
+	l.mu.RUnlock()
+	slices.SortFunc(all, func(a, b seen) int {
+		if c := a.at.Compare(b.at); c != 0 {
+			return c
+		}
+		return int(a.id - b.id)
+	})
+	var ids []int64
+	for _, x := range all[:min(len(all), demoMaxSessions/20)] {
+		ids = append(ids, x.id)
 	}
-	if err := s.store.DeleteExpiredCodes(r.Context(), now); err != nil {
-		slog.Error("prune expired codes", "err", logErr(err))
-	}
-	held := s.issueCode(r, address, true, solved, now)
-	sent := now.Unix()
-	if held {
-		sent = 0
-	}
-	if err := s.sessions.SetState(w, session.State{Email: address, Redirect: rd, Sent: sent, Handoff: nonce}, s.cfg.OTPTTL, now); err != nil {
-		s.somethingWrong(w)
-		return
-	}
-	http.Redirect(w, r, "/demo/code", http.StatusSeeOther)
+	s.demoForget(ctx, ids)
 }
 
-// renderDemoSwitch draws the confirmation of a switch from the account
-// current to a. It changes nothing.
-func (s *Server) renderDemoSwitch(w http.ResponseWriter, r *http.Request, current string, a demo.Account, rd string) {
-	csrf, err := s.sessions.EnsureCSRF(w, r, csrfTTL, s.now())
-	if err != nil {
-		s.somethingWrong(w)
+// demoForget deletes sessions without recording them as ended: their
+// visitors did not sign out, and are given new ones.
+func (s *Server) demoForget(ctx context.Context, ids []int64) {
+	l := s.live
+	l.write.Lock()
+	defer l.write.Unlock()
+	if err := s.store.DeleteSessions(ctx, ids); err != nil {
+		slog.Error("demo: forget sessions", "err", logErr(err))
 		return
 	}
-	stay := rd
-	if stay == "" {
-		stay = s.loginRedirect("")
-	}
-	s.render(w, http.StatusOK, "demo_switch", pageData{Redirect: rd, CSRF: csrf, LinkHref: stay, Demo: s.view(demoView{
-		Title:  fmt.Sprintf(msgDemoSwitchTitle, a.Name),
-		Body:   fmt.Sprintf(msgDemoSwitchBody, current, a.Address),
-		Button: fmt.Sprintf(msgDemoSwitchGo, a.Address),
-		Stay:   fmt.Sprintf(msgDemoSwitchStay, current),
-		As:     a.Key,
-	})})
+	l.drop(ids)
+}
+
+// demoAddresses is how many app addresses' cookies name the session.
+func (s *Server) demoAddresses(sid int64) int {
+	l := s.live
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return len(l.addrsOf[sid])
+}
+
+// handleDemoSignedOut is where a sign-out ends. The visitor stays signed
+// out until they press its button or open an app again.
+func (s *Server) handleDemoSignedOut(w http.ResponseWriter, r *http.Request) {
+	s.demoNotice(w, http.StatusOK, msgDemoSignedOutTitle, msgDemoSignedOut, msgDemoGoBackIn, s.loginURL(s.demoRD(r)))
 }
 
 // switchQuery reads GET /demo/switch's query: exactly one "as", admin or
@@ -537,88 +828,113 @@ func (s *Server) switchQuery(r *http.Request) (demo.Account, string, bool) {
 	}
 	rd, ok := oneValue(q, "rd")
 	a, okAs := demo.AccountByKey(q["as"][0])
-	return a, authz.SafeRedirect(rd, s.cfg.Domain, ""), ok && okAs
+	return a, authz.SafeRedirect(rd, s.cfg.Domain, s.cfg.DefaultRedirect), ok && okAs
+}
+
+// demoOwnPress reports whether a browser says that a page of the same site
+// opened the address in the visitor's window. The site is the whole
+// registrable domain: with the demonstration on backbar.run, every address
+// under it counts, also one that is not part of the demonstration.
+// Sec-Fetch-Site covers every redirect on the way, and no page can write
+// it, so a request that began at another site never passes; nor does one
+// from a browser that says nothing.
+func demoOwnPress(r *http.Request) bool {
+	site := r.Header.Values("Sec-Fetch-Site")
+	return len(site) == 1 && (site[0] == "same-site" || site[0] == "same-origin") &&
+		r.Header.Get("Sec-Fetch-Mode") == "navigate" && r.Header.Get("Sec-Fetch-Dest") == "document"
 }
 
 // handleDemoSwitchPage is the link an app's header carries to switch
-// account. It only ever shows a page: the confirmation, for a visitor
-// signed in as the other account, or the sign-in page with the account
-// chosen, for a visitor not signed in. A visitor signed in as the account
-// already goes on to the destination. A GET never ends a session.
+// account. A press on it switches at once. Any other request for it shows
+// the page with the button, and changes nothing.
 func (s *Server) handleDemoSwitchPage(w http.ResponseWriter, r *http.Request) {
+	if !demoPageLoad(w, r) {
+		return
+	}
 	a, rd, ok := s.switchQuery(r)
 	if !ok {
-		s.renderDemoLogin(w, r, http.StatusBadRequest, "", "", msgDemoLoginError)
+		s.demoBadChoice(w)
 		return
 	}
 	id, signedIn := s.readSession(r, s.now())
 	switch {
-	case !signedIn:
-		s.renderDemoLogin(w, r, http.StatusOK, a.Key, rd, "")
-	case id.Email == a.Address:
-		http.Redirect(w, r, s.loginRedirect(rd), http.StatusSeeOther)
+	case signedIn && id.Email == a.Address:
+		s.demoOnward(w, r, rd)
+	case demoOwnPress(r):
+		s.demoBegin(w, r, a, rd)
 	default:
-		s.renderDemoSwitch(w, r, id.Email, a, rd)
+		s.renderDemoSwitch(w, r, id, a, rd)
 	}
 }
 
-// handleDemoSwitch acts on the confirmation: a same-origin POST with the
-// form token signs the current account out of this browser, then sends the
-// chosen account's code at once.
+func (s *Server) demoBadChoice(w http.ResponseWriter) {
+	s.demoNotice(w, http.StatusBadRequest, msgDemoChoiceTitle, msgDemoChoice, msgDemoGoBackIn, s.loginURL(""))
+}
+
+// renderDemoSwitch draws the page whose button switches to a. It changes
+// nothing. id is the visitor's session, or nil.
+func (s *Server) renderDemoSwitch(w http.ResponseWriter, r *http.Request, id *session.Identity, a demo.Account, rd string) {
+	csrf, err := s.sessions.EnsureCSRF(w, r, csrfTTL, s.now())
+	if err != nil {
+		s.somethingWrong(w)
+		return
+	}
+	v := &demoView{
+		Title:  fmt.Sprintf(msgDemoSwitchTitle, a.Name),
+		Body:   fmt.Sprintf(msgDemoSwitchBody, a.Address),
+		Button: fmt.Sprintf(msgDemoSwitchGo, a.Address),
+		Note:   msgDemoShared,
+		As:     a.Key,
+	}
+	if id != nil {
+		v.Stay = fmt.Sprintf(msgDemoSwitchStay, id.Email)
+	}
+	s.render(w, http.StatusOK, "demo_switch", pageData{Redirect: rd, CSRF: csrf, LinkHref: s.loginURL(rd), Demo: v})
+}
+
+// handleDemoSwitch is that page's button: a same-origin POST with the form
+// token.
 func (s *Server) handleDemoSwitch(w http.ResponseWriter, r *http.Request) {
 	if !s.requireSameOrigin(w, r) {
 		return
 	}
+	// The form token as well: requireSameOrigin lets through a request
+	// that carries neither Origin nor Sec-Fetch-Site.
 	now := s.now()
 	if !s.sessions.VerifyCSRF(r, r.PostFormValue("csrf"), now) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-	a, rd, ok := s.postedAccount(r)
-	if !ok {
-		s.renderDemoLogin(w, r, http.StatusBadRequest, "", rd, msgDemoLoginError)
+	rd, okRD := oneValue(r.PostForm, "rd")
+	as, okAs := oneValue(r.PostForm, "as")
+	a, ok := demo.AccountByKey(as)
+	if !ok || !okAs || !okRD {
+		s.demoBadChoice(w)
 		return
 	}
-	if id, signedIn := s.readSession(r, now); signedIn {
-		if id.Email == a.Address {
-			http.Redirect(w, r, s.loginRedirect(rd), http.StatusSeeOther)
-			return
-		}
-		if err := s.endOwnSession(r, id); err != nil {
-			slog.Error("demo: the current account could not be signed out", "err", logErr(err))
-			s.render(w, http.StatusServiceUnavailable, "message", pageData{Title: msgSignOutFailedTitle, Message: msgSignOutFailed})
-			return
-		}
-		s.sessions.ClearSession(w)
+	rd = authz.SafeRedirect(rd, s.cfg.Domain, s.cfg.DefaultRedirect)
+	if id, signedIn := s.readSession(r, now); signedIn && id.Email == a.Address {
+		s.demoOnward(w, r, rd)
+		return
 	}
-	s.demoBegin(w, r, a, rd, false)
+	s.demoBegin(w, r, a, rd)
 }
 
-// demoCapPrefix is the IPv6 network the cap on open deliveries counts as one
-// visitor: a /56, an ordinary allocation to one site, so that one site's
-// many /64s cannot fill the demonstration. The per-client rate limits keep
-// their own key (limitKey, a /64).
+// demoCapPrefix is the IPv6 network counted as one visitor: a /56, an
+// ordinary allocation to one site, so that one site's many /64s cannot fill
+// the demonstration.
 const demoCapPrefix = 56
 
-// demoNetworkPrefix and demoNetworkPrefix4 are the wider networks the
-// coarser cap on open deliveries counts as one: an IPv6 /48, which a free
-// tunnel broker hands to anyone and which holds 256 /56s, and an IPv4 /24.
+// demoNetworkPrefix and demoNetworkPrefix4 are the wider networks counted
+// as one: an IPv6 /48, which a free tunnel broker hands to anyone and which
+// holds 256 /56s, and an IPv4 /24.
 const (
 	demoNetworkPrefix  = 48
 	demoNetworkPrefix4 = 24
 )
 
-// demoClient is who the mailbox counts the client address ip as: the
-// visitor (demoCapKey) and its wider network (demoNetworkKey).
-func demoClient(ip string) demo.Client {
-	return demo.Client{Visitor: demoCapKey(ip), Network: demoNetworkKey(ip)}
-}
-
-// demoNetworkKey is the key the coarser cap on open deliveries counts the
-// client address ip by: an IPv4 address, or an IPv4-mapped IPv6 address, as
-// its demoNetworkPrefix4 network, and any other IPv6 address as its
-// demoNetworkPrefix network. A value that is not an address is returned as
-// it is.
+// demoNetworkKey is the wider network a client address is counted in. A
+// value that is not an address is returned as it is.
 func demoNetworkKey(ip string) string {
 	addr, err := netip.ParseAddr(ip)
 	if err != nil {
@@ -631,10 +947,9 @@ func demoNetworkKey(ip string) string {
 	return netip.PrefixFrom(addr.WithZone(""), demoNetworkPrefix).Masked().String()
 }
 
-// demoCapKey is the key the cap on open deliveries counts the client
-// address ip by: an IPv4 address as it is, an IPv4-mapped IPv6 address as
-// its IPv4 address, and any other IPv6 address as its demoCapPrefix
-// network. A value that is not an address is returned as it is.
+// demoCapKey is the visitor a client address is counted as: an IPv4 address
+// as it is, or an IPv6 /56. A value that is not an address is returned as it
+// is.
 func demoCapKey(ip string) string {
 	addr, err := netip.ParseAddr(ip)
 	if err != nil {
@@ -645,76 +960,4 @@ func demoCapKey(ip string) string {
 		return addr.String()
 	}
 	return netip.PrefixFrom(addr.WithZone(""), demoCapPrefix).Masked().String()
-}
-
-// handleDemoResend is "Send a new code" on the demonstration's code page:
-// /resend-code's own steps (handleResendCode) for the delivery the sign-in
-// state names, which is always sent a real code. The address comes only
-// from the state cookie, never from the form.
-func (s *Server) handleDemoResend(w http.ResponseWriter, r *http.Request) {
-	if !s.requireSignInOrigin(w, r, s.onwardFromSignIn(r)) {
-		return
-	}
-	now := s.now()
-	if !s.ipLimiter.Allow(clientKey(r)) {
-		s.tooMany(w)
-		return
-	}
-	st, ok := s.sessions.ReadState(r, now)
-	if !ok || !demo.ValidDelivery(st.Email) {
-		http.Redirect(w, r, s.cfg.PublicURL+"/login", http.StatusSeeOther)
-		return
-	}
-	rd := authz.SafeRedirect(st.Redirect, s.cfg.Domain, "")
-	resent, sent, auto := false, st.Sent, false
-	if s.resendWait(st.Sent, now) == 0 {
-		held := s.issueCode(r, st.Email, true, s.powSolved(r, st.Email, now), now)
-		sent = now.Unix()
-		if held {
-			sent = 0
-		}
-		auto = powAuto(r, held)
-		if err := s.sessions.SetState(w, session.State{Email: st.Email, Redirect: rd, Sent: sent, Handoff: st.Handoff}, s.cfg.OTPTTL, now); err != nil {
-			s.somethingWrong(w)
-			return
-		}
-		resent = r.PostFormValue("auto") == ""
-	}
-	s.render(w, http.StatusOK, "code", pageData{Email: st.Email, Redirect: rd, Resent: resent,
-		ResendWait: s.resendWait(sent, now), PoW: s.powFor(r, st.Email, now, auto)})
-}
-
-// handleDemoCode is the code page as a GET, so that a refresh or Back shows
-// the pending code without sending another. A visitor already signed in is
-// sent on to the app.
-func (s *Server) handleDemoCode(w http.ResponseWriter, r *http.Request) {
-	now := s.now()
-	st, ok := s.sessions.ReadState(r, now)
-	if _, signedIn := s.readSession(r, now); signedIn {
-		rd := ""
-		if ok {
-			rd = st.Redirect
-		}
-		http.Redirect(w, r, s.loginRedirect(rd), http.StatusSeeOther)
-		return
-	}
-	if !ok || s.demo == nil || !demo.ValidDelivery(st.Email) {
-		s.demoGone(w)
-		return
-	}
-	if _, open := s.demo.mail.Account(st.Email, st.Handoff); !open {
-		s.demoGone(w)
-		return
-	}
-	s.render(w, http.StatusOK, "code", pageData{Email: st.Email, Redirect: st.Redirect,
-		ResendWait: s.resendWait(st.Sent, now), PoW: s.powFor(r, st.Email, now, false)})
-}
-
-// demoRedact keeps a throwaway delivery's address out of the log: the log
-// names it as a delivery and no more.
-func demoRedact(v string) string {
-	if strings.HasSuffix(strings.ToLower(v), "@"+demo.DeliveryDomain) {
-		return "(a delivery)"
-	}
-	return v
 }

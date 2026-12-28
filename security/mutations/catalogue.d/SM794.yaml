@@ -1,0 +1,18 @@
+# The demonstration sign-in (G98)
+
+- id: SM794
+  control: "A destination outside the demonstration's domain is dropped before any page names it."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoNoOpenRedirect
+  find: |
+    	return authz.SafeRedirect(rd, s.cfg.Domain, s.cfg.DefaultRedirect)
+  replace: |
+    	if rd != "" {
+    		return rd
+    	}
+    	return authz.SafeRedirect(rd, s.cfg.Domain, s.cfg.DefaultRedirect)

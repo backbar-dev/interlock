@@ -1,8 +1,7 @@
 //go:build demo
 
 // The demonstration build's own checks. A demonstration gateway serves only
-// a domain the demonstration owns (demo.Domains), sends no mail (each
-// sign-in's message is kept in the gateway's own mailbox), and has no administrators, no networks, no member
+// a domain the demonstration owns (demo.Domains), sends no mail, and has no administrators, no networks, no member
 // readers, no group feeds, no break-glass cards and no seeding, so it
 // refuses each of their settings by name. The standard build has its own
 // (build_standard.go).
@@ -15,6 +14,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/backbar-dev/interlock/internal/demo"
 )
@@ -78,6 +78,13 @@ var demoRetired = []string{
 	"DEMO_WORKSPACE_MAX_AGE", "DEMO_MAX_WORKSPACES", // retired-term-ok
 }
 
+// The longest a demonstration's session lasts, from its start and without
+// use.
+const (
+	demoSessionMaxAge = 12 * time.Hour
+	demoSessionTTL    = 2 * time.Hour
+)
+
 // checkBuild makes the demonstration build's checks: the domain, the public
 // URL, the cookie domain, the default destination, the mail transport and
 // the role map of the two shared accounts.
@@ -112,8 +119,13 @@ func (c *Config) checkBuild() error {
 		}
 	}
 	if c.EmailBackend != "capture" {
-		return fmt.Errorf("EMAIL_BACKEND must be capture: a demonstration gateway keeps each sign-in's message in its own mailbox and sends no mail")
+		return fmt.Errorf("EMAIL_BACKEND must be capture: a demonstration gateway sends no mail")
 	}
+	// A demonstration starts afresh every twelve hours, and anyone may hold
+	// a session in it, so none lasts longer, whatever the settings say.
+	c.SessionMaxAge = min(c.SessionMaxAge, demoSessionMaxAge)
+	c.SessionTTL = min(c.SessionTTL, demoSessionTTL)
+	c.SessionRenew = c.SessionTTL / 2
 	c.DemoPersonaRolesFile = strings.TrimSpace(os.Getenv("DEMO_PERSONA_ROLES_FILE"))
 	if c.DemoPersonaRolesFile == "" {
 		return fmt.Errorf("DEMO_PERSONA_ROLES_FILE must name the file of the roles each shared account (admin and member) is given")

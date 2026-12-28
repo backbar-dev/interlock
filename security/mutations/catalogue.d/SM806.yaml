@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM806
+  control: "The visit cookie's nonce is copied, so that its header is not kept."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoKeepsNothingLong
+  find: |
+    	return strings.Clone(way), true
+  replace: |
+    	return way, true

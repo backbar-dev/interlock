@@ -1,15 +1,15 @@
 # The demonstration sign-in (G98)
 
 - id: SM683
-  control: "A newcomer never closes a sign-in under way in a network that would then hold fewer than the newcomer's."
+  control: "A form sent after its session has gone returns to the page it was on."
   row: G98
   asvs: V8.2.1
-  file: internal/demo/mailbox.go
-  package: ./internal/demo
+  file: internal/server/signin_demo.go
+  package: ./internal/server
   tags: demo
   tests:
-    - TestMailboxFullEvictsTheBusiestNetwork
+    - TestDemoFormAfterTheSessionHasGone
   find: |
-    	if busiest == "" || held[busiest] < held[network]+2 {
+    	r.Header.Set("X-Forwarded-Uri", from)
   replace: |
-    	if busiest == "" || held[busiest] < held[network]+1 {
+    	_ = from

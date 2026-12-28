@@ -1,21 +1,15 @@
 # The demonstration sign-in (G98)
 
 - id: SM678
-  control: "A browser's new sign-in closes its previous delivery."
+  control: "One session holds at most a fixed number of app cookies."
   row: G98
   asvs: V8.2.1
   file: internal/server/signin_demo.go
   package: ./internal/server
   tags: demo
   tests:
-    - TestDemoClientsCannotFillTheDemonstration
+    - TestDemoAppCookiesAreBounded
   find: |
-    			s.demo.mail.Close(st.Email)
-    		}
-    	}
-    	address, nonce, err
+    			if s.demoAddresses(id.SID) >= demoMaxAddresses {
   replace: |
-    			_ = st.Email
-    		}
-    	}
-    	address, nonce, err
+    			if false && s.demoAddresses(id.SID) >= demoMaxAddresses {

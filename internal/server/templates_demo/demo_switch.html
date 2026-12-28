@@ -8,5 +8,6 @@
   <input type="hidden" name="rd" value="{{.Redirect}}">
   <button type="submit">{{.Demo.Button}}</button>
 </form>
-<div class="links"><a href="{{.LinkHref}}">{{.Demo.Stay}}</a></div>
+{{with .Demo.Stay}}<div class="links"><a href="{{$.LinkHref}}">{{.}}</a></div>{{end}}
+<p class="hint">{{.Demo.Note}}</p>
 {{end}}

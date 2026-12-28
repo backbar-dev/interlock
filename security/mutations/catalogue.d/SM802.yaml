@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM802
+  control: "An app that keeps sending a visitor to /login is stopped."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoStopsGoingRound
+  find: |
+    !s.demo.rounds.Allow("login "
+  replace: |
+    false && !s.demo.rounds.Allow("login "

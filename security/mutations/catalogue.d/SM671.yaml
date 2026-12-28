@@ -8,7 +8,7 @@
   package: ./internal/server
   tags: demo
   tests:
-    - TestDemoSwitch
+    - TestDemoSwitchNeedsAPress
   find: |
     	if len(q["as"]) != 1 {
   replace: |

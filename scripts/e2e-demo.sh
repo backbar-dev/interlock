@@ -2,9 +2,11 @@
 #
 # e2e-demo.sh — the demonstration build's end-to-end stack (e2e/demo): the
 # demonstration gateway image, the production Caddy with deploy/auth.caddy
-# and one club app. It walks a visitor through the sign-in as each shared
-# account, the switch between them and the closed routes. See
-# e2e/demo/demo_test.go.
+# and one club app. A visitor goes straight in as the member, switches to
+# the administrator and back, and signs out. See e2e/demo/demo_test.go.
+#
+# With E2E_BROWSER=1 it then does the same in real browsers
+# (e2e/demo/browser.py), which needs Python with Playwright and its browsers.
 #
 # Needs Docker with Compose v2 and Go. Run from anywhere:  scripts/e2e-demo.sh
 
@@ -46,3 +48,6 @@ done
 [ -n "$ready" ] || { echo "e2e-demo: auth.demo.test did not answer within two minutes" >&2; exit 1; }
 $E2E_COMPOSE cp caddy:/data/caddy/pki/authorities/local/root.crt "$E2E_CA"
 go test -tags e2e -count=1 -v ./e2e/demo/
+if [ "${E2E_BROWSER:-}" = 1 ]; then
+  python3 e2e/demo/browser.py
+fi

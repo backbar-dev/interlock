@@ -1,17 +1,15 @@
 # The demonstration sign-in (G98)
 
 - id: SM292
-  control: "A throwaway delivery address never reaches the log."
+  control: "A browser that loses its session straight away is stopped after one try."
   row: G98
   asvs: V8.2.1
   file: internal/server/signin_demo.go
   package: ./internal/server
   tags: demo
   tests:
-    - TestDemoRedactsDeliveries
+    - TestDemoStopsGoingRound
   find: |
-    	if strings.HasSuffix(strings.ToLower(v), "@"+demo.DeliveryDomain) {
-    		return "(a delivery)"
+    	return err == nil && ago >= 0 &&
   replace: |
-    	if false {
-    		return "(a delivery)"
+    	return false && err == nil && ago >= 0 &&

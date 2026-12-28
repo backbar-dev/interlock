@@ -1,9 +1,9 @@
 //go:build e2e
 
 // Package demo tests the demonstration build end to end, through the
-// production Caddy: a visitor signs in as each shared account, reaches the
-// club app as that account with its roles, and switches account; no page
-// may be framed, and Your sessions is closed. Run it with
+// production Caddy: a visitor goes straight in as the member, reaches the
+// club app with the member's roles, switches to the administrator and back,
+// and signs out; and Your sessions is closed. Run it with
 // scripts/e2e-demo.sh, not directly.
 package demo
 
@@ -13,6 +13,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -83,158 +84,178 @@ func body(res *http.Response) string {
 	return string(b)
 }
 
+var csrfRE = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
+
+// Fetch metadata as a browser sends it for a typed address and for a press
+// on a link of an app's page.
 var (
-	codeRE = regexp.MustCompile(`data-code="([0-9]+)"`)
-	csrfRE = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
+	typed = map[string]string{"Sec-Fetch-Site": "none", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
+	press = map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
 )
 
-func get(t *testing.T, b *http.Client, u string) *http.Response {
+// open follows an address to the page it ends at, and returns the page and
+// how many redirects led there.
+func open(t *testing.T, b *http.Client, u string, hdr map[string]string) (*http.Response, string, int) {
 	t.Helper()
-	req, _ := http.NewRequest(http.MethodGet, u, nil)
-	res, err := b.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res
-}
-
-// signIn chooses the account as on the sign-in page, sends its code, reads
-// the code from the inbox panel and enters it: the visitor's three clicks.
-func signIn(t *testing.T, b *http.Client, as string) {
-	t.Helper()
-	res := get(t, b, auth+"/login?rd="+url.QueryEscape(club))
-	page := body(res)
-	if res.StatusCode != http.StatusOK || strings.Contains(page, `name="email"`) {
-		t.Fatalf("the sign-in page: %d %.300s", res.StatusCode, page)
-	}
-	if xfo, csp := res.Header.Get("X-Frame-Options"), res.Header.Get("Content-Security-Policy"); xfo != "DENY" || !strings.Contains(csp, "frame-ancestors 'none'") {
-		t.Errorf("the sign-in page may be framed: %q %q", xfo, csp)
-	}
-	csrf := csrfRE.FindStringSubmatch(page)
-	if csrf == nil {
-		t.Fatal("the sign-in page carries no form token")
-	}
-	res = post(t, b, auth+"/demo/send", auth, url.Values{"csrf": {csrf[1]}, "as": {as}, "rd": {club}})
-	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/demo/code" {
-		t.Fatalf("/demo/send: %d to %q", res.StatusCode, res.Header.Get("Location"))
-	}
-	res.Body.Close()
-	enterCode(t, b)
-}
-
-// enterCode reads the code page's inbox panel and enters its code.
-func enterCode(t *testing.T, b *http.Client) {
-	t.Helper()
-	res := get(t, b, auth+"/demo/code")
-	page := body(res)
-	m := codeRE.FindStringSubmatch(page)
-	if res.StatusCode != http.StatusOK || res.Header.Get("Cache-Control") != "no-store" || m == nil {
-		t.Fatalf("the code page: %d %.600s", res.StatusCode, page)
-	}
-	res = post(t, b, auth+"/verify-code", auth, url.Values{"code": {m[1]}, "rd": {club}})
-	if loc := res.Header.Get("Location"); res.StatusCode/100 != 3 || !strings.HasPrefix(loc, club) {
-		t.Fatalf("/verify-code: %d to %q", res.StatusCode, loc)
-	}
-	res.Body.Close()
-}
-
-// appSees is what the club app receives, or "" when the visitor does not
-// reach it. Each app address holds its own host-only session cookie (A10.3),
-// so the visitor, like a browser, follows the guard's hand-off: the
-// address's /_backbar/start, the sign-in host's /_backbar/hand-off, the
-// address's /_backbar/session and back to the page. Any other redirect, such
-// as one to the sign-in page, means the visitor does not reach the app.
-func appSees(t *testing.T, b *http.Client) string {
-	t.Helper()
-	res := get(t, b, club)
-	for range 5 {
-		if res.StatusCode != http.StatusFound {
-			break
-		}
-		u, err := url.Parse(res.Header.Get("Location"))
+	for hops := range 21 {
+		req, err := http.NewRequest(http.MethodGet, u, nil)
 		if err != nil {
-			break
+			t.Fatal(err)
 		}
-		from := res.Request.URL
-		if !strings.HasPrefix(u.Path, "/_backbar/") && (from.Path != "/_backbar/session" || u.String() != club) {
-			break
+		for k, v := range hdr {
+			req.Header.Set(k, v)
 		}
-		res.Body.Close()
-		res = get(t, b, u.String())
+		res, err := b.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page := body(res)
+		if res.StatusCode/100 != 3 {
+			return res, page, hops
+		}
+		next, err := res.Location()
+		if err != nil {
+			t.Fatal(err)
+		}
+		u = next.String()
 	}
-	echo := body(res)
-	if res.StatusCode != http.StatusOK {
-		return ""
-	}
-	return echo
+	t.Fatal("too many redirects")
+	return nil, "", 0
 }
 
-// A visitor signs in as each shared account and reaches the club app as
-// that account with its roles; the note carries no team or tenant claim. // retired-term-ok
-// The switch link changes nothing until its confirmation is sent, and the
-// confirmation signs the visitor in as the other account.
-func TestVisitorSignsInAsEachAccount(t *testing.T) {
-	for _, tc := range []struct{ as, address, roles string }{
-		{"admin", "admin@example.com", "admin,user"},
-		{"member", "member@example.com", "user"},
-	} {
-		t.Run(tc.as, func(t *testing.T) {
-			b := browser(t)
-			signIn(t, b, tc.as)
-			echo := appSees(t, b)
-			if !strings.Contains(echo, "Remote-Email: "+tc.address) || !strings.Contains(echo, "Remote-Roles: "+tc.roles) {
-				t.Fatalf("the club app: %.600s", echo)
-			}
-			if keys := claimKeys(t, echo); slices.ContainsFunc(keys, func(k string) bool {
-				k = strings.ToLower(k)
-				return strings.Contains(k, "team") || strings.Contains(k, "tenant") // retired-term-ok
-			}) {
-				t.Errorf("the assertion carries a team or tenant claim: %v", keys) // retired-term-ok
-			}
-		})
+// reaches asserts that opening u ends at the club app as address.
+func reaches(t *testing.T, b *http.Client, u string, hdr map[string]string, address, roles string) string {
+	t.Helper()
+	res, page, _ := open(t, b, u, hdr)
+	page = strings.ReplaceAll(page, "\r", "")
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, "Remote-Email: "+address) || !strings.Contains(page, "Remote-Roles: "+roles+"\n") {
+		t.Fatalf("%s: %d %.600s", u, res.StatusCode, page)
+	}
+	return page
+}
+
+// A visitor who opens the app reaches it as the member by redirects alone,
+// on the page they asked for; the assertion carries no team or tenant // retired-term-ok
+// claim. A press on the app's link switches to the administrator and back,
+// and nothing else does. A sign-out ends on a page that says so.
+func TestVisitorGoesStraightIn(t *testing.T) {
+	b := browser(t)
+	echo := reaches(t, b, club+"list?page=2", typed, "member@example.com", "user")
+	if !strings.Contains(echo, "GET /list?page=2 ") {
+		t.Errorf("the visitor asked for /list?page=2 and reached %.200s", echo)
+	}
+	if keys := claimKeys(t, echo); slices.ContainsFunc(keys, func(k string) bool {
+		k = strings.ToLower(k)
+		return strings.Contains(k, "team") || strings.Contains(k, "tenant") // retired-term-ok
+	}) {
+		t.Errorf("the assertion carries a team or tenant claim: %v", keys) // retired-term-ok
+	}
+	if _, _, hops := open(t, b, club, typed); hops != 0 {
+		t.Errorf("a second page took %d redirects", hops)
 	}
 
-	b := browser(t)
-	signIn(t, b, "admin")
-	// The switch link only shows the confirmation.
-	res := get(t, b, auth+"/demo/switch?as=member&rd="+url.QueryEscape(club))
-	page := body(res)
+	link := auth + "/demo/switch?rd=" + url.QueryEscape(club) + "&as="
+	// From another site the link only shows a page, whose button another
+	// site cannot press.
+	foreign := map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
+	res, page, _ := open(t, b, link+"admin", foreign)
 	csrf := csrfRE.FindStringSubmatch(page)
-	if res.StatusCode != http.StatusOK || csrf == nil || !strings.Contains(appSees(t, b), "Remote-Email: admin@example.com") {
-		t.Fatalf("the switch link: %d %.300s", res.StatusCode, page)
+	if res.StatusCode != http.StatusOK || csrf == nil {
+		t.Fatalf("the switch from another site: %d %.300s", res.StatusCode, page)
 	}
-	// A cross-site post of the confirmation ends nothing.
-	if res := post(t, b, auth+"/demo/switch", "https://evil.example", url.Values{"csrf": {csrf[1]}, "as": {"member"}}); res.StatusCode != http.StatusForbidden {
+	if res := post(t, b, auth+"/demo/switch", "https://evil.example", url.Values{"csrf": {csrf[1]}, "as": {"admin"}}); res.StatusCode != http.StatusForbidden {
 		t.Errorf("a cross-site switch: %d", res.StatusCode)
 	} else {
 		res.Body.Close()
 	}
-	if !strings.Contains(appSees(t, b), "Remote-Email: admin@example.com") {
-		t.Fatal("a refused switch signed the administrator out")
+	reaches(t, b, club, typed, "member@example.com", "user")
+	reaches(t, b, link+"admin", press, "admin@example.com", "admin,user")
+	reaches(t, b, link+"member", press, "member@example.com", "user")
+
+	for _, host := range []string{auth, strings.TrimSuffix(club, "/")} {
+		res := post(t, b, host+"/_backbar/sign-out", "https://evil.example", url.Values{})
+		res.Body.Close()
+		if res.StatusCode != http.StatusForbidden {
+			t.Errorf("another site's sign-out at %s: %d", host, res.StatusCode)
+		}
 	}
-	res = post(t, b, auth+"/demo/switch", auth, url.Values{"csrf": {csrf[1]}, "as": {"member"}, "rd": {club}})
-	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/demo/code" {
-		t.Fatalf("the switch: %d to %q", res.StatusCode, res.Header.Get("Location"))
-	}
+	reaches(t, b, club, typed, "member@example.com", "user")
+	res = post(t, b, auth+"/_backbar/sign-out", auth, url.Values{"rd": {club}})
 	res.Body.Close()
-	if appSees(t, b) != "" {
-		t.Error("the administrator is still signed in after the switch")
+	out, err := res.Location()
+	if err != nil || out.Path != "/demo/signed-out" {
+		t.Fatalf("a sign-out goes to %v %v", out, err)
 	}
-	enterCode(t, b)
-	if echo := appSees(t, b); !strings.Contains(echo, "Remote-Email: member@example.com") {
-		t.Fatalf("after the switch the app sees %.400s", echo)
+	if res, page, hops := open(t, b, out.String(), typed); res.StatusCode != http.StatusOK || hops != 0 || !strings.Contains(page, "You are signed out") {
+		t.Errorf("after a sign-out: %d, %d redirects, %.300s", res.StatusCode, hops, page)
+	}
+	reaches(t, b, auth+"/login?rd="+url.QueryEscape(club), press, "member@example.com", "user")
+}
+
+// Eight tabs opened at once in a browser with no session each arrive at the
+// page they asked for.
+func TestEightTabsArrive(t *testing.T) {
+	b := browser(t)
+	errs := make(chan error, 8)
+	for i := range 8 {
+		go func() {
+			u := fmt.Sprintf("%stab/%d", club, i)
+			for range 21 {
+				req, _ := http.NewRequest(http.MethodGet, u, nil)
+				for k, v := range typed {
+					req.Header.Set(k, v)
+				}
+				res, err := b.Do(req)
+				if err != nil {
+					errs <- err
+					return
+				}
+				page := body(res)
+				if res.StatusCode/100 == 3 {
+					u = res.Header.Get("Location")
+					continue
+				}
+				if res.StatusCode != http.StatusOK || !strings.Contains(page, fmt.Sprintf("GET /tab/%d ", i)) || !strings.Contains(page, "Remote-Email: member@example.com") {
+					errs <- fmt.Errorf("tab %d: %d %.300s", i, res.StatusCode, page)
+					return
+				}
+				errs <- nil
+				return
+			}
+			errs <- fmt.Errorf("tab %d: too many redirects", i)
+		}()
+	}
+	for range 8 {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
 	}
 }
 
-// Your sessions, the retired Front desk routes and every route that takes a
-// typed address answer as unknown paths.
+// A browser that keeps no cookies is told so, on a page no site may frame,
+// and the deploy check's bare request of the sign-in page is answered 200.
+func TestWithoutCookies(t *testing.T) {
+	b := browser(t)
+	b.Jar = nil
+	res, page, _ := open(t, b, club, typed)
+	if res.StatusCode != http.StatusForbidden || !strings.Contains(page, "The demonstration needs cookies") {
+		t.Errorf("without cookies: %d %.300s", res.StatusCode, page)
+	}
+	if xfo, csp := res.Header.Get("X-Frame-Options"), res.Header.Get("Content-Security-Policy"); xfo != "DENY" || !strings.Contains(csp, "frame-ancestors 'none'") {
+		t.Errorf("the page may be framed: %q %q", xfo, csp)
+	}
+	if res, _, hops := open(t, b, auth+"/login", nil); res.StatusCode != http.StatusOK || hops != 0 {
+		t.Errorf("the deploy check: %d after %d redirects", res.StatusCode, hops)
+	}
+}
+
+// Your sessions, the retired routes and every route that takes a typed
+// address or a code answer as unknown paths.
 func TestClosedRoutes(t *testing.T) {
 	b := browser(t)
-	signIn(t, b, "member")
-	for _, p := range []string{"/sessions", "/demo/start", "/demo/frame.js", "/request", "/admin/", "/passkeys"} {
-		res := get(t, b, auth+p)
-		res.Body.Close()
-		if res.StatusCode != http.StatusNotFound {
+	reaches(t, b, club, typed, "member@example.com", "user")
+	for _, p := range []string{"/sessions", "/demo/start", "/demo/send", "/demo/code", "/verify-code", "/request", "/admin/", "/passkeys"} {
+		if res, _, _ := open(t, b, auth+p, typed); res.StatusCode != http.StatusNotFound {
 			t.Errorf("%s: %d", p, res.StatusCode)
 		}
 	}

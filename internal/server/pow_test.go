@@ -461,6 +461,7 @@ func TestPoWOnAnInvitation(t *testing.T) {
 
 // The worker runs under its own response's policy, which allows nothing.
 func TestPowWorkerHasItsOwnPolicy(t *testing.T) {
+	standardOnly(t)
 	srv, _ := testServer(t)
 	rec := newClient(t, srv.Handler()).get("/pow-worker.js", nil)
 	if rec.Header().Get("Content-Security-Policy") != "default-src 'none'; frame-ancestors 'none'" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {

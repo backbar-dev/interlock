@@ -1,0 +1,9 @@
+{{/* The message page's content, in place of the standard one, whose link says
+     "Back to sign in". An app's own sign-out ends on this page too. */}}
+{{define "content"}}
+<h1>{{.Title}}</h1>
+{{if .Message}}<p class="sub">{{.Message}}</p>{{end}}
+{{if .Error}}<div class="err">{{.Error}}</div>{{end}}
+{{if .SignOutAgain}}{{template "sign-out-here" .}}
+{{else}}<div class="links"><a href="{{if .LinkHref}}{{.LinkHref}}{{else}}/login?rd={{.Redirect | urlquery}}{{end}}">{{if .LinkText}}{{.LinkText}}{{else}}Return to the demonstration{{end}}</a></div>{{end}}
+{{end}}

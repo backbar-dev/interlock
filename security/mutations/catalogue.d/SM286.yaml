@@ -1,17 +1,15 @@
 # The demonstration sign-in (G98)
 
 - id: SM286
-  control: "/demo/send refuses a post from another origin."
+  control: "Only a press on a page of the demonstration's own domain switches account at once."
   row: G98
   asvs: V8.2.1
   file: internal/server/signin_demo.go
   package: ./internal/server
   tags: demo
   tests:
-    - TestDemoSendIsSameOriginWithTheFormToken
+    - TestDemoSwitchNeedsAPress
   find: |
-    func (s *Server) handleDemoSend(w http.ResponseWriter, r *http.Request) {
-    	if !s.requireSameOrigin(w, r) {
+    	case demoOwnPress(r):
   replace: |
-    func (s *Server) handleDemoSend(w http.ResponseWriter, r *http.Request) {
-    	if false {
+    	case demoOwnPress(r) || true:

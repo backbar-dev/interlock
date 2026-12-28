@@ -339,7 +339,7 @@ func (s *Server) routes() http.Handler {
 	// filter answers itself has the same body ceiling as every other route.
 	// backbarPaths answers every path under /_backbar on every host
 	// (handoff.go), so none of them reaches another route.
-	return s.securityHeaders(limitBodies(s.backbarPaths(s.demoFilter(mux))))
+	return s.securityHeaders(limitBodies(s.demoFilter(s.backbarPaths(mux))))
 }
 
 // Request-body ceilings. A sign-in form is a few hundred bytes; the admin

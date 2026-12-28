@@ -1,9 +1,8 @@
 // Package demo holds the demonstration build's own code: the two shared
-// accounts of a public demonstration, the throwaway delivery each sign-in's
-// code is sent to, and the mailbox that holds those messages for the code
-// page. Every other file of the package carries the build tag demo, so the
-// standard build compiles none of it, and nothing in the standard build
-// imports it. This file declares nothing.
+// accounts of a public demonstration and the domains one may serve. Every
+// other file of the package carries the build tag demo, so the standard
+// build compiles none of it, and nothing in the standard build imports it.
+// This file declares nothing.
 //
 // The gateway is built with it by
 //

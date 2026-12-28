@@ -4,20 +4,16 @@ package demo
 
 import (
 	"bufio"
-	"crypto/rand"
-	"encoding/base32"
 	"fmt"
 	"io"
-	"regexp"
 	"strings"
 )
 
 // Account is one of the demonstration's two shared accounts. Every visitor
-// signs in as one of them; apps read the address, as Remote-Email, and the
+// is given one of them; apps read the address, as Remote-Email, and the
 // roles the role map gives it.
 type Account struct {
-	// Key is the choice on the sign-in page and the account's key in the
-	// role map.
+	// Key names the account in the role map and in the switch's address.
 	Key string
 	// Address is the address a session carries. It is at example.com,
 	// which RFC 2606 reserves, so it can never be a real person's.
@@ -34,7 +30,7 @@ var Accounts = []Account{
 	{Key: "member", Address: "member@example.com", Name: "member"},
 }
 
-// AccountByKey is the account a sign-in page's choice names: exactly
+// AccountByKey is the account a key names: exactly
 // "admin" or "member", and nothing else.
 func AccountByKey(key string) (Account, bool) {
 	for _, a := range Accounts {
@@ -54,51 +50,6 @@ func AccountByAddress(address string) (Account, bool) {
 	}
 	return Account{}, false
 }
-
-// Other is the account a visitor signed in as a switches to.
-func (a Account) Other() Account {
-	for _, o := range Accounts {
-		if o.Key != a.Key {
-			return o
-		}
-	}
-	return a
-}
-
-// DeliveryDomain is the only domain a throwaway delivery is in. It is under
-// .invalid (RFC 6761), so no message to it can leave the gateway's mailbox.
-const DeliveryDomain = "demo.example.invalid"
-
-// b32 is RFC 4648 base-32 in lower case without padding: a to z and 2 to 7.
-var b32 = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
-
-// randomB32 is n base-32 characters from crypto/rand.
-func randomB32(n int) string {
-	b := make([]byte, (n*5+7)/8)
-	rand.Read(b)
-	return b32.EncodeToString(b)[:n]
-}
-
-// deliveryRandLen is the length of a delivery's random part: 16 base-32
-// characters, 80 bits, so that no visitor can guess another's.
-const deliveryRandLen = 16
-
-// newDelivery is a fresh throwaway delivery address for a sign-in as a:
-// the account's key, a dot, 16 base-32 characters from crypto/rand, at
-// DeliveryDomain. A sign-in's code is sent there, so the per-address code
-// limits count one sign-in and never everyone's.
-func newDelivery(a Account) string {
-	return a.Key + "." + randomB32(deliveryRandLen) + "@" + DeliveryDomain
-}
-
-// NewNonce is 22 base-32 characters (110 bits) from crypto/rand, the
-// secret a sign-in state carries beside its delivery.
-func NewNonce() string { return randomB32(22) }
-
-var deliveryRule = regexp.MustCompile(`^(admin|member)\.[a-z2-7]{16}@demo\.example\.invalid$`)
-
-// ValidDelivery reports whether s has a delivery address's form.
-func ValidDelivery(s string) bool { return deliveryRule.MatchString(s) }
 
 // RoleGrant is one app role the role map gives an account.
 type RoleGrant struct{ App, Role string }

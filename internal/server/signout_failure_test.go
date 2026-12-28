@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/backbar-dev/interlock/internal/config"
 	"github.com/backbar-dev/interlock/internal/proclog/proclogtest"
 	"github.com/backbar-dev/interlock/internal/session"
 	"github.com/backbar-dev/interlock/internal/store"
@@ -102,7 +103,11 @@ func TestSignOutFailureKeepsThePersonSignedIn(t *testing.T) {
 	// The retry posts the page's own form: rd, as the ordinary sign-out does.
 	fs.fail.Store(false)
 	rec := c.postForm("/_backbar/sign-out", url.Values{"rd": {signOutRD}})
-	if loc := rec.Header().Get("Location"); rec.Code != http.StatusFound || loc != "https://auth.example.com/login?rd=https%3A%2F%2Fapp.example.com%2F" {
+	page := "/login"
+	if config.Build != "standard" {
+		page = "/demo/signed-out"
+	}
+	if loc := rec.Header().Get("Location"); rec.Code != http.StatusFound || loc != "https://auth.example.com"+page+"?rd=https%3A%2F%2Fapp.example.com%2F" {
 		t.Errorf("the retry = %d to %q, want the sign-in page with rd", rec.Code, loc)
 	}
 	var cleared, marked bool

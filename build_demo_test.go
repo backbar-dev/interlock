@@ -67,8 +67,8 @@ func TestCheckConfigRefusesProductionInTheDemoBuild(t *testing.T) {
 // end to end job.
 func TestCIRunsTheDemonstrationEndToEnd(t *testing.T) {
 	src, err := os.ReadFile("e2e/demo/demo_test.go")
-	if err != nil || !strings.Contains(string(src), "func TestVisitorSignsInAsEachAccount(") {
-		t.Fatal("e2e/demo has no TestVisitorSignsInAsEachAccount")
+	if err != nil || !strings.Contains(string(src), "func TestVisitorGoesStraightIn(") {
+		t.Fatal("e2e/demo has no TestVisitorGoesStraightIn")
 	}
 	raw, err := os.ReadFile(".github/workflows/ci.yml")
 	if err != nil {
@@ -339,7 +339,7 @@ func stepKey(st *ciStep, key, val string) {
 }
 
 // startDemo gives the two shared accounts exactly the roles of the role
-// map, joins the mailbox to the server, and leaves the public listener as it
+// map, and leaves the public listener as it
 // is: nothing else listens.
 func TestStartDemoGivesTheAccountsTheirRoles(t *testing.T) {
 	dir := t.TempDir()
@@ -372,7 +372,7 @@ func TestStartDemoGivesTheAccountsTheirRoles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := sender.(*demo.Mailbox); !ok {
+	if _, ok := sender.(demo.NoMail); !ok {
 		t.Fatalf("the demonstration's sender is %T", sender)
 	}
 	srv, err := server.New(cfg, st, sender)

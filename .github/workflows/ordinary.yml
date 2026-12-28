@@ -114,8 +114,8 @@ jobs:
   demo-e2e:
     name: Demonstration end to end
     # The demonstration image, the production Caddy and one app: a visitor
-    # signs in as each shared account and switches between them
-    # (scripts/e2e-demo.sh). The demonstration publisher needs this job, so
+    # goes straight in as the member and switches to the administrator and
+    # back (scripts/e2e-demo.sh). The demonstration publisher needs this job, so
     # no demonstration image is published without it.
     runs-on: ubuntu-latest
     timeout-minutes: 25

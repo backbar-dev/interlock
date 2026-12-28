@@ -1,15 +1,15 @@
 # The demonstration sign-in (G98)
 
 - id: SM682
-  control: "With the demonstration full, a newcomer from a quieter network takes the place of the busiest network's oldest delivery."
+  control: "No demonstration session lasts longer than twelve hours."
   row: G98
   asvs: V8.2.1
-  file: internal/demo/mailbox.go
-  package: ./internal/server
+  file: internal/config/build_demo.go
+  package: ./internal/config
   tags: demo
   tests:
-    - TestDemoClientsCannotFillTheDemonstration
+    - TestDemoSessionsAreShort
   find: |
-    	if len(m.open) >= m.max && !m.evictBusiestLocked(client.Network) {
+    	c.SessionMaxAge = min(c.SessionMaxAge, demoSessionMaxAge)
   replace: |
-    	if len(m.open) >= m.max {
+    	_ = demoSessionMaxAge

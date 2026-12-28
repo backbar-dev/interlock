@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM801
+  control: "A browser that keeps no cookies at the app is told so."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoStopsWithoutTheAppsCookies
+  find: |
+    	case status == http.StatusBadRequest && !d.cookies:
+  replace: |
+    	case false && status == http.StatusBadRequest && !d.cookies:

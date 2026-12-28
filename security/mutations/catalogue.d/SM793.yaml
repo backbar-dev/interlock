@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM793
+  control: "A request that names two destinations is given neither."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoLoginTakesOneDestination
+  find: |
+    	rd, _ := oneValue(r.URL.Query(), "rd")
+  replace: |
+    	rd := r.URL.Query().Get("rd")
