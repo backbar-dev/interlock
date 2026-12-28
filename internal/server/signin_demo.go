@@ -276,7 +276,7 @@ func (s *Server) demoFilter(next http.Handler) http.Handler {
 // a page of its own, since /login would sign the visitor in again at once.
 func (s *Server) demoBackbar(next http.Handler, w http.ResponseWriter, r *http.Request) {
 	host, hostPort, ok := requestHost(r)
-	if !ok || s.demo == nil {
+	if !ok || (s.demo == nil && r.URL.Path != signOutPath) {
 		next.ServeHTTP(w, r)
 		return
 	}
