@@ -109,14 +109,14 @@ func (w *demoWorld) ownPost(c *client, path string, form url.Values) *httptest.R
 func (w *demoWorld) signIn(t *testing.T, c *client, as string) {
 	t.Helper()
 	tok := formValue(c.get("/demo/switch?as="+as, nil).Body.String(), "csrf")
-	if rec := w.ownPost(c, "/demo/switch", url.Values{"csrf": {tok}, "as": {as}, "rd": {testRD}}); rec.Code != http.StatusSeeOther {
+	if rec := w.ownPost(c, "/demo/switch", url.Values{"csrf": {tok}, "as": {as}, "rd": {testRD}}); goesTo(rec) == "" {
 		t.Fatalf("/demo/switch: %d %.300s", rec.Code, rec.Body)
 	}
 	if as != "admin" {
 		return
 	}
 	code := codeShown(c.get("/demo/code?rd="+url.QueryEscape(testRD), nil).Body.String())
-	if rec := w.ownPost(c, "/verify-code", url.Values{"code": {code}, "rd": {testRD}}); rec.Code != http.StatusSeeOther {
+	if rec := w.ownPost(c, "/verify-code", url.Values{"code": {code}, "rd": {testRD}}); goesTo(rec) == "" {
 		t.Fatalf("/verify-code: %d %.300s", rec.Code, rec.Body)
 	}
 }
@@ -219,6 +219,7 @@ func (v *visitor) one(method, raw string, hdr map[string]string, form url.Values
 	}
 	rec := httptest.NewRecorder()
 	v.h.ServeHTTP(rec, req)
+	staysAtHome(v.t, req, rec)
 	if v.jar != nil {
 		v.jar.SetCookies(u, rec.Result().Cookies())
 	}
@@ -248,11 +249,12 @@ func (v *visitor) follow(method, raw string, hdr map[string]string, form url.Val
 	for range 21 {
 		v.trail = append(v.trail, method+" "+raw)
 		rec := v.one(method, raw, hdr, form)
-		if rec.Code != http.StatusFound && rec.Code != http.StatusSeeOther {
+		next := goesTo(rec)
+		if next == "" {
 			return rec
 		}
 		from, _ := url.Parse(raw)
-		to, err := from.Parse(rec.Header().Get("Location"))
+		to, err := from.Parse(next)
 		if err != nil {
 			v.t.Fatal(err)
 		}
@@ -501,7 +503,7 @@ func (v *visitor) openTabs(addresses []string, next func(waiting []int) int) int
 		v.jar.SetCookies(tb.cookies.at, tb.cookies.set)
 		rec := tb.answer
 		tb.answer = nil
-		if to := rec.Header().Get("Location"); to != "" {
+		if to := goesTo(rec); to != "" {
 			if tb.hops++; tb.hops > 20 {
 				v.t.Fatalf("tab %d: too many redirects:\n%s", i, tb.trail)
 			}
@@ -772,7 +774,7 @@ func TestDemoNoOpenRedirect(t *testing.T) {
 						t.Errorf("%s%s: the page holds %q", p, rd, bad)
 					}
 				}
-				loc := rec.Header().Get("Location")
+				loc := goesTo(rec)
 				if loc == "" {
 					break
 				}
@@ -994,7 +996,7 @@ func TestDemoKeepsNothingLong(t *testing.T) {
 	for _, v := range tabs {
 		for range 15 {
 			rec := v.one(http.MethodGet, authURL+handoffPath+"?rd=https://enquiries.demo.test&state="+strings.Repeat("A", 43)+"&pad="+strings.Repeat("A", long), pageLoad, nil)
-			if rec.Code == http.StatusFound {
+			if goesTo(rec) != "" {
 				codes++
 			}
 		}

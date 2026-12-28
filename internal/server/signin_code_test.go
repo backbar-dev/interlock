@@ -40,10 +40,10 @@ func TestFullLoginCycle(t *testing.T) {
 
 	// 2. verify the code
 	rec = c.postForm("/verify-code", url.Values{"code": {code}})
-	if rec.Code != http.StatusFound {
-		t.Fatalf("/verify-code status = %d, want 302", rec.Code)
+	if goesTo(rec) == "" {
+		t.Fatalf("/verify-code status = %d, want to go on", rec.Code)
 	}
-	if loc := rec.Header().Get("Location"); loc != srv.viaHandoff("https://app.example.com/secret") {
+	if loc := goesTo(rec); loc != srv.viaHandoff("https://app.example.com/secret") {
 		t.Fatalf("post-login redirect = %q", loc)
 	}
 
@@ -366,8 +366,8 @@ func TestVerifyCodeDoubleSubmitForwardsToApp(t *testing.T) {
 		"code": {code},
 		"rd":   {"https://app.example.com/secret"},
 	})
-	if rec.Code != http.StatusFound {
-		t.Fatalf("first /verify-code = %d, want 302", rec.Code)
+	if goesTo(rec) == "" {
+		t.Fatalf("first /verify-code = %d, want to go on", rec.Code)
 	}
 	if c.cookies[session.SessionCookie] == nil {
 		t.Fatal("first /verify-code issued no session cookie")
@@ -379,10 +379,7 @@ func TestVerifyCodeDoubleSubmitForwardsToApp(t *testing.T) {
 		"code": {code},
 		"rd":   {"https://app.example.com/secret"},
 	})
-	if rec.Code != http.StatusFound {
-		t.Fatalf("double-submit /verify-code = %d, want 302", rec.Code)
-	}
-	if loc := rec.Header().Get("Location"); loc != srv.viaHandoff("https://app.example.com/secret") {
+	if loc := onwardTo(rec); loc != srv.viaHandoff("https://app.example.com/secret") {
 		t.Fatalf("double-submit redirect = %q, want the app (not a /login bounce)", loc)
 	}
 }
@@ -416,10 +413,10 @@ func TestVerifyCodePostedRedirectBeatsClobberedState(t *testing.T) {
 		"code": {code},
 		"rd":   {"https://app.example.com/secret"},
 	})
-	if rec.Code != http.StatusFound {
-		t.Fatalf("/verify-code = %d, want 302", rec.Code)
+	if goesTo(rec) == "" {
+		t.Fatalf("/verify-code = %d, want to go on", rec.Code)
 	}
-	if loc := rec.Header().Get("Location"); loc != srv.viaHandoff("https://app.example.com/secret") {
+	if loc := goesTo(rec); loc != srv.viaHandoff("https://app.example.com/secret") {
 		t.Fatalf("post-login redirect = %q, want tab A's destination (cookie clobber won)", loc)
 	}
 }
@@ -440,7 +437,7 @@ func TestVerifyCodeRejectsForeignPostedRedirect(t *testing.T) {
 		"code": {sender.code()},
 		"rd":   {"https://evil.com/phish"},
 	})
-	if loc := rec.Header().Get("Location"); loc != srv.viaHandoff("https://app.example.com/secret") {
+	if loc := goesTo(rec); loc != srv.viaHandoff("https://app.example.com/secret") {
 		t.Fatalf("post-login redirect = %q, want the cookie rd (foreign posted rd must be ignored)", loc)
 	}
 }

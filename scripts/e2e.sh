@@ -171,6 +171,15 @@ echo "e2e: TLS-cookie step"
 E2E_COOKIE_INSECURE=false E2E_EMAIL_BACKEND=smtp E2E_SMTP_HOST=smtp.invalid \
   $E2E_COMPOSE up -d --wait auth
 E2E_TLS_COOKIES=1 go test -tags e2e -count=1 -v -run '^TestSessionCookieNamesUnderTLS$' ./e2e/
+
+# With E2E_BROWSER=1, sign in to the staff app in real browsers (e2e/browser.py),
+# with the gateway back on the main pass's settings. Starting it again also
+# clears the code requests that the main pass spent for this address.
+if [ "${E2E_BROWSER:-}" = 1 ]; then
+  $E2E_COMPOSE up -d --wait auth
+  python3 e2e/browser.py
+fi
+
 export E2E_NETWORK_RANGES="org=0.0.0.0/1,128.0.0.0/1"
 export E2E_TLS_SESSIONS=
 run_pass ""

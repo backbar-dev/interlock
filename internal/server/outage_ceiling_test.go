@@ -378,7 +378,7 @@ func TestOutageCeilingOutsideVerify(t *testing.T) {
 	}
 
 	fs.recover()
-	if rec := waiting.postForm("/verify-code", url.Values{"code": {code}}); rec.Code != http.StatusFound {
+	if rec := waiting.postForm("/verify-code", url.Values{"code": {code}}); goesTo(rec) == "" {
 		t.Errorf("the code after the recovery = %d, want it to sign in (it was spent in the outage)", rec.Code)
 	}
 }

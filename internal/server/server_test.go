@@ -151,10 +151,10 @@ func (c *client) cookieAt(host, name string) *http.Cookie { return c.at[host][na
 
 func (c *client) do(req *http.Request) *httptest.ResponseRecorder {
 	rec := c.once(req)
-	if c.noHandoff || rec.Code != http.StatusFound || !holdsSession(c.cookies) {
+	if c.noHandoff || goesTo(rec) == "" || !holdsSession(c.cookies) {
 		return rec
 	}
-	start, err := url.Parse(rec.Header().Get("Location"))
+	start, err := url.Parse(goesTo(rec))
 	if err != nil || start.Path != startPath {
 		return rec
 	}
@@ -190,10 +190,10 @@ func holdsSession(jar map[string]*http.Cookie) bool {
 func (c *client) walkHandoff(target string) bool {
 	for range 4 {
 		rec := c.once(httptest.NewRequest(http.MethodGet, target, nil))
-		if rec.Code != http.StatusFound {
+		if goesTo(rec) == "" {
 			return false
 		}
-		next, err := url.Parse(rec.Header().Get("Location"))
+		next, err := url.Parse(goesTo(rec))
 		if err != nil {
 			return false
 		}
@@ -219,10 +219,10 @@ func (c *client) signInTarget(rec *httptest.ResponseRecorder) string {
 			return loc
 		}
 		next := c.once(httptest.NewRequest(http.MethodGet, loc, nil))
-		if next.Code != http.StatusFound {
+		if goesTo(next) == "" {
 			return loc
 		}
-		loc = next.Header().Get("Location")
+		loc = goesTo(next)
 	}
 	return loc
 }
@@ -277,6 +277,7 @@ func (c *client) once(req *http.Request) *httptest.ResponseRecorder {
 	}
 	rec := httptest.NewRecorder()
 	c.h.ServeHTTP(rec, req)
+	staysAtHome(c.t, req, rec)
 	for _, ck := range rec.Result().Cookies() {
 		if ck.MaxAge < 0 {
 			delete(jar, ck.Name)
@@ -285,6 +286,21 @@ func (c *client) once(req *http.Request) *httptest.ResponseRecorder {
 		}
 	}
 	return rec
+}
+
+// staysAtHome fails the test when the sign-in host answers a request with a
+// redirect to another origin (onwardPages), in whichever test meets it.
+func staysAtHome(t testing.TB, req *http.Request, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	if req.URL.Path == "/verify" || rec.Code < 300 || rec.Code > 399 {
+		return
+	}
+	if host := strings.ToLower(req.Host); underBackbar(req.URL.Path) && host != "example.com" && !strings.HasPrefix(host, "auth.") && !strings.HasPrefix(host, "signin.") {
+		return // at an app's address
+	}
+	if to, err := url.Parse(strings.ToLower(rec.Header().Get("Location"))); err != nil || to.Host != "" && !strings.HasPrefix(to.Host, "auth.") && !strings.HasPrefix(to.Host, "signin.") {
+		t.Errorf("%s %s answers %d to %q, want no redirect to another origin", req.Method, req.URL.Path, rec.Code, rec.Header().Get("Location"))
+	}
 }
 
 func (c *client) get(target string, hdr map[string]string) *httptest.ResponseRecorder {

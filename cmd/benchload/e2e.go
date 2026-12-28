@@ -483,7 +483,7 @@ func (l *loader) signIn(n int) bool {
 	}
 	next.Set("code", string(b))
 	code, h, _, t = post("/verify-code", next, cookies)
-	ok := code == http.StatusFound && strings.Contains(strings.Join(h.Values("Set-Cookie"), "\n"), session.SessionCookie+"=")
+	ok := code == http.StatusOK && h.Get("Refresh") != "" && strings.Contains(strings.Join(h.Values("Set-Cookie"), "\n"), session.SessionCookie+"=")
 	l.record(kVerify, t, ok)
 	return ok
 }

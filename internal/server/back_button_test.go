@@ -54,8 +54,8 @@ func TestBackToSignInFormSendsSignedInBrowserOn(t *testing.T) {
 
 				form := url.Values{"email": {"other@example.com"}, "code": {"000000"}, "rd": {canteen}}
 				rec := c.postWith(path, form, p.headers)
-				if want := srv.viaHandoff(canteen); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != want {
-					t.Fatalf("%s = %d to %q, want 303 to %s", path, rec.Code, rec.Header().Get("Location"), want)
+				if want := srv.viaHandoff(canteen); onwardTo(rec) != want {
+					t.Fatalf("%s = %d to %q, want the page to %s", path, rec.Code, goesTo(rec), want)
 				}
 				assertUntouched(t, rec, sender)
 				if c.cookies[session.SessionCookie].Value != before {
@@ -98,7 +98,7 @@ func TestBackToSignInFormTakesRDFromQuery(t *testing.T) {
 	c := newClient(t, srv.Handler())
 	loginAs(t, c, sender, "user@example.com", nil)
 	rec := c.postWith("/request?rd="+url.QueryEscape("https://canteen.example.com/"), url.Values{"email": {"user@example.com"}}, backFromApp)
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != srv.viaHandoff("https://canteen.example.com/") {
+	if onwardTo(rec) != srv.viaHandoff("https://canteen.example.com/") {
 		t.Fatalf("/request = %d to %q", rec.Code, rec.Header().Get("Location"))
 	}
 }
@@ -197,7 +197,7 @@ func TestBackToTOTPForm(t *testing.T) {
 	c2 := newClient(t, srv2.Handler())
 	loginAs(t, c2, sender2, "admin@example.com", nil)
 	rec = c2.postWith("/totp", url.Values{"rd": {"https://canteen.example.com/"}}, backFromApp)
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != srv2.viaHandoff("https://canteen.example.com/") {
+	if onwardTo(rec) != srv2.viaHandoff("https://canteen.example.com/") {
 		t.Fatalf("/totp with the tier = %d to %q", rec.Code, rec.Header().Get("Location"))
 	}
 }
@@ -216,7 +216,7 @@ func TestLogoutStillRefusesSignedInForeignPost(t *testing.T) {
 // The passkey sign-in is a sign-in form too. After a passkey sign-in that
 // ends on an app (by the address-form stop or straight on), Back re-sends
 // the spent passkey post: a signed-in browser is sent on to the destination
-// with a 303, without acting. Without a session, or with a card's, the
+// by a page (onwardPages), without acting. Without a session, or with a card's, the
 // refusal is shown as before.
 func TestBackToPasskeyForm(t *testing.T) {
 	// Standard build only: passkeys are closed in the demonstration build.
@@ -234,8 +234,8 @@ func TestBackToPasskeyForm(t *testing.T) {
 		before := c.cookies[session.SessionCookie].Value
 		sender.reset()
 		rec := c.postWith("/passkey/login", spent, p.headers)
-		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != srv.viaHandoff(appRD) {
-			t.Errorf("%s: %d to %q, want 303 to %s", p.name, rec.Code, rec.Header().Get("Location"), srv.viaHandoff(appRD))
+		if onwardTo(rec) != srv.viaHandoff(appRD) {
+			t.Errorf("%s: %d to %q, want the page to %s", p.name, rec.Code, goesTo(rec), srv.viaHandoff(appRD))
 		}
 		assertUntouched(t, rec, sender)
 		if c.cookies[session.SessionCookie].Value != before {

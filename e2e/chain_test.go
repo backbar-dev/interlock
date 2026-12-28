@@ -102,7 +102,14 @@ type reply struct {
 	body   string
 }
 
-func (r reply) location() string { return r.header.Get("Location") }
+// location is where an answer sends the browser on to: a redirect's Location,
+// or the address of the sign-in host's page that goes on by itself.
+func (r reply) location() string {
+	if to, ok := strings.CutPrefix(r.header.Get("Refresh"), "0;url="); ok && r.status == http.StatusOK {
+		return to
+	}
+	return r.header.Get("Location")
+}
 
 // setCookies returns the raw Set-Cookie lines, which the jar would hide.
 func (r reply) setCookies(name string) []string {
@@ -153,7 +160,7 @@ func signInVia(origin string) string {
 
 // followHandoff follows the hops of a hand-off (A10.3), as a browser does,
 // and returns the reply of the last hop: the redirect that leaves
-// /_backbar, or the first answer that is not a redirect. When the hand-off
+// /_backbar, or the first answer that sends it nowhere. When the hand-off
 // began at the address the request asked for (a guard sent the browser to
 // sign in there), the browser is also followed back to the page, as a
 // browser would be.
@@ -162,7 +169,7 @@ func (b *browser) followHandoff(from *url.URL, r reply) reply {
 	handed := false
 	for range 5 {
 		u, err := url.Parse(r.location())
-		if r.status != http.StatusFound || err != nil {
+		if r.location() == "" || err != nil {
 			return r
 		}
 		if !strings.HasPrefix(u.Path, "/_backbar/") {
@@ -337,7 +344,7 @@ func (b *browser) signIn(target, email string) reply {
 	form := hidden(codePage.body)
 	form.Set("code", code)
 	r := b.submit("/verify-code", form)
-	if r.status != http.StatusFound {
+	if r.location() == "" {
 		b.t.Fatalf("enter the code for %s: %d: %.300s", email, r.status, r.body)
 	}
 	return r
@@ -1332,12 +1339,13 @@ func TestChain(t *testing.T) {
 		before := codesTo(t, "back.button@example.org")
 		session := b.cookie("auth."+domain, cookieKey)
 		form := url.Values{"email": {"back.button@example.org"}, "rd": {app}}
+		b.stepHandoff = true // the answer itself, not where it leads
 		for _, path := range []string{"/request", "/verify-code"} {
 			// On to the app's address through its hand-off.
 			want := "https://app." + domain + "/_backbar/start?rd=" + url.QueryEscape("/back?x=1")
 			r := b.do(http.MethodPost, authHost+path, form, back)
-			if r.status != http.StatusSeeOther || r.location() != want {
-				t.Errorf("Back to POST %s: %d to %q, want 303 to %s", path, r.status, r.location(), want)
+			if r.status != http.StatusOK || r.location() != want {
+				t.Errorf("Back to POST %s: %d to %q, want a page that goes on to %s", path, r.status, r.location(), want)
 			}
 		}
 		if codesTo(t, "back.button@example.org") != before {

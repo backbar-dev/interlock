@@ -14,61 +14,20 @@ Needs: pip install playwright && playwright install
 import json
 import os
 import re
-import select
 import shlex
-import socket
 import subprocess
+import sys
 import tempfile
-import threading
 import time
 
 from playwright.sync_api import sync_playwright
 
-PORT = int(os.environ["E2E_PORT"])
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from tunnel import proxy
+
 COMPOSE = shlex.split(os.environ["E2E_COMPOSE"])
 AUTH, CLUB, EVIL = "https://auth.demo.test", "https://club.demo.test", "https://evil.example"
 MEMBER, ADMIN = "member@example.com", "admin@example.com"
-
-
-def tunnel(client):
-    """Send a browser's CONNECT for any host to the stack's Caddy."""
-    with client, socket.create_connection(("127.0.0.1", PORT)) as caddy:
-        ask = b""
-        while b"\r\n\r\n" not in ask:
-            more = client.recv(4096)
-            if not more:
-                return
-            ask += more
-        if not re.match(rb"CONNECT (auth|club)\.demo\.test:443 ", ask):
-            client.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
-            return
-        client.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
-        ends = {client: caddy, caddy: client}
-        while True:
-            for end in select.select(list(ends), [], [])[0]:
-                data = end.recv(65536)
-                if not data:
-                    return
-                ends[end].sendall(data)
-
-
-def proxy():
-    listener = socket.create_server(("127.0.0.1", 0))
-
-    def serve():
-        while True:
-            client, _ = listener.accept()
-            threading.Thread(target=lambda: quietly(tunnel, client), daemon=True).start()
-
-    threading.Thread(target=serve, daemon=True).start()
-    return {"server": "http://127.0.0.1:%d" % listener.getsockname()[1]}
-
-
-def quietly(f, *args):
-    try:
-        f(*args)
-    except OSError:
-        pass
 
 
 def reached(page, path, address):
@@ -165,6 +124,7 @@ def sidebar(browser, name):
         page.wait_for_url(AUTH + "/demo/code?*use=1")
         if os.environ.get("E2E_SHOTS"):
             page.screenshot(path="%s/%s-%d-filled.png" % (os.environ["E2E_SHOTS"], name.split()[0], width))
+        page.wait_for_selector("button:focus")
         page.keyboard.press("Enter")
         reached(page, "/list", ADMIN)
         faults = [f for f in faults if "401" not in f]
@@ -192,7 +152,8 @@ def visit(browser, name):
     page.goto(CLUB + "/list?page=2")
     reached(page, "/list?page=2", MEMBER)
     print(name, "first visit:", *("  %d %s" % (s, u.split("?")[0]) for s, u in shown), sep="\n")
-    assert [s for s, _ in shown if s >= 400 or s == 200] == [200], shown
+    # One page of the sign-in host's, which goes on by itself, and the app.
+    assert [u.split("/")[2] for s, u in shown if s >= 400 or s == 200] == [AUTH[8:], CLUB[8:]], shown
 
     switch = AUTH + "/demo/switch?rd=" + CLUB + "/list&as="
     press(page, switch + "admin")
@@ -290,6 +251,7 @@ def visit(browser, name):
     page.click("a.btn")
     page.wait_for_url(AUTH + "/welcome")
     page.goto(CLUB + "/list")
+    reached(page, "/list", MEMBER)
     send(page, CLUB + "/_backbar/sign-out")
     page.wait_for_url(CLUB + "/_backbar/sign-out")
     assert page.inner_text("h1") == "You are signed out", page.inner_text("body")
@@ -318,7 +280,7 @@ def told(page):
 
 
 with sync_playwright() as p:
-    through = proxy()
+    through = proxy(int(os.environ["E2E_PORT"]), "demo.test")
     without_cookies(p.chromium, through)
     for name in os.environ.get("E2E_BROWSERS", "chromium firefox webkit").split():
         b = getattr(p, name).launch(proxy=through)

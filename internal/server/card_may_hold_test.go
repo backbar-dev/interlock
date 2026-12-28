@@ -118,13 +118,13 @@ func TestBackbarCardHoldsTheCardRoleOnly(t *testing.T) {
 	}
 	c := newClient(t, srv.Handler())
 	rec = c.scan(token)
-	if rec.Code != http.StatusFound {
+	if goesTo(rec) == "" {
 		t.Fatalf("scan = %d", rec.Code)
 	}
 	// The scan hands the card off to the copy's address, which returns it
 	// to the card page.
-	if loc, err := url.Parse(rec.Header().Get("Location")); err != nil || loc.Host != "handover.example.com" || loc.Query().Get("rd") != "/today" {
-		t.Errorf("the scan lands on %q, want a hand-off to the card page /today", rec.Header().Get("Location"))
+	if loc, err := url.Parse(goesTo(rec)); err != nil || loc.Host != "handover.example.com" || loc.Query().Get("rd") != "/today" {
+		t.Errorf("the scan lands on %q, want a hand-off to the card page /today", goesTo(rec))
 	}
 	if rec := c.get("/verify", handoverGuard("oncall", http.MethodGet, "/today")); rec.Code != http.StatusOK || rec.Header().Get("Remote-Roles") != "oncall" {
 		t.Errorf("the oncall card on its card page = %d %q, want 200 oncall", rec.Code, rec.Header().Get("Remote-Roles"))
@@ -159,7 +159,7 @@ func TestCardRoleAppKeepsTheCardPageHoldWithANetworkGrant(t *testing.T) {
 		loginAs(t, admin, sender, "admin@example.com", nil)
 		_, token := newWarehouseCard(t, srv, admin, "Desk 7", "emergency", "/emergency/start")
 		c := newClient(t, srv.Handler())
-		if rec := c.scan(token); rec.Code != http.StatusFound {
+		if rec := c.scan(token); goesTo(rec) == "" {
 			t.Fatalf("scan = %d", rec.Code)
 		}
 		guard := func(method, path string) map[string]string {

@@ -49,7 +49,7 @@ func loginAs(t *testing.T, c *client, sender *captureSender, email string, form 
 		t.Fatalf("no code captured for %s", email)
 	}
 	rec := c.postForm("/verify-code", url.Values{"code": {code}})
-	if rec.Code != http.StatusFound {
+	if goesTo(rec) == "" {
 		t.Fatalf("verify-code status = %d", rec.Code)
 	}
 }

@@ -110,7 +110,7 @@ func postOrigin(r *http.Request, want string) originEvidence {
 
 // requireSignInOrigin is requireSameOrigin for the sign-in forms (/request,
 // /verify-code, /totp, /passkey/login), with one difference: a browser that
-// already holds a session is sent on to onward(session) with a 303 instead
+// already holds a session is sent on to onward(session) (onwardPages) instead
 // of being shown the refusal. The form is never acted on either way.
 //
 // This is the Back button. Once a sign-in ends on an app, the entry before it

@@ -342,13 +342,16 @@ func TestDemoParallelCodes(t *testing.T) {
 				if strings.Contains(rec.Body.String(), "Incorrect code") {
 					status[0]++
 				}
+				if goesTo(rec) != "" {
+					status[1]++ // sent on to the app
+				}
 				status[rec.Code]++
 			}()
 		}
 		wg.Wait()
 		return status
 	}
-	if got := send(codeShown(v.open(switchURL, ownPress).Body.String())); got[http.StatusSeeOther] != 1 || w.sessionsOf(adminAddr) != 1 || w.sessions() != 1 {
+	if got := send(codeShown(v.open(switchURL, ownPress).Body.String())); got[1] != 1 || w.sessionsOf(adminAddr) != 1 || w.sessions() != 1 {
 		t.Errorf("the right code a hundred times: %v, %d sessions", got, w.sessions())
 	}
 	v = w.visitor(t)

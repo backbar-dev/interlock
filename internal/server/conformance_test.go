@@ -122,8 +122,8 @@ func (w *interlockWorld) CardSession(app, role string) []*http.Cookie {
 	}
 	c := newClient(w.t, w.srv.Handler())
 	rec = c.scan(token)
-	if rec.Code != http.StatusFound || !c.walkHandoff(rec.Header().Get("Location")) {
-		w.t.Fatalf("the scan of a %s card for %s did not reach the copy: %d %q", role, app, rec.Code, rec.Header().Get("Location"))
+	if !c.walkHandoff(goesTo(rec)) {
+		w.t.Fatalf("the scan of a %s card for %s did not reach the copy: %d %q", role, app, rec.Code, goesTo(rec))
 	}
 	address := ""
 	for _, a := range w.fixture.Apps {

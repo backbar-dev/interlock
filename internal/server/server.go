@@ -339,7 +339,9 @@ func (s *Server) routes() http.Handler {
 	// filter answers itself has the same body ceiling as every other route.
 	// backbarPaths answers every path under /_backbar on every host
 	// (handoff.go), so none of them reaches another route.
-	return s.securityHeaders(limitBodies(s.demoFilter(s.backbarPaths(mux))))
+	// onwardPages is outside every route, so that none passes it by, and
+	// inside limitBodies, which needs the connection's own writer.
+	return s.securityHeaders(limitBodies(s.onwardPages(s.demoFilter(s.backbarPaths(mux)))))
 }
 
 // Request-body ceilings. A sign-in form is a few hundred bytes; the admin
@@ -384,10 +386,11 @@ func limitBodies(next http.Handler) http.Handler {
 // stricter sandbox policy (see writeImage).
 //
 // form-action permits 'self' plus the deployment's own app subdomains
-// (https://*.<domain>). A successful login POST 302-redirects to the destination
-// app, which is always a *different* subdomain than the auth host — and Chrome,
-// Safari, and newer Firefox silently refuse to follow a form-submission redirect
-// whose target isn't listed in form-action, stranding a freshly-authenticated
+// (https://*.<domain>). A sign-in ends at an app on another subdomain. The
+// sign-in host sends the browser there by a page, which form-action does not
+// govern (onwardPages). Chrome, Safari and newer Firefox silently refuse to
+// follow a form's own redirect to a host that form-action does not list, which
+// would strand a freshly-authenticated
 // user on the auth host. The permitted set mirrors exactly what servedTarget
 // already allows as a post-login destination: subdomains of cfg.Domain, plus
 // the bare apex when ALLOW_APEX_REDIRECT is on — https://*.<domain> does not
