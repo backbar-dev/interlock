@@ -10,6 +10,6 @@
   tests:
     - TestDemoSwitchIsNoNewSession
   find: |
-    		allowed = s.demo.switches.Allow(demoCapKey(ip))
+    		if !s.demo.switches.Allow(client) ||
   replace: |
-    		allowed = true
+    		if client == "" ||

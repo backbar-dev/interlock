@@ -4,6 +4,7 @@ package server
 
 import (
 	"bytes"
+	"crypto/rand"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -20,6 +21,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -856,6 +858,141 @@ func TestDemoSwitchIsNoNewSession(t *testing.T) {
 	// A switch without a session does start one.
 	if rec := w.visitor(t).open(link+"admin", press); rec.Code != http.StatusTooManyRequests {
 		t.Errorf("a third session: %d", rec.Code)
+	}
+}
+
+// 6: requests sent together all carry the same live session, but only one
+// of them ends it. The others are new sessions and are counted as such.
+func TestDemoParallelSwitchesAreCounted(t *testing.T) {
+	w := newDemoWorld(t)
+	w.srv.demo.clients = ratelimit.New(10, time.Hour)
+	v := w.visitor(t)
+	v.open(pageURL, pageLoad)
+	press := with(pageLoad, "Sec-Fetch-Site", "same-site")
+	auth, _ := url.Parse(authURL + "/")
+	for round := range 5 {
+		as := []string{"admin", "member"}[round%2]
+		held := v.jar.Cookies(auth)
+		var wg sync.WaitGroup
+		start, won := make(chan struct{}), make(chan []*http.Cookie, 200)
+		for range 200 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				req := httptest.NewRequest(http.MethodGet, authURL+"/demo/switch?as="+as, nil)
+				req.RemoteAddr = v.ip + ":1234"
+				for k, x := range press {
+					req.Header.Set(k, x)
+				}
+				for _, c := range held {
+					req.AddCookie(c)
+				}
+				rec := httptest.NewRecorder()
+				<-start
+				v.h.ServeHTTP(rec, req)
+				if rec.Code == http.StatusSeeOther {
+					won <- rec.Result().Cookies()
+				}
+			}()
+		}
+		close(start)
+		wg.Wait()
+		if len(won) > 0 {
+			v.jar.SetCookies(auth, <-won)
+		}
+	}
+	// The first visit used one of the ten; its session gave way to a switch.
+	if n := w.sessions(); n < 2 || n > 10 {
+		t.Errorf("%d sessions, from an address that may start ten", n)
+	}
+}
+
+// 6: switches are limited for the wider network too.
+func TestDemoSwitchesAreLimitedByNetwork(t *testing.T) {
+	w := newDemoWorld(t)
+	w.srv.demo.switchNetworks = ratelimit.New(3, time.Hour)
+	press := with(pageLoad, "Sec-Fetch-Site", "same-site")
+	for i := range 4 {
+		v := w.visitor(t)
+		v.ip = fmt.Sprintf("192.0.2.%d", i+1)
+		v.open(pageURL, pageLoad)
+		want := http.StatusOK
+		if i == 3 {
+			want = http.StatusTooManyRequests
+		}
+		if rec := v.open(authURL+"/demo/switch?as=admin&rd="+url.QueryEscape(pageURL), press); rec.Code != want {
+			t.Errorf("the switch of address %d: %d, want %d", i+1, rec.Code, want)
+		}
+	}
+}
+
+// 6: nothing long that a stranger sends stays in memory: not a visit cookie
+// of another form, not the header round a right one, and not the address of
+// a hand-off.
+func TestDemoKeepsNothingLong(t *testing.T) {
+	const long = 56 << 10
+	heap := func() int64 {
+		var m runtime.MemStats
+		runtime.GC()
+		runtime.GC()
+		runtime.ReadMemStats(&m)
+		return int64(m.HeapAlloc)
+	}
+	w := newDemoWorld(t)
+	enter := func(cookie string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, authURL+"/demo/enter", nil)
+		req.RemoteAddr = "192.0.2.7:1234"
+		req.Header.Set("Cookie", cookie)
+		rec := httptest.NewRecorder()
+		w.srv.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	name := w.srv.hostCookie(demoVisitCookie) + "=" + demoTrying
+	for what, cookie := range map[string]func(i int) string{
+		"a long visit cookie":                func(i int) string { return name + fmt.Sprintf("%026d", i) + strings.Repeat("A", long) },
+		"a right one beside a long cookie":   func(int) string { return name + rand.Text() + "; pad=" + strings.Repeat("A", long) },
+		"a visit cookie of another alphabet": func(i int) string { return name + fmt.Sprintf("%026d", i) + "; pad=" + strings.Repeat("A", long) },
+	} {
+		w.srv.demo.clients = ratelimit.New(5, time.Hour)
+		before := heap()
+		for i := range 900 {
+			enter(cookie(i))
+		}
+		if grown := heap() - before; grown > 8<<20 {
+			t.Errorf("900 requests with %s: %d KiB stay in memory", what, grown>>10)
+		}
+	}
+	for _, bad := range []string{"", "1", strings.Repeat("a", 26), strings.Repeat("A", 25), strings.Repeat("A", 27), strings.Repeat("A", 25) + "1"} {
+		if rec := enter(name + bad); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), msgDemoCookiesTitle) {
+			t.Errorf("the visit %q: %d", bad, rec.Code)
+		}
+	}
+	w.srv.demo.clients = ratelimit.New(300, time.Hour)
+	var tabs []*visitor
+	for range 60 {
+		v := w.visitor(t)
+		v.open(pageURL, pageLoad)
+		tabs = append(tabs, v)
+	}
+	before := heap()
+	codes := 0
+	for _, v := range tabs {
+		for range 15 {
+			rec := v.one(http.MethodGet, authURL+handoffPath+"?rd=https://enquiries.demo.test&state="+strings.Repeat("A", 43)+"&pad="+strings.Repeat("A", long), pageLoad, nil)
+			if rec.Code == http.StatusFound {
+				codes++
+			}
+		}
+	}
+	if grown := heap() - before; codes < 800 || grown > 8<<20 {
+		t.Errorf("%d hand-offs with a long address: %d KiB stay in memory", codes, grown>>10)
+	}
+	runtime.KeepAlive(w)
+	// The ways in are bounded too, and past the bound visitors still get in.
+	w.srv.demo.ways = ratelimit.New(1, time.Hour, ratelimit.WithMaxKeys(2))
+	for range 4 {
+		v := w.visitor(t)
+		v.at(v.open(pageURL, pageLoad), page2, memberAddr)
 	}
 }
 

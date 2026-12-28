@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM807
+  control: "A hand-off's long address is not kept with its code."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoKeepsNothingLong
+  find: |
+    		r.URL.RawQuery = url.Values{"rd": {origin}, "state": {q.Get("state")}}.Encode()
+  replace: |
+    		r.URL.RawQuery = r.URL.Query().Encode()

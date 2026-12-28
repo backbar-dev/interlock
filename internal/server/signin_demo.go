@@ -81,11 +81,15 @@ const (
 	// everyone behind the address waits.
 	demoEntriesPerClient  = 300
 	demoEntriesPerNetwork = 900
-	// demoSwitchesPerClient is how many live sessions one visitor's address
-	// may replace by switching in demoEntriesWindow. A switch adds no
-	// session, but it writes to the database.
-	demoSwitchesPerClient = 3000
-	demoEntriesWindow     = time.Hour
+	// demoSwitchesPerClient and demoSwitchesPerNetwork are how many live
+	// sessions the same two may replace by switching in demoEntriesWindow. A
+	// switch adds no session, but it writes to the database, and the ending
+	// it records is kept until the ended session would have expired.
+	demoSwitchesPerClient  = 1000
+	demoSwitchesPerNetwork = 3000
+	demoEntriesWindow      = time.Hour
+	// demoMaxWays is how many ways in are remembered at once (demoWay).
+	demoMaxWays = 10000
 	// demoRounds is how often one session may begin again at an app that
 	// has already accepted it, in demoRoundsWindow. Browsers give up after
 	// about twenty redirects, and a third round would reach that before our
@@ -99,7 +103,7 @@ const (
 
 // demoSignIn is the demonstration's state: its limiters.
 type demoSignIn struct {
-	clients, networks, switches, rounds, ways *ratelimit.Limiter
+	clients, networks, switches, switchNetworks, rounds, ways *ratelimit.Limiter
 }
 
 // StartDemo starts the demonstration over the raw store st. Each shared
@@ -134,11 +138,12 @@ func (s *Server) StartDemo(st *store.SQLite) error {
 	}
 	s.forgetRoles()
 	s.demo = &demoSignIn{
-		clients:  ratelimit.New(demoEntriesPerClient, demoEntriesWindow, ratelimit.WithName("demo-client")),
-		networks: ratelimit.New(demoEntriesPerNetwork, demoEntriesWindow, ratelimit.WithName("demo-network")),
-		switches: ratelimit.New(demoSwitchesPerClient, demoEntriesWindow, ratelimit.WithName("demo-switch")),
-		ways:     ratelimit.New(1, demoVisitTTL, ratelimit.WithName("demo-way")),
-		rounds:   ratelimit.New(demoRounds, demoRoundsWindow, ratelimit.WithName("demo-rounds")),
+		clients:        ratelimit.New(demoEntriesPerClient, demoEntriesWindow, ratelimit.WithName("demo-client")),
+		networks:       ratelimit.New(demoEntriesPerNetwork, demoEntriesWindow, ratelimit.WithName("demo-network")),
+		switches:       ratelimit.New(demoSwitchesPerClient, demoEntriesWindow, ratelimit.WithName("demo-switch")),
+		switchNetworks: ratelimit.New(demoSwitchesPerNetwork, demoEntriesWindow, ratelimit.WithName("demo-switch-network")),
+		ways:           ratelimit.New(1, demoVisitTTL, ratelimit.WithMaxKeys(demoMaxWays), ratelimit.WithName("demo-way")),
+		rounds:         ratelimit.New(demoRounds, demoRoundsWindow, ratelimit.WithName("demo-rounds")),
 	}
 	return nil
 }
@@ -305,6 +310,11 @@ func (s *Server) demoBackbar(next http.Handler, w http.ResponseWriter, r *http.R
 				s.demoForget(r.Context(), []int64{id.SID})
 			}
 		}
+		// The hand-off's code is kept in memory with its state and address,
+		// which are parts of this request's address. A short copy of the
+		// address takes its place, so that a long one is not kept with them.
+		r = r.Clone(r.Context())
+		r.URL.RawQuery = url.Values{"rd": {origin}, "state": {q.Get("state")}}.Encode()
 		w = &demoRedirect{w, func(to string) string {
 			if strings.HasPrefix(to, origin+sessionPath+"?") {
 				return to + carried
@@ -646,6 +656,20 @@ func (s *Server) handleDemoLogin(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, s.cfg.PublicURL+"/demo/enter?rd="+url.QueryEscape(rd), http.StatusFound)
 }
 
+// demoWay is the nonce of a visit cookie that /login set, and false for any
+// other value. It is a copy: a part of the header, kept as a key, would keep
+// the whole header in memory.
+func demoWay(visit string) (string, bool) {
+	way, ok := strings.CutPrefix(visit, demoTrying)
+	if !ok || len(way) != demoWayLength || strings.Trim(way, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" {
+		return "", false
+	}
+	return strings.Clone(way), true
+}
+
+// demoWayLength is the length of the text that rand.Text gives.
+const demoWayLength = 26
+
 // handleDemoEnter starts the member's session.
 func (s *Server) handleDemoEnter(w http.ResponseWriter, r *http.Request) {
 	if !demoPageLoad(w, r) {
@@ -660,14 +684,15 @@ func (s *Server) handleDemoEnter(w http.ResponseWriter, r *http.Request) {
 		s.demoStopped(w, rd)
 		return
 	}
-	visit := s.demoVisit(r)
-	if !strings.HasPrefix(visit, demoTrying) {
+	way, ok := demoWay(s.demoVisit(r))
+	if !ok {
 		s.demoNotice(w, http.StatusForbidden, msgDemoCookiesTitle, msgDemoCookies, msgDemoTryAgain, s.demoAgain(rd))
 		return
 	}
 	// Tabs that arrive together carry the same cookie. The first is given
-	// the session, and the others return to /login, which finds it.
-	if s.demo != nil && !s.demo.ways.Allow(visit) {
+	// the session, and the others return to /login, which finds it. While
+	// no more ways can be remembered, each goes on as if it were the first.
+	if s.demo != nil && s.demo.ways.Try(way) == ratelimit.OverLimit {
 		http.Redirect(w, r, s.loginURL(rd), http.StatusSeeOther)
 		return
 	}
@@ -684,26 +709,29 @@ func (s *Server) demoBegin(w http.ResponseWriter, r *http.Request, a demo.Accoun
 		return
 	}
 	// A switch takes the place of the browser's own session, so it does not
-	// count as a new one.
-	ip := clientIP(r)
-	id, replaces := s.readSession(r, now)
-	allowed := false
-	if replaces {
-		allowed = s.demo.switches.Allow(demoCapKey(ip))
-	} else {
-		allowed = s.demo.clients.Allow(demoCapKey(ip)) && s.demo.networks.Allow(demoNetworkKey(ip))
-	}
-	if !allowed {
+	// count as a new one. Of several requests that carry the same session,
+	// only the one that ends it is a switch: the others start new sessions.
+	client, network := demoCapKey(clientIP(r)), demoNetworkKey(clientIP(r))
+	busy := func() {
 		s.demoNotice(w, http.StatusTooManyRequests, msgDemoBusyTitle, msgDemoBusy, msgDemoTryAgain, s.demoAgain(rd))
-		return
 	}
-	if replaces {
-		if err := s.endOwnSession(r, id); err != nil {
+	ended := 0
+	if id, ok := s.readSession(r, now); ok {
+		if !s.demo.switches.Allow(client) || !s.demo.switchNetworks.Allow(network) {
+			busy()
+			return
+		}
+		var err error
+		if ended, err = s.endSessionsWhere(r.Context(), func(x *store.Session) bool { return x.ID == id.SID }); err != nil {
 			slog.Error("demo: the current account could not be signed out", "err", logErr(err))
 			s.render(w, http.StatusServiceUnavailable, "message", pageData{Title: msgSignOutFailedTitle, Message: msgSignOutFailed})
 			return
 		}
 		s.sessions.ClearSession(w)
+	}
+	if ended == 0 && (!s.demo.clients.Allow(client) || !s.demo.networks.Allow(network)) {
+		busy()
+		return
 	}
 	s.demoMakeRoom(r.Context())
 	// The shared accounts hold app roles and belong to no staff domain, so

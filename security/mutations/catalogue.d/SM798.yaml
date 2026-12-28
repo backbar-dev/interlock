@@ -10,8 +10,6 @@
   tests:
     - TestDemoSwitchIsNoNewSession
   find: |
-    	if replaces {
-    		allowed =
+    	if ended == 0 && (
   replace: |
-    	if false && replaces {
-    		allowed =
+    	if ended >= 0 && (

@@ -10,6 +10,6 @@
   tests:
     - TestDemoWithoutCookies
   find: |
-    	if !strings.HasPrefix(visit, demoTrying) {
+    	way, ok := demoWay(s.demoVisit(r))
   replace: |
-    	if false && !strings.HasPrefix(visit, demoTrying) {
+    	way, ok := s.demoVisit(r), true

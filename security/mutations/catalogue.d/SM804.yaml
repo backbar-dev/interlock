@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM804
+  control: "Switches are limited for the wider network."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoSwitchesAreLimitedByNetwork
+  find: |
+    || !s.demo.switchNetworks.Allow(network) {
+  replace: |
+    || network == "" {

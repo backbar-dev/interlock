@@ -1,0 +1,20 @@
+# The demonstration sign-in (G98)
+
+- id: SM803
+  control: "Of requests that carry the same session, only the one that ended it is a switch."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoParallelSwitchesAreCounted
+  find: |
+    		s.sessions.ClearSession(w)
+    	}
+    	if ended == 0
+  replace: |
+    		s.sessions.ClearSession(w)
+    		ended = 1
+    	}
+    	if ended == 0

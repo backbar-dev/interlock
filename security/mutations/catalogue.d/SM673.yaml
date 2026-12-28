@@ -12,4 +12,5 @@
   find: |
     				return s.cfg.PublicURL + "/demo/signed-out" + rest
   replace: |
+    				_ = rest
     				return to
