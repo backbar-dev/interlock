@@ -1,19 +1,15 @@
 # The demonstration sign-in (G98)
 
 - id: SM288
-  control: "/demo/send needs the form token."
+  control: "A browser that keeps no cookies is given no session."
   row: G98
   asvs: V8.2.1
   file: internal/server/signin_demo.go
   package: ./internal/server
   tags: demo
   tests:
-    - TestDemoSendIsSameOriginWithTheFormToken
+    - TestDemoWithoutCookies
   find: |
-    	// that carries neither Origin nor Sec-Fetch-Site.
-    	now := s.now()
-    	if !s.sessions.VerifyCSRF(r, r.PostFormValue("csrf"), now) {
+    	if s.demoVisit(r) != demoTrying {
   replace: |
-    	// that carries neither Origin nor Sec-Fetch-Site.
-    	now := s.now()
-    	if false && !s.sessions.VerifyCSRF(r, r.PostFormValue("csrf"), now) {
+    	if false && s.demoVisit(r) != demoTrying {

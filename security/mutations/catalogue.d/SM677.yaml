@@ -1,15 +1,15 @@
 # The demonstration sign-in (G98)
 
 - id: SM677
-  control: "One visitor (an IPv4 address or an IPv6 /56) holds at most ten open deliveries."
+  control: "One visitor's address starts at most a fixed number of sessions an hour."
   row: G98
   asvs: V8.2.1
-  file: internal/demo/mailbox.go
+  file: internal/server/signin_demo.go
   package: ./internal/server
   tags: demo
   tests:
-    - TestDemoClientsCannotFillTheDemonstration
+    - TestDemoEntriesAreLimited
   find: |
-    	m.makeRoomLocked(func(c Client) bool { return c.Visitor == client.Visitor }, m.perVisitor)
+    	if !s.demo.clients.Allow(demoCapKey(ip)) || !s.demo.networks.Allow(demoNetworkKey(ip)) {
   replace: |
-    	_ = m.perVisitor
+    	if !s.demo.networks.Allow(demoNetworkKey(ip)) {

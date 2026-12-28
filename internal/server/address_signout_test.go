@@ -168,10 +168,14 @@ func TestRetiredLogoutRoutes(t *testing.T) {
 func checkAddressResult(t *testing.T, rec *httptest.ResponseRecorder) {
 	t.Helper()
 	body := rec.Body.String()
+	ended, back := "The session has ended.", "Back to sign in"
+	if config.Build != "standard" {
+		ended, back = "You are signed out", "Return to the demonstration"
+	}
 	if rec.Code != http.StatusOK || rec.Header().Get("Location") != "" ||
-		!strings.Contains(body, "The session has ended.") ||
+		!strings.Contains(body, ended) ||
 		!strings.Contains(body, `href="https://auth.example.com/login"`) ||
-		!strings.Contains(body, "Back to sign in") {
+		!strings.Contains(body, back) {
 		t.Fatalf("expected a local sign-out result and a sign-in link, got %d to %q", rec.Code, rec.Header().Get("Location"))
 	}
 	checkAddressDocument(t, rec)

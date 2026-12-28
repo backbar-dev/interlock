@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // unset removes k from the environment for the test, restoring it after.
@@ -167,6 +168,34 @@ func TestDemoBuildRefusesRetiredSettings(t *testing.T) {
 					t.Errorf("the error echoes the value: %v", err)
 				}
 			})
+		}
+	}
+}
+
+// Anyone may hold a session here, so none outlasts the time between two
+// resets, whatever the settings say; a shorter setting stands.
+func TestDemoSessionsAreShort(t *testing.T) {
+	setDemoValid(t)
+	for _, tc := range []struct {
+		ttl, age         string
+		wantTTL, wantAge time.Duration
+	}{
+		{"", "", time.Hour, 12 * time.Hour},
+		{"48h", "168h", 2 * time.Hour, 12 * time.Hour},
+		{"10m", "1h", 10 * time.Minute, time.Hour},
+	} {
+		unset(t, "SESSION_TTL")
+		unset(t, "SESSION_MAX_AGE")
+		if tc.ttl != "" {
+			t.Setenv("SESSION_TTL", tc.ttl)
+			t.Setenv("SESSION_MAX_AGE", tc.age)
+		}
+		c, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.SessionTTL != tc.wantTTL || c.SessionMaxAge != tc.wantAge || c.SessionRenew != tc.wantTTL/2 {
+			t.Errorf("%q, %q: %s, %s, renewed at %s", tc.ttl, tc.age, c.SessionTTL, c.SessionMaxAge, c.SessionRenew)
 		}
 	}
 }

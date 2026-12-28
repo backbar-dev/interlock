@@ -7,7 +7,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"time"
 )
@@ -59,19 +58,4 @@ func (s *SQLite) SetDemoAccountRoles(ctx context.Context, addresses []string, gr
 		}
 	}
 	return tx.Commit()
-}
-
-// DemoCodeHash is the hash of the code stored for address, if one is
-// stored and live at now, so that the code page shows only the message
-// that carries it.
-func (s *SQLite) DemoCodeHash(ctx context.Context, address string, now time.Time) (string, bool, error) {
-	var h string
-	err := s.db.QueryRowContext(ctx, `SELECT code_hash FROM codes WHERE email = ? AND expires_at > ?`, address, now.Unix()).Scan(&h)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, err
-	}
-	return h, true, nil
 }

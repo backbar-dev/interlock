@@ -4,28 +4,25 @@ package server
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"html"
 	"io/fs"
-	"log/slog"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/backbar-dev/interlock/internal/config"
-	"github.com/backbar-dev/interlock/internal/demo"
-	"github.com/backbar-dev/interlock/internal/email"
+	"github.com/backbar-dev/interlock/internal/ratelimit"
 	"github.com/backbar-dev/interlock/internal/session"
 	"github.com/backbar-dev/interlock/internal/store"
 )
@@ -37,20 +34,14 @@ const (
 	memberAddr  = "member@example.com"
 )
 
-// demoWorld is a demonstration server with its mailbox and the two shared
-// accounts' roles, on the demonstration's domain.
+// demoWorld is a demonstration server with the two shared accounts' roles,
+// on the demonstration's domain.
 type demoWorld struct {
-	srv  *Server
-	mail *demo.Mailbox
-	st   *store.SQLite
+	srv *Server
+	st  *store.SQLite
 }
 
 func newDemoWorld(t *testing.T) *demoWorld {
-	t.Helper()
-	return newDemoWorldWith(t, 50, nil)
-}
-
-func newDemoWorldWith(t *testing.T, maxSignIns int, adjust func(*config.Config)) *demoWorld {
 	t.Helper()
 	dir := t.TempDir()
 	write := func(name, body string) string {
@@ -71,13 +62,9 @@ func newDemoWorldWith(t *testing.T, maxSignIns int, adjust func(*config.Config))
 		c.EmailFrom = ""
 		c.AppRolesFile = write("app-roles.tsv", testAppRoles)
 		c.DemoPersonaRolesFile = write("persona-roles.tsv", testRoleMap)
-		if adjust != nil {
-			adjust(c)
-		}
+		c.SessionTTL, c.SessionRenew, c.SessionMaxAge = time.Hour, 30*time.Minute, 12*time.Hour
 	})
 	withSigner(t, srv)
-	mb := demo.NewMailbox(maxSignIns, 10, 50, srv.cfg.OTPTTL)
-	srv.sender = mb
 	st, ok := srv.store.(*store.SQLite)
 	if !ok {
 		t.Fatalf("the test server's store is %T", srv.store)
@@ -85,7 +72,7 @@ func newDemoWorldWith(t *testing.T, maxSignIns int, adjust func(*config.Config))
 	if err := srv.StartDemo(st); err != nil {
 		t.Fatal(err)
 	}
-	return &demoWorld{srv: srv, mail: mb, st: st}
+	return &demoWorld{srv: srv, st: st}
 }
 
 // csrfOf is the form token a browser's cookie holds, as the page's hidden
@@ -108,48 +95,13 @@ func (w *demoWorld) ownPost(c *client, path string, form url.Values) *httptest.R
 	return c.do(req)
 }
 
-// choose opens the sign-in page and sends the code of the account as.
-func (w *demoWorld) choose(t *testing.T, c *client, as string) *httptest.ResponseRecorder {
-	t.Helper()
-	if rec := c.get("/login?rd="+url.QueryEscape(testRD), nil); rec.Code != http.StatusOK {
-		t.Fatalf("/login: %d", rec.Code)
-	}
-	return w.ownPost(c, "/demo/send", url.Values{"csrf": {demoCSRF(c)}, "as": {as}, "rd": {testRD}})
-}
-
-var reInboxCode = regexp.MustCompile(`data-code="(\d+)"`)
-
-// inboxCode is the code the code page's inbox panel shows, or "".
-func inboxCode(page string) string {
-	m := reInboxCode.FindStringSubmatch(page)
-	if m == nil {
-		return ""
-	}
-	return m[1]
-}
-
-// codePage is the code page this browser is shown.
-func (w *demoWorld) codePage(t *testing.T, c *client) string {
-	t.Helper()
-	rec := c.get("/demo/code", nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("/demo/code: %d %.300s", rec.Code, rec.Body)
-	}
-	return rec.Body.String()
-}
-
-// signIn signs a browser in as the account as, through the panel's code.
+// signIn gives a browser a session of the account as, through the button of
+// the switch's page.
 func (w *demoWorld) signIn(t *testing.T, c *client, as string) {
 	t.Helper()
-	if rec := w.choose(t, c, as); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/demo/code" {
-		t.Fatalf("/demo/send: %d to %q %.300s", rec.Code, rec.Header().Get("Location"), rec.Body)
-	}
-	code := inboxCode(w.codePage(t, c))
-	if code == "" {
-		t.Fatal("the inbox panel shows no code")
-	}
-	if rec := w.ownPost(c, "/verify-code", url.Values{"code": {code}, "rd": {testRD}}); rec.Code/100 != 3 || !strings.HasPrefix(rec.Header().Get("Location"), testRD) {
-		t.Fatalf("/verify-code: %d to %q %.300s", rec.Code, rec.Header().Get("Location"), rec.Body)
+	tok := formValue(c.get("/demo/switch?as="+as, nil).Body.String(), "csrf")
+	if rec := w.ownPost(c, "/demo/switch", url.Values{"csrf": {tok}, "as": {as}, "rd": {testRD}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("/demo/switch: %d %.300s", rec.Code, rec.Body)
 	}
 }
 
@@ -166,338 +118,597 @@ func (w *demoWorld) sessionsOf(address string) int {
 	return n
 }
 
-// stateOf is the browser's sign-in state.
-func (w *demoWorld) stateOf(t *testing.T, c *client) *session.State {
-	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	for _, ck := range c.cookies {
-		req.AddCookie(ck)
-	}
-	st, ok := w.srv.sessions.ReadState(req, w.srv.now())
-	if !ok {
-		t.Fatal("the browser holds no sign-in state")
-	}
-	return st
-}
-
 // guardAsks is what the gateway answers a role guard on the app's host.
 func guardAsks(c *client, role string) *httptest.ResponseRecorder {
 	return c.get("/verify", map[string]string{"X-Auth-App": "enquiries", "X-Auth-Role": role,
 		"X-Forwarded-Host": "enquiries.demo.test", "X-Forwarded-Proto": "https", "X-Forwarded-Uri": "/"})
 }
 
-// 1, 2, 3: each choice fills a fixed address, sends a real code to a
-// throwaway delivery, shows the message beside the code field, and signs
-// in the account with its roles. The visitor clicks three times: the
-// choice, the button and the code.
-func TestDemoSignInAsEachAccount(t *testing.T) {
-	w := newDemoWorld(t)
-	for _, tc := range []struct {
-		as, address string
-		roles       string
-	}{{"admin", adminAddr, "admin,user"}, {"member", memberAddr, "user"}} {
-		t.Run(tc.as, func(t *testing.T) {
-			c := newClient(t, w.srv.Handler())
-			login := c.get("/login?rd="+url.QueryEscape(testRD), nil)
-			page := login.Body.String()
-			if login.Code != http.StatusOK || strings.Contains(page, `name="email"`) || !strings.Contains(page, msgDemoLoginTitle) {
-				t.Fatalf("/login: %d %.300s", login.Code, page)
-			}
-			for _, want := range []string{`name="as" value="admin" data-address="admin@example.com"`, `name="as" value="member" data-address="member@example.com"`,
-				`<input id="demo-address" type="email" readonly`, msgDemoLoginAdmin, msgDemoLoginMember, html.EscapeString(msgDemoLoginShared)} {
-				if !strings.Contains(page, want) {
-					t.Errorf("the sign-in page lacks %q", want)
-				}
-			}
-			if strings.Contains(page, `id="demo-address" type="email" readonly tabindex="-1" value="" name=`) || regexp.MustCompile(`id="demo-address"[^>]*name=`).MatchString(page) {
-				t.Error("the address field is sent with the form")
-			}
-			rec := w.ownPost(c, "/demo/send", url.Values{"csrf": {demoCSRF(c)}, "as": {tc.as}, "rd": {testRD}})
-			if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/demo/code" {
-				t.Fatalf("/demo/send: %d %q", rec.Code, rec.Header().Get("Location"))
-			}
-			st := w.stateOf(t, c)
-			if !demo.ValidDelivery(st.Email) || !strings.HasPrefix(st.Email, tc.as+".") || st.Handoff == "" {
-				t.Fatalf("the sign-in state names %q with nonce %q", st.Email, st.Handoff)
-			}
-			code := w.codePage(t, c)
-			got := inboxCode(code)
-			if got == "" || !strings.Contains(code, html.EscapeString(fmt.Sprintf(msgDemoInboxLabel, tc.address))) ||
-				!strings.Contains(code, "<strong>"+tc.address+"</strong>") || strings.Contains(code, st.Email) {
-				t.Fatalf("the code page: %.2000s", code)
-			}
-			// The code is genuine: it is the one stored, under the delivery.
-			h, live, err := w.st.DemoCodeHash(context.Background(), st.Email, w.srv.now())
-			if err != nil || !live || h != w.srv.hashCode(got) {
-				t.Fatalf("the panel's code is not the stored one: %v %v", live, err)
-			}
-			if _, live, _ := w.st.DemoCodeHash(context.Background(), tc.address, w.srv.now()); live {
-				t.Error("a code was stored for the shared address")
-			}
-			if rec := w.ownPost(c, "/verify-code", url.Values{"code": {got}, "rd": {testRD}}); rec.Code/100 != 3 || !strings.HasPrefix(rec.Header().Get("Location"), testRD) {
-				t.Fatalf("/verify-code: %d to %q", rec.Code, rec.Header().Get("Location"))
-			}
-			if w.sessionsOf(tc.address) == 0 || w.sessionsOf(st.Email) != 0 {
-				t.Errorf("sessions: %d for the account, %d for the delivery", w.sessionsOf(tc.address), w.sessionsOf(st.Email))
-			}
-			if _, open := w.mail.Account(st.Email, st.Handoff); open {
-				t.Error("the delivery is still open after the sign-in")
-			}
-			// Apps read the account's address and its seeded roles.
-			v := guardAsks(c, "user")
-			if v.Code != http.StatusOK || v.Header().Get("Remote-Email") != tc.address || v.Header().Get("Remote-Roles") != tc.roles {
-				t.Errorf("the app is told %d %q %q", v.Code, v.Header().Get("Remote-Email"), v.Header().Get("Remote-Roles"))
-			}
-			// Signed in: the code page sends the visitor on to the app.
-			if rec := c.get("/demo/code", nil); rec.Code != http.StatusSeeOther {
-				t.Errorf("a signed-in visitor on the code page: %d", rec.Code)
-			}
-		})
-	}
-	// The member is refused the administrators' role.
-	c := newClient(t, w.srv.Handler())
-	w.signIn(t, c, "member")
-	if v := guardAsks(c, "admin"); v.Code == http.StatusOK {
-		t.Error("the member passed the administrators' guard")
-	}
+// visitor is a browser on the demonstration, with its proxy: it keeps
+// cookies by host, follows at most twenty redirects as browsers do, and asks
+// /verify before an app's page, as Caddy does.
+type visitor struct {
+	t         testing.TB
+	h         http.Handler
+	jar       http.CookieJar // nil keeps no cookies
+	ip        string
+	trail     []string // every address asked for in the last visit
+	appRefuse bool     // the app sends every page back to the hand-off
+	verified  http.Header
 }
 
-// The code page is a GET: a refresh shows the same code and sends nothing
-// more.
-func TestDemoCodePageRefreshSendsNothing(t *testing.T) {
-	w := newDemoWorld(t)
-	c := newClient(t, w.srv.Handler())
-	w.choose(t, c, "admin")
-	st := w.stateOf(t, c)
-	first := inboxCode(w.codePage(t, c))
-	h1, _, _ := w.st.DemoCodeHash(context.Background(), st.Email, w.srv.now())
-	for range 2 {
-		page := c.get("/demo/code", nil)
-		if page.Header().Get("Cache-Control") != "no-store" || inboxCode(page.Body.String()) != first {
-			t.Fatalf("a refresh: %q %q", page.Header().Get("Cache-Control"), inboxCode(page.Body.String()))
-		}
-	}
-	if h2, _, _ := w.st.DemoCodeHash(context.Background(), st.Email, w.srv.now()); h2 != h1 {
-		t.Error("a refresh sent a new code")
-	}
-}
-
-// A visitor who is already signed in and opens the code page again is sent
-// on through the address's hand-off, as any other sign-in is, never to the
-// return address as it stands.
-func TestDemoCodePageSendsASignedInVisitorThroughTheHandoff(t *testing.T) {
-	w := newDemoWorld(t)
-	signedIn := newClient(t, w.srv.Handler())
-	w.signIn(t, signedIn, "member")
-	c := newClient(t, w.srv.Handler())
-	w.choose(t, c, "member")
-	c.cookies[session.SessionCookie] = signedIn.cookies[session.SessionCookie]
-	rec := c.get("/demo/code", nil)
-	if want := w.srv.loginRedirect(testRD); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != want {
-		t.Errorf("a signed-in visitor at the code page: %d to %q, want %q", rec.Code, rec.Header().Get("Location"), want)
-	}
-	if !strings.HasPrefix(rec.Header().Get("Location"), testRD+"_backbar/start?") {
-		t.Errorf("a signed-in visitor was sent to %q, not through the hand-off", rec.Header().Get("Location"))
-	}
-}
-
-// One visitor can neither read another's code nor sign in with it, even
-// when both chose the same account; a state that names another's delivery
-// without its nonce is refused.
-func TestDemoVisitorsAreKeptApart(t *testing.T) {
-	w := newDemoWorld(t)
-	a, b := newClient(t, w.srv.Handler()), newClient(t, w.srv.Handler())
-	w.choose(t, a, "admin")
-	w.choose(t, b, "admin")
-	sa, sb := w.stateOf(t, a), w.stateOf(t, b)
-	if sa.Email == sb.Email || sa.Handoff == sb.Handoff {
-		t.Fatal("two sign-ins share a delivery")
-	}
-	codeA, codeB := inboxCode(w.codePage(t, a)), inboxCode(w.codePage(t, b))
-	if codeA == "" || codeB == "" {
-		t.Fatal("a panel shows no code")
-	}
-	if codeA != codeB {
-		// B posts A's code: it is checked against B's delivery.
-		w.ownPost(b, "/verify-code", url.Values{"code": {codeA}, "rd": {testRD}})
-		if w.sessionsOf(adminAddr) != 0 {
-			t.Fatal("A's code signed B in")
-		}
-	}
-	// B's browser carries A's delivery with B's nonce: refused, and A's
-	// code does not sign it in.
-	forged := newClient(t, w.srv.Handler())
-	rec := httptest.NewRecorder()
-	if err := w.srv.sessions.SetState(rec, session.State{Email: sa.Email, Redirect: testRD, Handoff: sb.Handoff}, w.srv.cfg.OTPTTL, w.srv.now()); err != nil {
+func (w *demoWorld) visitor(t testing.TB) *visitor {
+	jar, err := cookiejar.New(nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	for _, ck := range rec.Result().Cookies() {
-		forged.cookies[ck.Name] = ck
-	}
-	if page := forged.get("/demo/code", nil); page.Code != http.StatusGone || strings.Contains(page.Body.String(), codeA) {
-		t.Errorf("a state with another's delivery: %d", page.Code)
-	}
-	for range 2 {
-		forged.cookies = map[string]*http.Cookie{}
-		for _, ck := range rec.Result().Cookies() {
-			forged.cookies[ck.Name] = ck
-		}
-		if v := w.ownPost(forged, "/verify-code", url.Values{"code": {codeA}, "rd": {testRD}}); v.Code != http.StatusGone || w.sessionsOf(adminAddr) != 0 {
-			t.Errorf("A's code with another's nonce: %d, sessions %d", v.Code, w.sessionsOf(adminAddr))
-		}
-	}
-	forged.cookies = map[string]*http.Cookie{}
-	for _, ck := range rec.Result().Cookies() {
-		forged.cookies[ck.Name] = ck
-	}
-	if v := w.ownPost(forged, "/resend-code", url.Values{"rd": {testRD}}); v.Code != http.StatusGone {
-		t.Errorf("a resend with another's nonce: %d", v.Code)
-	}
-	// A still signs in with A's own code, once.
-	if v := w.ownPost(a, "/verify-code", url.Values{"code": {codeA}, "rd": {testRD}}); v.Code/100 != 3 || w.sessionsOf(adminAddr) != 1 {
-		t.Fatalf("A's own code: %d, sessions %d", v.Code, w.sessionsOf(adminAddr))
-	}
-	// And B, with B's.
-	if v := w.ownPost(b, "/verify-code", url.Values{"code": {codeB}, "rd": {testRD}}); v.Code/100 != 3 || w.sessionsOf(adminAddr) != 2 {
-		t.Fatalf("B's own code: %d, sessions %d", v.Code, w.sessionsOf(adminAddr))
-	}
+	return &visitor{t: t, h: w.srv.Handler(), jar: jar, ip: "192.0.2.7"}
 }
 
-// A visitor can never name where a code goes: the choice is exactly admin
-// or member, once; no address field is read; and the mailbox keeps nothing
-// for an address that is not an open delivery.
-func TestDemoDeliveryCannotBeAddressed(t *testing.T) {
-	w := newDemoWorld(t)
-	c := newClient(t, w.srv.Handler())
-	c.get("/login", nil)
-	csrf := demoCSRF(c)
-	other := newClient(t, w.srv.Handler())
-	w.choose(t, other, "member")
-	delivery := w.stateOf(t, other).Email
-	for name, form := range map[string]url.Values{
-		"no choice":        {"csrf": {csrf}},
-		"an address":       {"csrf": {csrf}, "as": {adminAddr}},
-		"a delivery":       {"csrf": {csrf}, "as": {delivery}},
-		"another key":      {"csrf": {csrf}, "as": {"owner"}},
-		"capitals":         {"csrf": {csrf}, "as": {"Admin"}},
-		"two choices":      {"csrf": {csrf}, "as": {"admin", "member"}},
-		"twice the same":   {"csrf": {csrf}, "as": {"admin", "admin"}},
-		"two destinations": {"csrf": {csrf}, "as": {"admin"}, "rd": {testRD, "https://evil.example/"}},
-	} {
-		before := w.mail.Len()
-		rec := w.ownPost(c, "/demo/send", form)
-		if rec.Code != http.StatusBadRequest || w.mail.Len() != before {
-			t.Errorf("%s: %d, deliveries %d to %d", name, rec.Code, before, w.mail.Len())
-		}
+// pageLoad is the fetch metadata of an address the visitor typed.
+var pageLoad = map[string]string{"Sec-Fetch-Site": "none", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", "Sec-Fetch-User": "?1"}
+
+func with(h map[string]string, kv ...string) map[string]string {
+	out := map[string]string{}
+	for k, v := range h {
+		out[k] = v
 	}
-	// An email field beside a good choice is ignored: the code goes to a
-	// delivery for the choice.
-	rec := w.ownPost(c, "/demo/send", url.Values{"csrf": {csrf}, "as": {"member"}, "email": {"someone@example.org"}, "to": {delivery}})
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("a choice with an email field: %d", rec.Code)
+	for i := 0; i < len(kv); i += 2 {
+		out[kv[i]] = kv[i+1]
 	}
-	if st := w.stateOf(t, c); !strings.HasPrefix(st.Email, "member.") || st.Email == delivery {
-		t.Errorf("the code went to %q", st.Email)
-	}
-	// /request, which takes a typed address, is closed.
-	if r := w.ownPost(newClient(t, w.srv.Handler()), "/request", url.Values{"email": {delivery}}); r.Code != http.StatusNotFound {
-		t.Errorf("/request: %d", r.Code)
-	}
-	// The mailbox keeps a message only for an open delivery.
-	ctx := context.Background()
-	for _, to := range []string{"someone@example.org", "admin.aaaaaaaaaaaaaaaa@demo.example.invalid", "x@demo.example.invalid"} {
-		if err := w.mail.Send(ctx, email.Message{To: to, Text: "123456"}); err == nil {
-			t.Errorf("the mailbox kept a message for %s", to)
-		}
-	}
-	if err := w.mail.Send(ctx, email.Message{To: adminAddr, Text: "a notice"}); err != nil {
-		t.Errorf("a notice to a shared account: %v", err)
-	}
+	return out
 }
 
-// 4: GET /demo/switch only shows a page; only the confirmation's
-// same-origin POST with the form token signs out and sends the other
-// account's code. The query is read strictly.
-func TestDemoSwitch(t *testing.T) {
-	w := newDemoWorld(t)
-	c := newClient(t, w.srv.Handler())
-	w.signIn(t, c, "admin")
-	// A GET of every shape changes nothing.
-	for _, q := range []string{"as=member", "as=member&rd=" + url.QueryEscape(testRD), "as=admin", "as=owner", "as=", "", "as=member&as=admin",
-		"as=member&x=1", "as=Member", "as=member@example.com", "rd=" + url.QueryEscape(testRD)} {
-		rec := c.get("/demo/switch?"+q, nil)
-		if w.sessionsOf(adminAddr) != 1 || w.sessionsOf(memberAddr) != 0 || w.mail.Len() != 0 {
-			t.Fatalf("GET /demo/switch?%s changed something: %d", q, rec.Code)
-		}
-		switch q {
-		case "as=member", "as=member&rd=" + url.QueryEscape(testRD):
-			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), fmt.Sprintf(msgDemoSwitchTitle, "member")) ||
-				!strings.Contains(rec.Body.String(), `name="as" value="member"`) {
-				t.Errorf("the confirmation for %q: %d %.300s", q, rec.Code, rec.Body)
-			}
-		case "as=admin":
-			if rec.Code != http.StatusSeeOther {
-				t.Errorf("a switch to the current account: %d", rec.Code)
-			}
-		default:
-			if rec.Code != http.StatusBadRequest {
-				t.Errorf("GET /demo/switch?%s: %d", q, rec.Code)
-			}
-		}
+// one asks for a single address. An app's page is answered "app" with 200
+// once /verify admits the request.
+func (v *visitor) one(method, raw string, hdr map[string]string, form url.Values) *httptest.ResponseRecorder {
+	v.t.Helper()
+	u, err := url.Parse(raw)
+	if err != nil {
+		v.t.Fatal(err)
 	}
-	page := c.get("/demo/switch?as=member", nil)
-	tok := formValue(page.Body.String(), "csrf")
-	// A POST without the form token, or from another site, ends nothing.
-	if p := w.ownPost(c, "/demo/switch", url.Values{"as": {"member"}}); p.Code != http.StatusForbidden || w.sessionsOf(adminAddr) != 1 {
-		t.Errorf("a switch without the form token: %d", p.Code)
+	ask, verify := u.RequestURI(), false
+	if u.Host != "auth.demo.test" && !underBackbar(u.Path) {
+		ask, verify = "/verify", true
 	}
-	// (Origin: null without Sec-Fetch-Site is requireSameOrigin's accepted
-	// residual; the form token, which another site cannot read, still
-	// refuses it, as above.)
-	for _, hdr := range []map[string]string{
-		{"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"},
-		{"Origin": "https://evil.example"},
-		{"Origin": "https://auth.demo.test.evil.example"},
-		{"Sec-Fetch-Site": "cross-site"},
-		{"Origin": "null", "Sec-Fetch-Site": "cross-site"},
-	} {
-		req := httptest.NewRequest(http.MethodPost, "/demo/switch", strings.NewReader(url.Values{"csrf": {tok}, "as": {"member"}}.Encode()))
+	m := method
+	if verify {
+		m = http.MethodGet
+	}
+	req := httptest.NewRequest(m, ask, strings.NewReader(form.Encode()))
+	req.Host = u.Host
+	req.RemoteAddr = v.ip + ":1234"
+	if strings.Contains(v.ip, ":") {
+		req.RemoteAddr = "[" + v.ip + "]:1234"
+	}
+	for k, x := range hdr {
+		req.Header.Set(k, x)
+	}
+	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		for k, v := range hdr {
-			req.Header.Set(k, v)
+	}
+	if verify {
+		for k, x := range map[string]string{"X-Auth-App": "enquiries", "X-Auth-Role": "user", "X-Forwarded-Host": u.Host,
+			"X-Forwarded-Proto": "https", "X-Forwarded-Uri": u.RequestURI(), "X-Forwarded-Method": method} {
+			req.Header.Set(k, x)
 		}
-		if p := c.do(req); p.Code != http.StatusForbidden || w.sessionsOf(adminAddr) != 1 {
-			t.Errorf("a cross-origin switch %v: %d", hdr, p.Code)
+		if strings.HasPrefix(u.Path, "/admin") {
+			req.Header.Set("X-Auth-Role", "admin")
 		}
 	}
-	// A bad choice with the form token ends nothing.
-	if p := w.ownPost(c, "/demo/switch", url.Values{"csrf": {tok}, "as": {"owner"}}); p.Code != http.StatusBadRequest || w.sessionsOf(adminAddr) != 1 {
-		t.Errorf("a switch to no account: %d", p.Code)
+	if v.jar != nil {
+		for _, c := range v.jar.Cookies(u) {
+			req.AddCookie(c)
+		}
 	}
-	p := w.ownPost(c, "/demo/switch", url.Values{"csrf": {tok}, "as": {"member"}, "rd": {testRD}})
-	if p.Code != http.StatusSeeOther || p.Header().Get("Location") != "/demo/code" {
-		t.Fatalf("the switch: %d %q", p.Code, p.Header().Get("Location"))
+	rec := httptest.NewRecorder()
+	v.h.ServeHTTP(rec, req)
+	if v.jar != nil {
+		v.jar.SetCookies(u, rec.Result().Cookies())
 	}
-	if w.sessionsOf(adminAddr) != 0 {
-		t.Error("the administrator is still signed in after the switch")
+	if verify && rec.Code == http.StatusOK {
+		v.verified = rec.Header()
+		page := httptest.NewRecorder()
+		if v.appRefuse {
+			page.Header().Set("Location", "https://"+u.Host+startPath+"?rd="+url.QueryEscape(u.RequestURI()))
+			page.WriteHeader(http.StatusFound)
+			return page
+		}
+		page.WriteString("app " + method + " " + u.RequestURI())
+		return page
 	}
-	code := inboxCode(w.codePage(t, c))
-	if st := w.stateOf(t, c); !strings.HasPrefix(st.Email, "member.") || code == "" {
-		t.Fatalf("the switch sent the code to %q", st.Email)
+	return rec
+}
+
+// open follows an address to the page it ends at, as a browser does.
+func (v *visitor) open(raw string, hdr map[string]string) *httptest.ResponseRecorder {
+	v.t.Helper()
+	return v.follow(http.MethodGet, raw, hdr, nil)
+}
+
+func (v *visitor) follow(method, raw string, hdr map[string]string, form url.Values) *httptest.ResponseRecorder {
+	v.t.Helper()
+	v.trail = nil
+	for range 21 {
+		v.trail = append(v.trail, method+" "+raw)
+		rec := v.one(method, raw, hdr, form)
+		if rec.Code != http.StatusFound && rec.Code != http.StatusSeeOther {
+			return rec
+		}
+		from, _ := url.Parse(raw)
+		to, err := from.Parse(rec.Header().Get("Location"))
+		if err != nil {
+			v.t.Fatal(err)
+		}
+		method, raw, form = http.MethodGet, to.String(), nil
 	}
-	if v := w.ownPost(c, "/verify-code", url.Values{"code": {code}, "rd": {testRD}}); v.Code/100 != 3 || w.sessionsOf(memberAddr) != 1 {
-		t.Errorf("the member's code: %d", v.Code)
+	v.t.Fatalf("too many redirects:\n%s", strings.Join(v.trail, "\n"))
+	return nil
+}
+
+// at asserts that the visit ended on the app's page at path as address.
+func (v *visitor) at(rec *httptest.ResponseRecorder, path, address string) {
+	v.t.Helper()
+	if rec.Code != http.StatusOK || rec.Body.String() != "app GET "+path || v.verified.Get("Remote-Email") != address {
+		v.t.Fatalf("the visit ended at %d %.300q as %q:\n%s", rec.Code, rec.Body, v.verified.Get("Remote-Email"), strings.Join(v.trail, "\n"))
 	}
-	// Not signed in, the switch link shows the sign-in page with the
-	// account chosen, and sends nothing.
-	fresh := newClient(t, w.srv.Handler())
-	if rec := fresh.get("/demo/switch?as=admin", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `value="admin" data-address="admin@example.com" required checked`) || w.mail.Len() != 0 {
-		t.Errorf("the switch link signed out: %d %.400s", rec.Code, rec.Body)
+}
+
+// sidOf is the session behind the visitor's cookie at the app.
+func (w *demoWorld) sidOf(v *visitor) int64 {
+	u, _ := url.Parse(pageURL)
+	req := httptest.NewRequest(http.MethodGet, pageURL, nil)
+	for _, c := range v.jar.Cookies(u) {
+		req.AddCookie(c)
 	}
-	// Choosing the other account while signed in shows the confirmation
-	// and sends nothing.
-	if rec := w.choose(t, c, "admin"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), fmt.Sprintf(msgDemoSwitchTitle, "administrator")) || w.sessionsOf(memberAddr) != 1 || w.mail.Len() != 0 {
-		t.Errorf("choosing the other account while signed in: %d", rec.Code)
+	if x, _ := w.srv.resolveSession(withAddress(req, u.Host), w.srv.now()); x != nil {
+		return x.ID
+	}
+	return 0
+}
+
+func (w *demoWorld) sessions() int { return w.sessionsOf(adminAddr) + w.sessionsOf(memberAddr) }
+
+const (
+	authURL = "https://auth.demo.test"
+	pageURL = "https://enquiries.demo.test/list?page=2"
+	page2   = "/list?page=2"
+)
+
+// 1: a visitor who opens an app's page is given the member's session by
+// redirects alone, and lands on that page. A second page asks for nothing.
+func TestDemoVisitIsRedirectsOnly(t *testing.T) {
+	w := newDemoWorld(t)
+	v := w.visitor(t)
+	v.at(v.open(pageURL, pageLoad), page2, memberAddr)
+	if len(v.trail) != 8 || w.sessions() != 1 {
+		t.Errorf("%d sessions, %d addresses:\n%s", w.sessions(), len(v.trail), strings.Join(v.trail, "\n"))
+	}
+	if got := v.verified.Get("Remote-Roles"); got != "user" {
+		t.Errorf("the member's roles: %q", got)
+	}
+	if v.verified.Get("Remote-Assertion") == "" {
+		t.Error("no signed assertion")
+	}
+	v.at(v.open(pageURL, pageLoad), page2, memberAddr)
+	if len(v.trail) != 1 || w.sessions() != 1 {
+		t.Errorf("a second page: %d sessions, %v", w.sessions(), v.trail)
+	}
+	// The sign-in host itself, opened directly, goes to the front page.
+	d := w.visitor(t)
+	d.at(d.open(authURL+"/", pageLoad), "/", memberAddr)
+	// The deploy check's bare request is answered 200 and starts nothing.
+	before := w.sessions()
+	if rec := w.visitor(t).one(http.MethodGet, authURL+"/login", nil, nil); rec.Code != http.StatusOK || w.sessions() != before || len(rec.Result().Cookies()) != 0 ||
+		!strings.Contains(rec.Body.String(), msgDemoGoIn) {
+		t.Errorf("the deploy check: %d %.300s", rec.Code, rec.Body)
+	}
+	// A browser too old to send fetch metadata gets in as well.
+	old := w.visitor(t)
+	old.at(old.open(pageURL, nil), page2, memberAddr)
+}
+
+// 1: the session is not renewed past its longest life, and the visitor is
+// given the next one without noticing, as they are after a reset, which
+// ends every session at once.
+func TestDemoVisitorsReturnAfterAResetOrExpiry(t *testing.T) {
+	w := newDemoWorld(t)
+	v := w.visitor(t)
+	v.at(v.open(pageURL, pageLoad), page2, memberAddr)
+	later := time.Now().Add(12*time.Hour + time.Minute)
+	w.srv.now = func() time.Time { return later }
+	v.at(v.open(pageURL, pageLoad), page2, memberAddr)
+	// The reset: the same browser, a new server with an empty database.
+	w2 := newDemoWorld(t)
+	v.h = w2.srv.Handler()
+	v.at(v.open(pageURL, pageLoad), page2, memberAddr)
+	if w2.sessions() != 1 {
+		t.Errorf("%d sessions after the reset", w2.sessions())
+	}
+}
+
+// 1: a form sent after the session has gone returns the visitor to the
+// page the form was on, never to an address that takes only a POST, and
+// tells htmx to load the page again.
+func TestDemoFormAfterTheSessionHasGone(t *testing.T) {
+	w := newDemoWorld(t)
+	own := with(pageLoad, "Sec-Fetch-Site", "same-origin")
+	for referer, want := range map[string]string{
+		"https://enquiries.demo.test/new?kind=a": "/new?kind=a", "": "/", "https://evil.example/x": "/", "https://auth.demo.test/x": "/",
+	} {
+		v := w.visitor(t)
+		v.at(v.follow(http.MethodPost, "https://enquiries.demo.test/save", with(own, "Referer", referer), url.Values{"a": {"b"}}), want, memberAddr)
+	}
+	v := w.visitor(t)
+	rec := v.follow(http.MethodPost, "https://enquiries.demo.test/save", map[string]string{"HX-Request": "true", "Sec-Fetch-Mode": "cors"}, url.Values{"a": {"b"}})
+	if rec.Code != http.StatusUnauthorized || rec.Header().Get("HX-Refresh") != "true" {
+		t.Errorf("htmx is told %d %v", rec.Code, rec.Header())
+	}
+	// With a session, the form goes through.
+	v.open(pageURL, pageLoad)
+	if rec := v.one(http.MethodPost, "https://enquiries.demo.test/save", own, url.Values{"a": {"b"}}); rec.Code != http.StatusOK || rec.Body.String() != "app POST /save" {
+		t.Errorf("a form with a session: %d %q", rec.Code, rec.Body)
+	}
+}
+
+// 2: a browser that keeps no cookies is told so after one try, and no
+// session is made for it.
+func TestDemoWithoutCookies(t *testing.T) {
+	w := newDemoWorld(t)
+	v := w.visitor(t)
+	v.jar = nil
+	rec := v.open(pageURL, pageLoad)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), msgDemoCookiesTitle) || len(v.trail) != 5 {
+		t.Errorf("%d %.300q after\n%s", rec.Code, rec.Body, strings.Join(v.trail, "\n"))
+	}
+	if w.sessions() != 0 {
+		t.Errorf("%d sessions for a browser with no cookies", w.sessions())
+	}
+}
+
+// sessionless is a cookie jar that drops the sign-in host's session.
+type sessionless struct{ http.CookieJar }
+
+func (j sessionless) SetCookies(u *url.URL, cs []*http.Cookie) {
+	var kept []*http.Cookie
+	for _, c := range cs {
+		if !strings.Contains(c.Name, session.SessionCookie) {
+			kept = append(kept, c)
+		}
+	}
+	j.CookieJar.SetCookies(u, kept)
+}
+
+// 2: a browser that drops the session is stopped after one, and each press
+// of the page's button is one more try. An app that refuses the session is
+// stopped before the browser gives up.
+func TestDemoStopsGoingRound(t *testing.T) {
+	w := newDemoWorld(t)
+	v := w.visitor(t)
+	v.jar = sessionless{v.jar}
+	for try := 1; try <= 3; try++ {
+		rec := v.open(pageURL, pageLoad)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), msgDemoStoppedTitle) || w.sessions() != try {
+			t.Fatalf("try %d: %d %.200q, %d sessions, after\n%s", try, rec.Code, rec.Body, w.sessions(), strings.Join(v.trail, "\n"))
+		}
+	}
+	r := w.visitor(t)
+	r.appRefuse = true
+	before := w.sessions()
+	rec := r.open(pageURL, pageLoad)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), msgDemoStoppedTitle) || w.sessions() != before+1 {
+		t.Errorf("an app that refuses: %d, %d sessions more", rec.Code, w.sessions()-before)
+	}
+}
+
+// 6: HEAD, prefetches, frames, images and scripts start no session and set
+// no cookie.
+func TestDemoOnlyAPageLoadStartsASession(t *testing.T) {
+	w := newDemoWorld(t)
+	trying := func() *visitor {
+		v := w.visitor(t)
+		v.one(http.MethodGet, authURL+"/login", pageLoad, nil)
+		return v
+	}
+	for name, hdr := range map[string]map[string]string{
+		"a prefetch":          with(pageLoad, "Sec-Purpose", "prefetch"),
+		"a prerender":         with(pageLoad, "Sec-Purpose", "prefetch;prerender"),
+		"an old prefetch":     {"Purpose": "prefetch"},
+		"Firefox's prefetch":  {"X-Moz": "prefetch"},
+		"Safari's preview":    {"X-Purpose": "preview"},
+		"an image":            {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "image"},
+		"a frame":             with(pageLoad, "Sec-Fetch-Dest", "iframe"),
+		"a script's own call": {"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"},
+	} {
+		for _, p := range []string{"/login", "/demo/enter", "/demo/switch?as=admin"} {
+			if rec := trying().one(http.MethodGet, authURL+p, hdr, nil); rec.Code < 400 || len(rec.Result().Cookies()) != 0 {
+				t.Errorf("%s of %s: %d %v", name, p, rec.Code, rec.Result().Cookies())
+			}
+		}
+	}
+	for _, p := range []string{"/login", "/demo/enter", "/demo/switch?as=admin"} {
+		if rec := trying().one(http.MethodHead, authURL+p, with(pageLoad, "Sec-Fetch-Site", "same-site"), nil); rec.Code != http.StatusOK || len(rec.Result().Cookies()) != 0 {
+			t.Errorf("HEAD %s: %d %v", p, rec.Code, rec.Result().Cookies())
+		}
+	}
+	if w.sessions() != 0 {
+		t.Errorf("%d sessions", w.sessions())
+	}
+}
+
+// 3: one press on an app's own link switches account and back, and returns
+// to the page.
+func TestDemoSwitchIsOnePress(t *testing.T) {
+	w := newDemoWorld(t)
+	v := w.visitor(t)
+	v.open(pageURL, pageLoad)
+	press := with(pageLoad, "Sec-Fetch-Site", "same-site")
+	link := authURL + "/demo/switch?rd=" + url.QueryEscape(pageURL) + "&as="
+	v.at(v.open(link+"admin", press), page2, adminAddr)
+	if got := v.verified.Get("Remote-Roles"); got != "admin,user" {
+		t.Errorf("the administrator's roles: %q", got)
+	}
+	if w.sessionsOf(memberAddr) != 0 || w.sessionsOf(adminAddr) != 1 {
+		t.Errorf("sessions: %d member, %d administrator", w.sessionsOf(memberAddr), w.sessionsOf(adminAddr))
+	}
+	v.at(v.open(link+"member", press), page2, memberAddr)
+	if w.sessionsOf(memberAddr) != 1 || w.sessionsOf(adminAddr) != 0 {
+		t.Errorf("sessions after going back: %d member, %d administrator", w.sessionsOf(memberAddr), w.sessionsOf(adminAddr))
+	}
+	// A visitor whose session has expired switches with the same press.
+	n := w.visitor(t)
+	n.at(n.open(link+"admin", press), page2, adminAddr)
+	// The member at an administrator's page is offered the switch there.
+	m := w.visitor(t)
+	rec := m.open("https://enquiries.demo.test/admin", pageLoad)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `href="https://auth.demo.test/demo/switch?as=admin&amp;rd=https%3A%2F%2Fenquiries.demo.test%2Fadmin"`) {
+		t.Fatalf("the member at the administrator's page: %d %.1200s", rec.Code, rec.Body)
+	}
+	m.at(m.open(authURL+"/demo/switch?as=admin&rd=https%3A%2F%2Fenquiries.demo.test%2Fadmin", with(pageLoad, "Sec-Fetch-Site", "same-origin")), "/admin", adminAddr)
+}
+
+// 3: nothing but that press, or the button of the gateway's own page,
+// switches: not another site, not a browser that does not say where the
+// request came from, and not a post without the form token.
+func TestDemoSwitchNeedsAPress(t *testing.T) {
+	w := newDemoWorld(t)
+	v := w.visitor(t)
+	v.open(pageURL, pageLoad)
+	unmoved := func(what string) {
+		t.Helper()
+		if w.sessionsOf(memberAddr) != 1 || w.sessionsOf(adminAddr) != 0 {
+			t.Fatalf("%s switched the visitor", what)
+		}
+	}
+	for name, hdr := range map[string]map[string]string{
+		"another site":          with(pageLoad, "Sec-Fetch-Site", "cross-site"),
+		"a typed address":       pageLoad,
+		"a browser that is old": nil,
+		"half the metadata":     {"Sec-Fetch-Site": "same-site"},
+	} {
+		rec := v.one(http.MethodGet, authURL+"/demo/switch?as=admin&rd="+url.QueryEscape(pageURL), hdr, nil)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `name="as" value="admin"`) || !strings.Contains(rec.Body.String(), fmt.Sprintf(msgDemoSwitchStay, memberAddr)) {
+			t.Errorf("%s is shown %d %.300s", name, rec.Code, rec.Body)
+		}
+		unmoved(name)
+	}
+	tok := formValue(v.one(http.MethodGet, authURL+"/demo/switch?as=admin", pageLoad, nil).Body.String(), "csrf")
+	form := func(kv ...string) url.Values {
+		f := url.Values{"csrf": {tok}, "as": {"admin"}, "rd": {pageURL}}
+		for i := 0; i < len(kv); i += 2 {
+			f[kv[i]] = strings.Split(kv[i+1], "|")
+		}
+		return f
+	}
+	own := map[string]string{"Origin": authURL, "Sec-Fetch-Site": "same-origin"}
+	for name, tc := range map[string]struct {
+		hdr  map[string]string
+		form url.Values
+		want int
+	}{
+		"another site":          {map[string]string{"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"}, form(), 403},
+		"another site, old":     {map[string]string{"Origin": "https://evil.example"}, form(), 403},
+		"a look-alike":          {map[string]string{"Origin": "https://auth.demo.test.evil.example"}, form(), 403},
+		"a sibling's page":      {map[string]string{"Origin": "https://enquiries.demo.test", "Sec-Fetch-Site": "same-site"}, form(), 403},
+		"no origin, cross-site": {map[string]string{"Origin": "null", "Sec-Fetch-Site": "cross-site"}, form(), 403},
+		"no form token":         {own, form("csrf", ""), 403},
+		"a forged token":        {own, form("csrf", "forged"), 403},
+		"no such account":       {own, form("as", "owner"), 400},
+		"an address":            {own, form("as", adminAddr), 400},
+		"two accounts":          {own, form("as", "admin|member"), 400},
+		"two destinations":      {own, form("rd", testRD+"|https://evil.example/"), 400},
+	} {
+		if rec := v.one(http.MethodPost, authURL+"/demo/switch", tc.hdr, tc.form); rec.Code != tc.want {
+			t.Errorf("%s: %d, want %d", name, rec.Code, tc.want)
+		}
+		unmoved(name)
+	}
+	press := with(pageLoad, "Sec-Fetch-Site", "same-site")
+	for _, q := range []string{"as=owner", "as=", "", "as=member&as=admin", "as=admin&x=1", "as=Admin", "as=admin@example.com", "rd=" + url.QueryEscape(testRD), "as=admin&rd=a&rd=b"} {
+		if rec := v.one(http.MethodGet, authURL+"/demo/switch?"+q, press, nil); rec.Code != http.StatusBadRequest {
+			t.Errorf("/demo/switch?%s: %d", q, rec.Code)
+		}
+		unmoved(q)
+	}
+	v.at(v.follow(http.MethodPost, authURL+"/demo/switch", own, form()), page2, adminAddr)
+}
+
+// 4: signing out ends on a page that says so, on either host, and the
+// visitor is signed in again only by its link. Another site cannot sign
+// anyone out.
+func TestDemoSignOutStays(t *testing.T) {
+	w := newDemoWorld(t)
+	v := w.visitor(t)
+	own := map[string]string{"Origin": authURL, "Sec-Fetch-Site": "same-origin"}
+	foreign := map[string]string{"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"}
+	v.open(pageURL, pageLoad)
+	for _, host := range []string{authURL, "https://enquiries.demo.test"} {
+		if rec := v.one(http.MethodPost, host+signOutPath, foreign, url.Values{}); rec.Code != http.StatusForbidden || w.sessions() != 1 {
+			t.Fatalf("another site's sign-out at %s: %d", host, rec.Code)
+		}
+	}
+	rec := v.follow(http.MethodPost, authURL+signOutPath, own, url.Values{"rd": {pageURL}})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), msgDemoSignedOutTitle) || w.sessions() != 0 ||
+		!strings.Contains(rec.Body.String(), `href="`+authURL+`/login?rd=`+url.QueryEscape(pageURL)+`"`) {
+		t.Fatalf("after a sign-out: %d, %d sessions, %.600s\n%s", rec.Code, w.sessions(), rec.Body, strings.Join(v.trail, "\n"))
+	}
+	v.at(v.open(authURL+"/login?rd="+url.QueryEscape(pageURL), with(pageLoad, "Sec-Fetch-Site", "same-origin")), page2, memberAddr)
+	// The app's own sign-out answers on the app's host.
+	rec = v.one(http.MethodPost, "https://enquiries.demo.test"+signOutPath, map[string]string{"Origin": "https://enquiries.demo.test", "Sec-Fetch-Site": "same-origin"}, url.Values{})
+	if rec.Code != http.StatusOK || w.sessions() != 0 || !strings.Contains(rec.Body.String(), `href="`+authURL+`/login">`+msgDemoGoBackIn+"<") ||
+		!strings.Contains(rec.Body.String(), msgDemoSignedOutTitle) {
+		t.Fatalf("an app's sign-out: %d, %d sessions, %.600s", rec.Code, w.sessions(), rec.Body)
+	}
+	v.at(v.open(authURL+"/login", with(pageLoad, "Sec-Fetch-Site", "same-site")), "/", memberAddr)
+}
+
+// 7: no destination outside the demonstration's own domain is followed.
+func TestDemoNoOpenRedirect(t *testing.T) {
+	w := newDemoWorld(t)
+	press := with(pageLoad, "Sec-Fetch-Site", "same-site")
+	for _, rd := range []string{"https://evil.example/", "//evil.example", "https://demo.test.evil.example/", "https://evildemo.test/", "javascript:alert(1)",
+		"http://enquiries.demo.test/", "https://enquiries.demo.test@evil.example/", "https://other.demo.test/", "\\\\evil.example"} {
+		for _, p := range []string{"/login?rd=", "/demo/enter?rd=", "/demo/switch?as=admin&rd=", "/demo/signed-out?rd="} {
+			v := w.visitor(t)
+			v.one(http.MethodGet, authURL+"/login", pageLoad, nil)
+			for next, i := authURL+p+url.QueryEscape(rd), 0; i < 12; i++ {
+				rec := v.one(http.MethodGet, next, press, nil)
+				if strings.Contains(rec.Body.String(), `href="`+rd) {
+					t.Errorf("%s%s: a link to it", p, rd)
+				}
+				loc := rec.Header().Get("Location")
+				if loc == "" {
+					break
+				}
+				u, err := url.Parse(loc)
+				if err != nil || (u.Host != "auth.demo.test" && u.Host != "enquiries.demo.test") {
+					t.Errorf("%s%s goes to %q", p, rd, loc)
+					break
+				}
+				next = loc
+			}
+		}
+	}
+}
+
+// 7: only the two shared accounts can ever hold a session.
+func TestDemoOnlyTheTwoAccounts(t *testing.T) {
+	w := newDemoWorld(t)
+	for _, a := range []string{"someone@example.com", "Admin@example.com", "x@demo.example.invalid", ""} {
+		if err := w.srv.startSession(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil), session.Identity{Email: a}, time.Hour, w.srv.now()); err == nil {
+			t.Errorf("%q was given a session", a)
+		}
+	}
+	if rec := httptest.NewRecorder(); w.srv.demoAccountFor(rec, &session.State{Email: memberAddr}) || rec.Code != http.StatusNotFound {
+		t.Error("an emailed code would sign someone in")
+	}
+}
+
+// 6: one address is refused past its share while its neighbours and other
+// networks get in, and a hospital's visitors behind one address all do.
+func TestDemoEntriesAreLimited(t *testing.T) {
+	w := newDemoWorld(t)
+	enter := func(ip string) int {
+		v := w.visitor(t)
+		v.ip = ip
+		return v.open(pageURL, pageLoad).Code
+	}
+	for i := range demoEntriesPerClient {
+		if code := enter("192.0.2.7"); code != http.StatusOK {
+			t.Fatalf("visitor %d behind one address: %d", i+1, code)
+		}
+	}
+	if code := enter("192.0.2.7"); code != http.StatusTooManyRequests {
+		t.Errorf("past the address's share: %d", code)
+	}
+	for _, ip := range []string{"192.0.2.8", "2001:db8::1"} {
+		if code := enter(ip); code != http.StatusOK {
+			t.Errorf("a visitor at %s: %d", ip, code)
+		}
+	}
+	// One IPv6 /48 has a network's share, however many /56s it uses.
+	in := 0
+	for i := range demoEntriesPerNetwork + 100 {
+		if enter(fmt.Sprintf("2001:db8:ab:%02x00::1", i%256)) == http.StatusOK {
+			in++
+		}
+	}
+	if in != demoEntriesPerNetwork {
+		t.Errorf("one /48 started %d sessions, not %d", in, demoEntriesPerNetwork)
+	}
+}
+
+// 6: a browser that keeps its session but drops each app's cookie cannot
+// make the database grow: the session ends at demoMaxAddresses.
+func TestDemoAppCookiesAreBounded(t *testing.T) {
+	w := newDemoWorld(t)
+	v := w.visitor(t)
+	v.open(pageURL, pageLoad)
+	most := 0
+	w.srv.demo.rounds = ratelimit.New(1000, time.Minute)
+	for range 200 {
+		v.open("https://enquiries.demo.test/_backbar/start?rd=%2F", pageLoad)
+		u, _ := url.Parse("https://enquiries.demo.test/")
+		v.jar.SetCookies(u, []*http.Cookie{{Name: session.SessionCookie, MaxAge: -1, Path: "/", Secure: true}})
+		w.srv.live.mu.RLock()
+		most = max(most, len(w.srv.live.addrs))
+		w.srv.live.mu.RUnlock()
+	}
+	if most < demoMaxAddresses || most > demoMaxAddresses+1 || w.sessions() > 1 {
+		t.Errorf("at most %d app cookies, %d sessions", most, w.sessions())
+	}
+}
+
+// 6: ten thousand visits by robots, from many networks: half keep no
+// cookies, half keep them. The sessions stay within their number, the
+// database and memory within bounds, and a person who reads on meanwhile
+// keeps the session they began with. The visits are an hour's.
+func TestDemoTenThousandRobots(t *testing.T) {
+	w := newDemoWorld(t)
+	person := w.visitor(t)
+	person.at(person.open(pageURL, pageLoad), page2, memberAddr)
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	refused, base, mine := 0, time.Now(), w.sidOf(person)
+	for i := range 10000 {
+		now := base.Add(time.Duration(i) * 360 * time.Millisecond)
+		w.srv.now = func() time.Time { return now }
+		if i%200 == 0 {
+			person.at(person.open(pageURL, pageLoad), page2, memberAddr)
+		}
+		v := w.visitor(t)
+		v.ip = fmt.Sprintf("10.%d.%d.%d", i%40, i%7, i%200)
+		if i%2 == 0 {
+			v.jar = nil
+		}
+		if rec := v.open(pageURL, nil); rec.Code != http.StatusOK {
+			refused++
+		}
+	}
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if n := w.sessions(); n > demoMaxSessions || n < demoMaxSessions/2 {
+		t.Errorf("%d sessions are kept, the most is %d", n, demoMaxSessions)
+	}
+	var size int64
+	path, _ := testDBPaths.Load(w.srv)
+	for _, suffix := range []string{"", "-wal"} {
+		if fi, err := os.Stat(path.(string) + suffix); err == nil {
+			size += fi.Size()
+		}
+	}
+	grown := int64(after.HeapAlloc) - int64(before.HeapAlloc)
+	t.Logf("%d refused, %d sessions, database %d KiB, heap grown by %d KiB", refused, w.sessions(), size>>10, grown>>10)
+	if size == 0 || size > 32<<20 {
+		t.Errorf("the database is %d bytes", size)
+	}
+	if grown > 32<<20 {
+		t.Errorf("the heap grew by %d bytes", grown)
+	}
+	person.at(person.open(pageURL, pageLoad), page2, memberAddr)
+	if got := w.sidOf(person); got != mine {
+		t.Errorf("the reader's session is %d, and was %d", got, mine)
 	}
 }
 
@@ -509,27 +720,6 @@ func formValue(page, name string) string {
 	}
 	rest := page[i+len(`name="`+name+`" value="`):]
 	return rest[:strings.Index(rest, `"`)]
-}
-
-// /demo/send and the code's POSTs refuse another origin and a missing
-// form token.
-func TestDemoSendIsSameOriginWithTheFormToken(t *testing.T) {
-	w := newDemoWorld(t)
-	c := newClient(t, w.srv.Handler())
-	c.get("/login", nil)
-	if rec := w.ownPost(c, "/demo/send", url.Values{"as": {"admin"}}); rec.Code != http.StatusForbidden || w.mail.Len() != 0 {
-		t.Errorf("no form token: %d", rec.Code)
-	}
-	if rec := w.ownPost(c, "/demo/send", url.Values{"as": {"admin"}, "csrf": {"forged"}}); rec.Code != http.StatusForbidden || w.mail.Len() != 0 {
-		t.Errorf("a forged form token: %d", rec.Code)
-	}
-	req := httptest.NewRequest(http.MethodPost, "/demo/send", strings.NewReader(url.Values{"as": {"admin"}, "csrf": {demoCSRF(c)}}.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Origin", "https://evil.example")
-	req.Header.Set("Sec-Fetch-Site", "cross-site")
-	if rec := c.do(req); rec.Code != http.StatusForbidden || w.mail.Len() != 0 {
-		t.Errorf("another origin: %d", rec.Code)
-	}
 }
 
 // 5: Your sessions is closed, and "Sign out on every device" signs out this
@@ -581,13 +771,14 @@ func TestDemoClosedRoutes(t *testing.T) {
 		"/account/delete", "/totp", "/totp/setup", "/totp/setup/confirm",
 		"/admin", "/admin/", "/admin/people", "/admin/apps", "/visit",
 		"/sessions", "/sessions/end-one", "/sessions/end-others",
-		"/demo/start", "/demo/frame.js",
+		"/verify-code", "/resend-code", "/code.js", "/pow-worker.js",
+		"/demo/start", "/demo/frame.js", "/demo/panel.js", "/demo/send", "/demo/code",
 	})
 	decided := map[string]bool{}
-	for _, p := range []string{"GET /verify", "GET /login", "POST /verify-code", "POST /resend-code", "GET /code.js", "GET /pow-worker.js",
+	for _, p := range []string{"GET /verify", "GET /login",
 		"GET /account/session", "GET /healthz", "GET /features", "/smoke-session", "GET /denied", "GET /welcome", "GET " + signedInPath,
 		"GET /logo.img", "GET /favicon.ico", "GET /icon/{version}/icon.svg", "/",
-		"GET /demo/panel.js", "POST /demo/send", "GET /demo/switch", "POST /demo/switch", "GET /demo/code"} {
+		"GET /demo/enter", "GET /demo/signed-out", "GET /demo/switch", "POST /demo/switch"} {
 		decided[p] = true
 	}
 	for _, p := range registeredRoutes(t) {
@@ -651,8 +842,8 @@ func registeredRoutes(t *testing.T) []string {
 	return out
 }
 
-// 7: no page of the demonstration build may be framed, the script is
-// panel.js alone by integrity, and nothing listens for or posts a message.
+// 7: no page of the demonstration build may be framed, and its own pages
+// run no script.
 func TestDemoFraming(t *testing.T) {
 	w := newDemoWorld(t)
 	c := newClient(t, w.srv.Handler())
@@ -673,261 +864,17 @@ func TestDemoFraming(t *testing.T) {
 		if rec.Header().Get("X-Frame-Options") != "DENY" || !strings.Contains(csp, "frame-ancestors 'none'") || strings.Count(csp, "frame-ancestors") != 1 {
 			t.Errorf("%s %s may be framed: %q %q", method, path, rec.Header().Get("X-Frame-Options"), csp)
 		}
-		if i := strings.Index(csp, "script-src"); i >= 0 && strings.Contains(strings.SplitN(csp[i:], ";", 2)[0], "'unsafe-inline'") {
-			t.Errorf("%s %s allows inline script", method, path)
-		}
-	}
-	// The sign-in and code pages load panel.js by integrity.
-	ac := newClient(t, w.srv.Handler())
-	for name, page := range map[string]*httptest.ResponseRecorder{"sign-in": ac.get("/login", nil)} {
-		if !strings.Contains(html.UnescapeString(page.Body.String()), `src="/demo/panel.js" integrity="`+demoPanelSRI+`"`) ||
-			!strings.Contains(page.Header().Get("Content-Security-Policy"), w.srv.publicOrigin()+"/demo/panel.js") {
-			t.Errorf("the %s page's script: %.300s", name, page.Header().Get("Content-Security-Policy"))
+		if strings.HasPrefix(path, "/demo/") && strings.Contains(csp, "script-src") {
+			t.Errorf("%s %s allows a script", method, path)
 		}
 	}
 	files, _ := fs.Glob(demoTemplatesFS, "templates_demo/*.html")
 	for _, f := range files {
 		b, _ := fs.ReadFile(demoTemplatesFS, f)
-		for _, bad := range []string{"_top", "_parent", "window.top", "<iframe", "postMessage"} {
+		for _, bad := range []string{"_top", "_parent", "<script", "<iframe"} {
 			if bytes.Contains(b, []byte(bad)) {
 				t.Errorf("%s holds %q", f, bad)
 			}
-		}
-	}
-	js := string(demoPanelJS)
-	for _, bad := range []string{"window.top", "window.parent", "postMessage", "\"message\"", "location", "document.cookie", "fetch(", "XMLHttpRequest", "innerHTML", "eval(", "localStorage", "sessionStorage"} {
-		if strings.Contains(js, bad) {
-			t.Errorf("panel.js holds %q", bad)
-		}
-	}
-	if pj := c.get("/demo/panel.js", nil); pj.Code != http.StatusOK || !strings.HasPrefix(pj.Header().Get("Content-Type"), "text/javascript") || pj.Body.String() != js {
-		t.Errorf("/demo/panel.js: %d %q", pj.Code, pj.Header().Get("Content-Type"))
-	}
-}
-
-// The code page loads code.js, its proof of work and panel.js, and its
-// code button works without either script.
-func TestDemoCodePageScripts(t *testing.T) {
-	w := newDemoWorld(t)
-	c := newClient(t, w.srv.Handler())
-	w.choose(t, c, "member")
-	rec := c.get("/demo/code", nil)
-	csp := rec.Header().Get("Content-Security-Policy")
-	for _, s := range []string{"/code.js", "/demo/panel.js"} {
-		if !strings.Contains(csp, w.srv.publicOrigin()+s) {
-			t.Errorf("the code page's script-src lacks %s: %q", s, csp)
-		}
-	}
-	page := rec.Body.String()
-	code := inboxCode(page)
-	if !strings.Contains(page, `<button type="submit" class="demo-code" name="code" value="`+code+`"`) ||
-		!strings.Contains(page, `aria-label="`+html.EscapeString(fmt.Sprintf(msgDemoInboxButton, code))+`"`) {
-		t.Errorf("the code's button: %.2000s", page)
-	}
-	if !strings.Contains(page, `id="code-form"`) || !strings.Contains(page, html.EscapeString(msgDemoInboxHint)) {
-		t.Error("the code page lacks the code form or the hint")
-	}
-}
-
-// The panel shows only the message carrying the live code: after a resend,
-// the new code, even if the old message arrives late; while no message has
-// arrived, the empty inbox.
-func TestDemoPanelShowsTheLiveCode(t *testing.T) {
-	w := newDemoWorld(t)
-	w.srv.cfg.OTPResendCooldown = time.Minute
-	c := newClient(t, w.srv.Handler())
-	w.choose(t, c, "admin")
-	first := inboxCode(w.codePage(t, c))
-	later := w.srv.now().Add(2 * time.Minute)
-	w.srv.now = func() time.Time { return later }
-	rec := w.ownPost(c, "/resend-code", url.Values{"rd": {testRD}})
-	second := inboxCode(rec.Body.String())
-	if rec.Code != http.StatusOK || second == "" || second == first {
-		t.Fatalf("after a resend: %d, %q then %q", rec.Code, first, second)
-	}
-	// The replaced code's message, arriving after the live one's, is not shown.
-	st := w.stateOf(t, c)
-	if err := w.mail.Send(context.Background(), email.Message{To: st.Email, Subject: "Late", Text: first, OTPCode: first}); err != nil {
-		t.Fatal(err)
-	}
-	if got := inboxCode(w.codePage(t, c)); got != second {
-		t.Errorf("after the old message arrived late the panel shows %q, want the live code %q", got, second)
-	}
-	// An open delivery with no message shows the empty inbox.
-	w.mail.Close(st.Email)
-	addr, nonce, err := w.mail.Open(demo.Accounts[0], demo.Client{Visitor: "test", Network: "test"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	empty := newClient(t, w.srv.Handler())
-	set := httptest.NewRecorder()
-	w.srv.sessions.SetState(set, session.State{Email: addr, Redirect: testRD, Handoff: nonce}, w.srv.cfg.OTPTTL, w.srv.now())
-	for _, ck := range set.Result().Cookies() {
-		empty.cookies[ck.Name] = ck
-	}
-	start := time.Now()
-	page := w.codePage(t, empty)
-	if inboxCode(page) != "" || !strings.Contains(page, msgDemoInboxEmpty) || time.Since(start) > 5*time.Second {
-		t.Errorf("an empty inbox: %.1500s", page)
-	}
-}
-
-// 2: the per-address limits count one sign-in, so many sign-ins as one
-// shared account are never locked out by them; the per-client limits still
-// bound one client.
-func TestDemoCodeLimitsHold(t *testing.T) {
-	w := newDemoWorld(t)
-	// More sign-ins as admin than one address may be sent in an hour (12)
-	// or a day (20), from one client, all succeed.
-	n := w.srv.cfg.RateLimitPerEmailDaily.Count + 5
-	if n < 25 {
-		n = 25
-	}
-	for i := range n {
-		c := newClient(t, w.srv.Handler())
-		w.signIn(t, c, "admin")
-		if i == 0 && w.sessionsOf(adminAddr) != 1 {
-			t.Fatal("no session")
-		}
-	}
-	if w.sessionsOf(adminAddr) != n {
-		t.Errorf("%d sign-ins, %d sessions", n, w.sessionsOf(adminAddr))
-	}
-	// One client sends at most the per-client number of codes; past it,
-	// the requests are refused.
-	c := newClient(t, w.srv.Handler())
-	c.get("/login", nil)
-	refused := false
-	for range 200 {
-		rec := w.ownPost(c, "/demo/send", url.Values{"csrf": {demoCSRF(c)}, "as": {"member"}})
-		if rec.Code == http.StatusTooManyRequests {
-			refused = true
-			break
-		}
-	}
-	if !refused {
-		t.Error("one client was never refused")
-	}
-}
-
-// Each delivery keeps /request's limits: wrong codes are counted and, past
-// OTP_MAX_ATTEMPTS, the right one is refused as well.
-func TestDemoWrongCodeLimit(t *testing.T) {
-	w := newDemoWorld(t)
-	w.srv.cfg.OTPMaxAttempts = 3
-	c := newClient(t, w.srv.Handler())
-	w.choose(t, c, "admin")
-	code := inboxCode(w.codePage(t, c))
-	wrong := "000000"
-	if wrong == code {
-		wrong = "111111"
-	}
-	for range w.srv.cfg.OTPMaxAttempts {
-		w.ownPost(c, "/verify-code", url.Values{"code": {wrong}, "rd": {testRD}})
-	}
-	w.ownPost(c, "/verify-code", url.Values{"code": {code}, "rd": {testRD}})
-	if w.sessionsOf(adminAddr) != 0 {
-		t.Fatal("the right code started a session after the attempts ran out")
-	}
-}
-
-// "Send a new code" waits out the cooldown; after it, the new code
-// replaces the old one.
-func TestDemoResendCooldown(t *testing.T) {
-	w := newDemoWorld(t)
-	w.srv.cfg.OTPResendCooldown = time.Minute
-	c := newClient(t, w.srv.Handler())
-	w.choose(t, c, "admin")
-	st := w.stateOf(t, c)
-	first := inboxCode(w.codePage(t, c))
-	h1, _, _ := w.st.DemoCodeHash(context.Background(), st.Email, w.srv.now())
-	w.ownPost(c, "/resend-code", url.Values{"rd": {testRD}})
-	if h, _, _ := w.st.DemoCodeHash(context.Background(), st.Email, w.srv.now()); h != h1 {
-		t.Fatal("a resend within the cooldown sent a code")
-	}
-	later := w.srv.now().Add(w.srv.cfg.OTPResendCooldown + time.Second)
-	w.srv.now = func() time.Time { return later }
-	second := inboxCode(w.ownPost(c, "/resend-code", url.Values{"rd": {testRD}}).Body.String())
-	if second == "" || second == first {
-		t.Fatalf("the resend after the cooldown: %q (first %q)", second, first)
-	}
-	w.ownPost(c, "/verify-code", url.Values{"code": {first}, "rd": {testRD}})
-	if w.sessionsOf(adminAddr) != 0 {
-		t.Fatal("the replaced code still signs in")
-	}
-	if rec := w.ownPost(c, "/verify-code", url.Values{"code": {second}, "rd": {testRD}}); rec.Code/100 != 3 {
-		t.Errorf("the new code: %d", rec.Code)
-	}
-}
-
-// The code, and its delivery, last OTP_TTL and no longer.
-func TestDemoCodeExpires(t *testing.T) {
-	w := newDemoWorld(t)
-	c := newClient(t, w.srv.Handler())
-	w.choose(t, c, "admin")
-	code := inboxCode(w.codePage(t, c))
-	later := w.srv.now().Add(w.srv.cfg.OTPTTL + time.Second)
-	w.srv.now = func() time.Time { return later }
-	w.ownPost(c, "/verify-code", url.Values{"code": {code}, "rd": {testRD}})
-	if w.sessionsOf(adminAddr) != 0 {
-		t.Error("an expired code signed in")
-	}
-	if w.mail.Len() != 0 {
-		t.Error("an expired delivery is still open")
-	}
-}
-
-// A delivery closed or forgotten (a restart) signs nobody in, though its
-// code is right; the visitor is told to choose again.
-func TestDemoClosedDeliverySignsNobodyIn(t *testing.T) {
-	w := newDemoWorld(t)
-	c := newClient(t, w.srv.Handler())
-	w.choose(t, c, "admin")
-	code := inboxCode(w.codePage(t, c))
-	w.mail.Close(w.stateOf(t, c).Email)
-	if rec := c.get("/demo/code", nil); rec.Code != http.StatusGone || !strings.Contains(rec.Body.String(), msgDemoSignInGoneTitle) {
-		t.Errorf("the code page of a closed delivery: %d", rec.Code)
-	}
-	if rec := w.ownPost(c, "/verify-code", url.Values{"code": {code}, "rd": {testRD}}); rec.Code != http.StatusGone || w.sessionsOf(adminAddr) != 0 {
-		t.Errorf("a closed delivery's code: %d", rec.Code)
-	}
-}
-
-// The verification itself refuses a delivery that is not open, even past
-// the route's guard.
-func TestDemoAccountForNeedsAnOpenDelivery(t *testing.T) {
-	w := newDemoWorld(t)
-	addr, nonce, _ := w.mail.Open(demo.Accounts[1], demo.Client{Visitor: "test", Network: "test"})
-	for _, st := range []session.State{
-		{Email: addr, Handoff: "wrong"}, {Email: addr}, {Email: memberAddr, Handoff: nonce}, {Email: "someone@example.org"},
-	} {
-		rec := httptest.NewRecorder()
-		if w.srv.demoAccountFor(rec, &st) || rec.Code != http.StatusGone {
-			t.Errorf("%+v was accepted", st)
-		}
-	}
-	st := session.State{Email: addr, Handoff: nonce}
-	if !w.srv.demoAccountFor(httptest.NewRecorder(), &st) || st.Email != memberAddr {
-		t.Fatalf("an open delivery: %+v", st)
-	}
-	if _, open := w.mail.Account(addr, nonce); open {
-		t.Error("the delivery is still open")
-	}
-}
-
-// No session ever carries a throwaway delivery's address.
-func TestDemoNoSessionForADelivery(t *testing.T) {
-	w := newDemoWorld(t)
-	ctx := context.Background()
-	for _, a := range []string{adminAddr, memberAddr} {
-		if err := w.srv.demoSignInAllowed(ctx, a); err != nil {
-			t.Errorf("%s: %v", a, err)
-		}
-	}
-	addr, _, _ := w.mail.Open(demo.Accounts[0], demo.Client{Visitor: "test", Network: "test"})
-	for _, a := range []string{addr, strings.ToUpper(addr), "x@demo.example.invalid"} {
-		if err := w.srv.demoSignInAllowed(ctx, a); err == nil {
-			t.Errorf("%q may sign in", a)
 		}
 	}
 }
@@ -943,249 +890,16 @@ func TestDemoRoleMapIsChecked(t *testing.T) {
 		"an account with none": "admin\tcanteen\tadmin\n",
 		"the old personas":     "volunteer\tcanteen\tuser\nadmin\tcanteen\tadmin\nmember\tcanteen\tuser\n",
 	} {
-		w := newDemoWorldWith(t, 5, nil)
 		dir := t.TempDir()
 		manifest := filepath.Join(dir, "app-roles.tsv")
 		os.WriteFile(manifest, []byte(testAppRoles+"canteen\temergency\tEmergency\tcanteen.{$DOMAIN}\n@card-role\tcanteen\temergency\n"), 0o600)
 		srv, _ := testServerNoStaff(t, func(c *config.Config) { c.AppRolesFile = manifest; c.AdminEmails = nil })
-		srv.sender = w.mail
 		path := filepath.Join(dir, "roles.tsv")
 		os.WriteFile(path, []byte(m), 0o600)
 		srv.cfg.DemoPersonaRolesFile = path
 		if err := srv.StartDemo(srv.store.(*store.SQLite)); err == nil {
 			t.Errorf("%s: the role map was accepted", name)
 		}
-	}
-	// A server whose sender is not the mailbox does not start.
-	srv, _ := testServerNoStaff(t, nil)
-	if err := srv.StartDemo(srv.store.(*store.SQLite)); err == nil {
-		t.Error("a demonstration started with another mail transport")
-	}
-}
-
-// A full mailbox refuses a new sign-in with a plain message.
-func TestDemoMailboxFull(t *testing.T) {
-	w := newDemoWorldWith(t, 2, nil)
-	for range 2 {
-		w.choose(t, newClient(t, w.srv.Handler()), "member")
-	}
-	rec := w.choose(t, newClient(t, w.srv.Handler()), "member")
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), msgDemoFullTitle) {
-		t.Errorf("a full mailbox: %d %.300s", rec.Code, rec.Body)
-	}
-}
-
-// A delivery's address never reaches the log; the shared accounts' do.
-func TestDemoRedactsDeliveries(t *testing.T) {
-	addr := "admin.abcdefghijklmnop@demo.example.invalid"
-	if got := logValue(addr); strings.Contains(got, "abcdefghijklmnop") {
-		t.Errorf("logValue(%q) = %q", addr, got)
-	}
-	if got := logValue(adminAddr); got != adminAddr {
-		t.Errorf("logValue(%q) = %q", adminAddr, got)
-	}
-	var buf bytes.Buffer
-	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	defer slog.SetDefault(old)
-	w := newDemoWorld(t)
-	c := newClient(t, w.srv.Handler())
-	w.choose(t, c, "admin")
-	delivery := w.stateOf(t, c).Email
-	w.ownPost(c, "/verify-code", url.Values{"code": {"000000"}, "rd": {testRD}})
-	if strings.Contains(buf.String(), delivery) {
-		t.Errorf("the log names the delivery: %s", buf.String())
-	}
-}
-
-// The sign-in page's text is the demonstration's own; a choice in the
-// query is taken only when it is exactly an account's key.
-func TestDemoLoginPage(t *testing.T) {
-	w := newDemoWorld(t)
-	c := newClient(t, w.srv.Handler())
-	for q, checked := range map[string]string{"": "", "?as=member": "member", "?as=owner": "", "?as=member&as=admin": "", "?as=ADMIN": ""} {
-		page := c.get("/login"+q, nil).Body.String()
-		got := ""
-		for _, k := range []string{"admin", "member"} {
-			if strings.Contains(page, `value="`+k+`" data-address="`+k+`@example.com" required checked`) {
-				got += k
-			}
-		}
-		if got != checked {
-			t.Errorf("/login%s chose %q, want %q", q, got, checked)
-		}
-	}
-	if rec := c.postForm("/login", url.Values{"email": {adminAddr}}); rec.Code != http.StatusNotFound {
-		t.Errorf("POST /login: %d", rec.Code)
-	}
-}
-
-// sendFrom posts /demo/send for c as if from the client address addr.
-func (w *demoWorld) sendFrom(c *client, addr, as string) int {
-	req := httptest.NewRequest(http.MethodPost, "/demo/send", strings.NewReader(url.Values{"csrf": {demoCSRF(c)}, "as": {as}}.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Origin", w.srv.publicOrigin())
-	for _, ck := range c.cookies {
-		req.AddCookie(ck)
-	}
-	req.RemoteAddr = addr
-	rec := httptest.NewRecorder()
-	c.h.ServeHTTP(rec, req)
-	for _, ck := range rec.Result().Cookies() {
-		c.cookies[ck.Name] = ck
-	}
-	return rec.Code
-}
-
-// M1 (the review of #26): the cap on open deliveries counts a visitor by an
-// IPv4 address or an IPv6 /56. One /56's 166 /64s hold at most ten; ten
-// browsers behind one IPv4 address all keep their sign-ins; one IPv4 /24
-// holds at most 50 (F1 of the break test of 15 December 2026); filling the
-// 500 needs ten such networks, and a newcomer from another network still
-// signs in, taking the place of the busiest network's oldest; and a visitor
-// who presses Send twice holds a single delivery.
-func TestDemoClientsCannotFillTheDemonstration(t *testing.T) {
-	w := newDemoWorldWith(t, 500, func(c *config.Config) {
-		c.RateLimitPerIP = config.RateLimit{Count: 60, Window: 15 * time.Minute}
-	})
-	send := func(addr, as string) *client {
-		t.Helper()
-		c := newClient(t, w.srv.Handler())
-		c.get("/login", nil)
-		if code := w.sendFrom(c, addr, as); code != http.StatusSeeOther {
-			t.Fatalf("a send from %s: %d", addr, code)
-		}
-		return c
-	}
-	// 166 /64s inside one /56, three browsers each, hold ten.
-	for i := 0; i < 166; i++ {
-		for range 3 {
-			send(fmt.Sprintf("[2001:db8:0:%x::1]:1234", i), "admin")
-		}
-	}
-	if n := w.mail.Len(); n != 10 {
-		t.Errorf("one /56 holds %d deliveries, not 10", n)
-	}
-	// Ten browsers behind one IPv4 address all keep their sign-ins.
-	var room []*client
-	for range 10 {
-		room = append(room, send("192.0.2.200:1234", "member"))
-	}
-	for i, c := range room {
-		st := w.stateOf(t, c)
-		if _, open := w.mail.Account(st.Email, st.Handoff); !open {
-			t.Errorf("visitor %d of ten behind one address lost the sign-in", i+1)
-		}
-	}
-	// One /24's 48 addresses of ten browsers each hold 50.
-	for ip := 1; ip <= 48; ip++ {
-		for range 10 {
-			send("198.51.100."+strconv.Itoa(ip)+":1234", "admin")
-		}
-	}
-	if n := w.mail.Len(); n != 70 {
-		t.Fatalf("the /56, the room and one /24 hold %d deliveries, not 70", n)
-	}
-	// Eight more /24s of 50 each, and 48 from a ninth, fill the 500: the
-	// ninth's last 18 take the places of the busiest networks' oldest, until
-	// every /24 holds 48. The room keeps its sign-ins, and a 49th from the
-	// ninth, whose network is now as busy as any, is turned away.
-	for n := 1; n <= 9; n++ {
-		for i := range 50 {
-			if n == 9 && i == 48 {
-				break
-			}
-			send(fmt.Sprintf("203.0.%d.%d:1234", n, 1+i/10), "admin")
-		}
-	}
-	if n := w.mail.Len(); n != 500 {
-		t.Fatalf("ten /24s, the /56 and the room hold %d deliveries, not 500", n)
-	}
-	for i, c := range room {
-		st := w.stateOf(t, c)
-		if _, open := w.mail.Account(st.Email, st.Handoff); !open {
-			t.Errorf("visitor %d of the room lost the sign-in to the busiest networks", i+1)
-		}
-	}
-	full := newClient(t, w.srv.Handler())
-	full.get("/login", nil)
-	if code := w.sendFrom(full, "203.0.9.6:1234", "admin"); code != http.StatusServiceUnavailable {
-		t.Errorf("a 49th from a network as busy as any, with the 500 full: %d", code)
-	}
-	// A newcomer from another network is not turned away.
-	c := newClient(t, w.srv.Handler())
-	c.get("/login", nil)
-	if code := w.sendFrom(c, "100.64.0.1:1234", "admin"); code != http.StatusSeeOther {
-		t.Errorf("a newcomer with the 500 full: %d", code)
-	}
-	if n := w.mail.Len(); n != 500 {
-		t.Errorf("the mailbox holds %d, not 500", n)
-	}
-
-	// Pressing Send twice in one browser holds a single delivery, and the
-	// first sign-in state no longer opens anything.
-	w2 := newDemoWorld(t)
-	d := newClient(t, w2.srv.Handler())
-	w2.choose(t, d, "admin")
-	first := w2.stateOf(t, d)
-	w2.choose(t, d, "admin")
-	if n := w2.mail.Len(); n != 1 {
-		t.Errorf("two sends from one browser hold %d deliveries", n)
-	}
-	if _, open := w2.mail.Account(first.Email, first.Handoff); open {
-		t.Error("the first delivery is still open")
-	}
-}
-
-// The re-check of #26's IPv6 probe: 200 /64s of one /56, three browsers
-// each, never fill the demonstration and hold ten deliveries, while a
-// visitor in another /56 still signs in.
-func TestDemoIPv6SiteCannotFillTheDemonstration(t *testing.T) {
-	w := newDemoWorldWith(t, 500, func(c *config.Config) {
-		c.RateLimitPerIP = config.RateLimit{Count: 60, Window: 15 * time.Minute}
-	})
-	for i := 0; i < 200; i++ {
-		for range 3 {
-			c := newClient(t, w.srv.Handler())
-			c.get("/login", nil)
-			if code := w.sendFrom(c, fmt.Sprintf("[2001:db8:0:%x::1]:1", i), "admin"); code != http.StatusSeeOther {
-				t.Fatalf("/64 %d: %d", i, code)
-			}
-		}
-	}
-	if n := w.mail.Len(); n != 10 {
-		t.Errorf("one /56 holds %d deliveries, not 10", n)
-	}
-	c := newClient(t, w.srv.Handler())
-	c.get("/login", nil)
-	if code := w.sendFrom(c, "[2001:db8:1::1]:1", "member"); code != http.StatusSeeOther {
-		t.Errorf("a visitor in another /56: %d", code)
-	}
-}
-
-// F1 of the break test of 15 December 2026: 50 /56s of one IPv6 /48, ten
-// browsers each, hold 50 deliveries, not the 500, and an ordinary visitor
-// still signs in.
-func TestDemoIPv6NetworkCannotFillTheDemonstration(t *testing.T) {
-	w := newDemoWorldWith(t, 500, func(c *config.Config) {
-		c.RateLimitPerIP = config.RateLimit{Count: 60, Window: 15 * time.Minute}
-	})
-	for n := range 50 {
-		for k := range 10 {
-			c := newClient(t, w.srv.Handler())
-			c.get("/login", nil)
-			if code := w.sendFrom(c, fmt.Sprintf("[2001:db8:ab:%02x00::%x]:1", n, k+1), "member"); code != http.StatusSeeOther {
-				t.Fatalf("/56 %d, browser %d: %d", n, k, code)
-			}
-		}
-	}
-	if n := w.mail.Len(); n != 50 {
-		t.Errorf("one /48 holds %d deliveries, not 50", n)
-	}
-	c := newClient(t, w.srv.Handler())
-	c.get("/login", nil)
-	if code := w.sendFrom(c, "192.0.2.77:1", "member"); code != http.StatusSeeOther {
-		t.Errorf("an ordinary visitor: %d", code)
 	}
 }
 
@@ -1228,9 +942,8 @@ func TestDemoCapKey(t *testing.T) {
 func TestDemoRoutesHaveTheBodyCeiling(t *testing.T) {
 	w := newDemoWorld(t)
 	c := newClient(t, w.srv.Handler())
-	w.choose(t, c, "admin")
 	big := "rd=&pad=" + strings.Repeat("a", 2<<20)
-	for _, p := range []string{"/resend-code", "/verify-code", "/_backbar/sign-out", "/demo/send", "/demo/switch"} {
+	for _, p := range []string{"/_backbar/sign-out", "/demo/switch"} {
 		req := httptest.NewRequest(http.MethodPost, p, strings.NewReader(big))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		req.Host = w.srv.authHost()

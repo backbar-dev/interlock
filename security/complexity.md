@@ -14,7 +14,7 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/assertion` | 3 | 590 | 401 |
 | `internal/authz` | 1 | 314 | 211 |
 | `internal/breakglass` | 9 | 1947 | 1464 |
-| `internal/config` | 7 | 1635 | 1096 |
+| `internal/config` | 7 | 1647 | 1104 |
 | `internal/netsplit` | 1 | 130 | 91 |
 | `internal/otp` | 1 | 56 | 36 |
 | `internal/passkey` | 1 | 553 | 355 |
@@ -25,7 +25,7 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/session` | 6 | 992 | 601 |
 | `internal/totp` | 2 | 281 | 201 |
 | `internal/server` (39 of its 117 files, below) | 39 | 11892 | 8174 |
-| **Total** | **75** | **20787** | **14178** |
+| **Total** | **75** | **20799** | **14186** |
 
 The files of `internal/server` counted:
 
@@ -124,15 +124,14 @@ without a method answers every method.
 | public | 44 |
 | admin (behind requireAdmin) | 79 |
 | members listener | 2 |
-| **Total** | **130** |
+| **Total** | **129** |
 
 | Listener | Pattern | Handler |
 |---|---|---|
-| public (demonstration build only) | `GET /demo/panel.js` | `s.handleDemoPanelJS` |
-| public (demonstration build only) | `POST /demo/send` | `s.handleDemoSend` |
+| public (demonstration build only) | `GET /demo/enter` | `s.handleDemoEnter` |
+| public (demonstration build only) | `GET /demo/signed-out` | `s.handleDemoSignedOut` |
 | public (demonstration build only) | `GET /demo/switch` | `s.handleDemoSwitchPage` |
 | public (demonstration build only) | `POST /demo/switch` | `s.handleDemoSwitch` |
-| public (demonstration build only) | `GET /demo/code` | `s.handleDemoCode` |
 | public | `GET /verify` | `s.handleVerify` |
 | public | `GET /login` | `s.handleLogin` |
 | public | `POST /request` | `s.handleRequest` |
@@ -269,9 +268,10 @@ those two functions that calls either is a way in, and is listed here.
 | `grantBreakGlass` | `breakglass.go` | `startSession` |
 | `handlePasskeyLogin` | `passkeys_signin.go` | `completeLogin` |
 | `handleVerifyCode` | `signin_code.go` | `completeLogin` |
+| `demoBegin` | `signin_demo.go` | `startSession` |
 | `grantStep` | `staff_totp.go` | `startSession` |
 
-4 places start a session.
+5 places start a session.
 
 ## Security-relevant settings
 

@@ -1,16 +1,15 @@
 # The demonstration sign-in (G98)
 
 - id: SM681
-  control: "One wider network (an IPv4 /24 or an IPv6 /48) holds at most fifty open deliveries."
+  control: "One wider network (an IPv4 /24 or an IPv6 /48) starts at most a fixed number of sessions an hour."
   row: G98
   asvs: V8.2.1
-  file: internal/demo/mailbox.go
+  file: internal/server/signin_demo.go
   package: ./internal/server
   tags: demo
   tests:
-    - TestDemoIPv6NetworkCannotFillTheDemonstration
-    - TestDemoClientsCannotFillTheDemonstration
+    - TestDemoEntriesAreLimited
   find: |
-    	m.makeRoomLocked(func(c Client) bool { return c.Network == client.Network }, m.perNetwork)
+    	if !s.demo.clients.Allow(demoCapKey(ip)) || !s.demo.networks.Allow(demoNetworkKey(ip)) {
   replace: |
-    	_ = m.perNetwork
+    	if !s.demo.clients.Allow(demoCapKey(ip)) {

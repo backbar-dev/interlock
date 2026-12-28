@@ -1,47 +1,52 @@
 //go:build demo
 
 // The demonstration build's end-user strings, kept here and nowhere else.
-// The strings marked "approved 8 December 2026" were approved by the owner
-// as written (relayed by the Interlock owner session). Every other string
-// was approved by the owner, 15 December 2026, as written; all of them are
-// listed with the old strings in the handover's
-// evidence/2026-12-15-demo-signin/STRINGS.md.
 
 package server
 
 const (
-	// The sign-in page (/login), where the visitor chooses an account.
-	msgDemoLoginTitle  = "Sign in to the demonstration"
-	msgDemoLoginBody   = "We will email a sign-in code to the account you choose."
-	msgDemoLoginChoose = "Choose an account:"
-	msgDemoLoginAdmin  = "Administrator"
-	msgDemoLoginMember = "Member"
-	msgDemoLoginField  = "Email address"
-	msgDemoStartButton = "Send the code" // approved 8 December 2026
-	msgDemoLoginShared = "Every visitor to the demonstration shares these two accounts."
-	msgDemoLoginError  = "Please choose the administrator or the member account."
+	// Shown on each of the demonstration's own pages.
+	msgDemoShared = "This is a public demonstration. Every visitor shares the same two accounts and the same data."
 
-	// The code page, in the demonstration build, and its inbox panel.
-	msgDemoCodeLate    = "If the code has not arrived within a minute, you can send a new code." // approved 8 December 2026
-	msgDemoCodeOther   = "Choose a different account"
-	msgDemoInboxLabel  = "We sent this email to %s:" // the account's address
-	msgDemoInboxEmpty  = "No email has arrived yet."
-	msgDemoInboxHint   = "Select the code to enter it and sign in."
-	msgDemoInboxButton = "Sign in with the code %s" // the code, for screen readers
+	// The buttons that lead back into the demonstration.
+	msgDemoTryAgain = "Try again"
+	msgDemoGoBackIn = "Return to the demonstration"
 
-	// The switch confirmation (GET /demo/switch, or a choice of the other
-	// account while signed in).
-	msgDemoSwitchTitle = "Switch to the %s account"                                                                       // the account's name
-	msgDemoSwitchBody  = "You are signed in as %s. If you continue, we will sign you out and email a sign-in code to %s." // current, new
-	msgDemoSwitchGo    = "Sign in as %s"                                                                                  // approved 8 December 2026; the new address
-	msgDemoSwitchStay  = "Stay signed in as %s"                                                                           // approved 8 December 2026; the current address
+	// The sign-in host opened by something that is not a current browser.
+	msgDemoFrontTitle = "The demonstration"
+	msgDemoFront      = "You can open the demonstration without an account of your own."
+	msgDemoGoIn       = "Open the demonstration"
 
-	// The refusals, their titles and their link.
-	msgDemoSignInGoneTitle = "This sign-in can no longer be used"
-	msgDemoSignInGone      = "This sign-in has expired or has already been used. If you choose an account again, we will send a new code."
-	msgDemoChooseAgain     = "Choose an account"
-	msgDemoFullTitle       = "The demonstration is busy"
-	msgDemoFull            = "The demonstration has as many sign-ins under way as it can hold. Please wait a few minutes and try again."
+	// A browser that keeps no cookies.
+	msgDemoCookiesTitle = "The demonstration needs cookies"
+	msgDemoCookies      = "Your browser has not kept a cookie that the demonstration needs. If your browser blocks cookies, allow cookies for this site, then try again."
+
+	// A browser whose session was refused straight after it was given.
+	msgDemoStoppedTitle = "We have not been able to open the demonstration"
+	msgDemoStopped      = "Your browser returned without the session that we gave it. If you try again and see this page once more, allow cookies for this site or open the demonstration in another browser."
+
+	// Too many sessions started from one address.
+	msgDemoBusyTitle = "The demonstration is busy"
+	msgDemoBusy      = "We have received a large number of visits from your network. Please wait a few minutes, then try again."
+
+	// The signed-out page.
+	msgDemoSignedOutTitle = "You are signed out"
+	msgDemoSignedOut      = "You are signed out of the demonstration in this browser."
+
+	// The page whose button switches account.
+	msgDemoSwitchTitle = "Switch to the %s account"                    // the account's name
+	msgDemoSwitchBody  = "If you continue, we will sign you in as %s." // the new address
+	msgDemoSwitchGo    = "Sign in as %s"                               // the new address
+	msgDemoSwitchStay  = "Stay signed in as %s"                        // the current address
+
+	// A page the member may not open.
+	msgDemoDeniedTitle = "This page is for the administrator"
+	msgDemoDenied      = "You are signed in as %s, and the member account is not allowed to open this page."
+	msgDemoToAdmin     = "Switch to administrator"
+
+	// A switch that names neither account.
+	msgDemoChoiceTitle = "This link does not name an account"
+	msgDemoChoice      = "The demonstration has an administrator account and a member account, and this link names neither."
 
 	// The sign-out page, which signs out this browser only: visitors share
 	// the accounts, so the demonstration has no "Sign out on every device".

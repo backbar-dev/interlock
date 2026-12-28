@@ -317,6 +317,7 @@ func TestCodeFormCarriesRedirect(t *testing.T) {
 // destination: the bounce back to /login carries the posted rd, so the user
 // restarts the flow but still lands on the app they were headed to.
 func TestVerifyCodeLostStateCarriesRedirect(t *testing.T) {
+	standardOnly(t)
 	srv, sender := testServer(t)
 	c := newClient(t, srv.Handler())
 	c.postForm("/request", url.Values{

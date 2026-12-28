@@ -24,12 +24,12 @@ import (
 
 // loginAs signs a person in and leaves the client holding a session. In the
 // standard build it runs the full email-OTP flow. The demonstration build
-// takes no typed address (/request is closed), and its own sign-in
-// (/demo/start, /demo/send and /verify-code) admits only a persona's address,
-// which is never one a test grants a role to, so there loginAs finishes the
-// sign-in at the point /verify-code does after a correct code: the same role
-// lookup, session and cookies (completeLogin), without the code. The
-// demonstration's own sign-in is tested in signin_demo_test.go.
+// takes no typed address (/request is closed), and its own way in (/demo/enter)
+// admits only the two shared accounts, which are never ones a test grants a
+// role to, so there loginAs finishes the sign-in at the point /verify-code
+// does after a correct code: the same role lookup, session and cookies
+// (completeLogin), without the code. The demonstration's own way in is
+// tested in signin_demo_test.go.
 func loginAs(t *testing.T, c *client, sender *captureSender, email string, form url.Values) {
 	t.Helper()
 	if form == nil {

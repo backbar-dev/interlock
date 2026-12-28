@@ -1,15 +1,15 @@
 # The demonstration sign-in (G98)
 
 - id: SM297
-  control: "The demonstration code page loads code.js and its proof of work."
+  control: "An app that keeps refusing a session is stopped."
   row: G98
   asvs: V8.2.1
-  file: internal/server/templates.go
+  file: internal/server/signin_demo.go
   package: ./internal/server
   tags: demo
   tests:
-    - TestDemoCodePageScripts
+    - TestDemoStopsGoingRound
   find: |
-    	if codePages[asked] || codePages[page] {
+    	return s.demo == nil || s.demo.rounds.Allow(
   replace: |
-    	if _ = asked; codePages[page] {
+    	return s.demo == nil || true || s.demo.rounds.Allow(

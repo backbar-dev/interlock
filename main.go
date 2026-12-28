@@ -140,8 +140,8 @@ func run() error {
 		return err
 	}
 
-	// The mail transport: the configured one in the standard build, the
-	// gateway's own mailbox in a demonstration build (build_*.go).
+	// The mail transport: the configured one in the standard build, and
+	// one that sends nothing in a demonstration build (build_*.go).
 	sender, err := newSender(cfg, st)
 	if err != nil {
 		return fmt.Errorf("email: %w", err)

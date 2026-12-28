@@ -1,18 +1,15 @@
 # The demonstration sign-in (G98)
 
 - id: SM667
-  control: "A delivery is closed once its code signs a visitor in."
+  control: "A prefetch starts no session."
   row: G98
   asvs: V8.2.1
   file: internal/server/signin_demo.go
   package: ./internal/server
   tags: demo
   tests:
-    - TestDemoClosedDeliverySignsNobodyIn
-    - TestDemoAccountForNeedsAnOpenDelivery
+    - TestDemoOnlyAPageLoadStartsASession
   find: |
-    			s.demo.mail.Close(st.Email)
-    			st.Email = a.Address
+    	case strings.Contains(early, "prefetch") ||
   replace: |
-    			_ = st.Email
-    			st.Email = a.Address
+    	case false ||

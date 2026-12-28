@@ -156,6 +156,7 @@ func TestSendANewCode(t *testing.T) {
 // Without a sign-in under way, Send a new code goes back to the sign-in page
 // and sends nothing; the address is never read from the form.
 func TestSendANewCodeNeedsTheSignInState(t *testing.T) {
+	standardOnly(t)
 	srv, sender := testServer(t)
 	c := newClient(t, srv.Handler())
 	rec := c.postForm("/resend-code", url.Values{"email": {"victim@example.com"}})
