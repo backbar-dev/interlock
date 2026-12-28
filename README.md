@@ -629,11 +629,12 @@ The guard snippets in `apps/auth/auth.caddy` are copied by hand from
 exactly as written. The guard contract numbers the exact text of the named
 guard, gate and helper snippets: `role`, `role_gate`, `role_gate_person`,
 `role_redir`, `auth_gate_role`, `auth_gate_static`, `auth_gate_person`,
-`strip_client_identity`, `strip_auth_cookie`, `strip_public` and
-`uncacheable_gated`. It also holds every auth host's site block to its security
-lines: the break-glass and invitation links kept out of the access log, the
-404 for `/verify` and `/healthz`, and the overwrite of `X-Forwarded-For` in
-the site's one `reverse_proxy`, each exactly once and where it takes effect.
+`strip_client_identity`, `strip_auth_cookie`, `strip_public`, `public_route`,
+`backbar_paths`, `opener_policy` and `uncacheable_gated`. It also holds every
+auth host's site block to its security lines: the break-glass and invitation
+links kept out of the access log, the 404 for `/verify` and `/healthz`, and
+the overwrite of `X-Forwarded-For` in the site's one `reverse_proxy`, each
+exactly once and where it takes effect.
 A catalogue may not use backticks, heredocs, or environment placeholders
 (`{$...}`) anywhere but in a site address, comments included, because Caddy
 would then read other lines than the check does. The guard contract is a separate number from the
@@ -641,7 +642,7 @@ would then read other lines than the check does. The guard contract is a separat
 
 Each version's snippets are in `internal/guardcontract/versions/N.caddy`,
 which the gateway embeds, and the comment at the top of each file says what
-that version changed. This release ships version 6 and needs version 6. A
+that version changed. This release ships version 7 and needs version 6. A
 server's copy of each named snippet must be identical to that text, apart from
 comments, blank lines and spacing, so that copying `deploy/auth.caddy` whole is
 the way to keep it. A server's own additions, such as a snippet that serves
@@ -666,8 +667,8 @@ things:
   so it compares the declared version with the one the gateway needs, but
   cannot tell whether the catalogue's content still matches that number.
 
-The catalogue declares its version on its first line, `# guard-contract: 6`.
-The gateway reads the number from the manifest's `@contract<TAB>6` line, and
+The catalogue declares its version on its first line, `# guard-contract: 7`.
+The gateway reads the number from the manifest's `@contract<TAB>7` line, and
 `-check-config` compares it with the version the gateway needs. When the
 manifest declares none or an older one, the check prints:
 
@@ -699,6 +700,19 @@ and exits 1, so the manifest must not carry the line before the pin does.
 pull request that changed the pin, the catalogue and the manifest together.
 Rolling back past the release that gave each address its own session cookie
 (guard contract 6) also signs out everyone who signed in after the upgrade.
+
+**`Cross-Origin-Opener-Policy`.** From version 7 the catalogue sets
+`Cross-Origin-Opener-Policy` on every guarded and public route; an app's own
+value is kept on guarded pages in Chromium browsers. An app that needs
+`crossOriginIsolated` has it only on guarded pages in a Chromium browser.
+
+A site that has no guard and no public route, such as a public `file_server`,
+takes `import opener_policy` as a line of its own at the top level of its
+block, outside any `route`, because Caddy runs a top-level `redir` before a
+`route`. Such a site does not set `Cross-Origin-Opener-Policy` itself. In a site
+that has a guard or a public route, Caddy refuses the import at the top level.
+There, put it inside each `handle` that has neither, together with that
+`handle`'s `redir` or `file_server`.
 
 **What the strips cannot cover.** Every guarded and public route deletes each
 request header whose name holds an underscore or a dot, because CGI and WSGI

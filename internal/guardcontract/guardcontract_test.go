@@ -48,6 +48,10 @@ func TestEmbeddedVersions(t *testing.T) {
 	if names, err := Snippets(5); err != nil || !slices.Contains(names, "public_route") {
 		t.Errorf("version 5 snippets = %q (%v), want public_route among them", names, err)
 	}
+	// Version 7 adds opener_policy.
+	if names, err := Snippets(7); err != nil || !slices.Contains(names, "opener_policy") {
+		t.Errorf("version 7 snippets = %q (%v), want opener_policy among them", names, err)
+	}
 	if _, err := Canonical(999); err == nil {
 		t.Error("an undefined version is read")
 	}
@@ -65,7 +69,7 @@ func TestCheckServer(t *testing.T) {
 		}
 		return string(b)
 	}
-	if n, p := CheckServer(read("../../deploy/auth.caddy")); n != 6 || len(p) != 0 {
+	if n, p := CheckServer(read("../../deploy/auth.caddy")); n != 7 || len(p) != 0 {
 		t.Errorf("deploy/auth.caddy: version %d, problems %q", n, p)
 	}
 	if _, p := CheckServer(read("../../deploy/standalone/Caddyfile")); !slices.Contains(p, "(role_gate) is missing") {

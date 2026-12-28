@@ -19,6 +19,70 @@ app.{$DOMAIN} {
 	import role "e2e-app" "user" whoami:80
 }
 
+# An app that names an opener policy, behind each form of guard and public
+# route, and in the answers Caddy writes itself.
+http://:8090 {
+	header Cross-Origin-Opener-Policy same-origin
+	respond "the app's page"
+}
+opener.{$DOMAIN} {
+	vars scaffold_gateway auth:8080
+	header Cross-Origin-Opener-Policy same-origin
+	handle /public/* {
+		route {
+			import public_route
+			reverse_proxy 127.0.0.1:8090 {
+				import strip_public
+			}
+		}
+	}
+	handle /static/* {
+		import role_gate "e2e-app" "user"
+		respond "a static page"
+	}
+	handle /person/* {
+		import role_gate_person "e2e-app" "user"
+		respond "a static page"
+	}
+	handle /go/* {
+		import role_redir "e2e-app" "user" "https://example.org{uri}"
+	}
+	handle /error/* {
+		import role_gate "e2e-app" "user"
+		error "broken" 500
+	}
+	handle /dead/* {
+		import role "e2e-app" "user" 127.0.0.1:1
+	}
+	handle {
+		import role "e2e-app" "user" 127.0.0.1:8090
+	}
+	handle_errors {
+		respond "sorry"
+	}
+}
+
+# An app that names no opener policy, has Vary lines of its own and answers 304
+# to a page that is unchanged, and pages that Caddy serves itself.
+http://:8091 {
+	header Vary Accept-Language
+	header +Vary Cookie
+	header ETag "\"v1\""
+	@unchanged header If-None-Match "\"v1\""
+	respond @unchanged 304
+	respond "the plain page"
+}
+plain.{$DOMAIN} {
+	vars scaffold_gateway auth:8080
+	handle /static/* {
+		import role_gate "e2e-app" "user"
+		respond "a static page"
+	}
+	handle {
+		import role "e2e-app" "user" 127.0.0.1:8091
+	}
+}
+
 # The one app open to the public: its User role is given to guests.
 open.{$DOMAIN} {
 	vars scaffold_gateway auth:8080
