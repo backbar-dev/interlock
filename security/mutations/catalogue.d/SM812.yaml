@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM812
+  control: "One visitor cannot use up the standard limit of wrong codes for others at the same address."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoOneVisitorLocksNobodyOut
+  find: |
+    	s.wrongCodes = ratelimit.New(demoCodesPerClient,
+  replace: |
+    	_ = ratelimit.New(demoCodesPerClient,

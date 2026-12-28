@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM818
+  control: "The mailbox's addresses are kept out of the log."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoRedactsTheMailbox
+  find: |
+    	if demo.IsDelivery(v) {
+  replace: |
+    	if false && demo.IsDelivery(v) {

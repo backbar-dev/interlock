@@ -35,10 +35,21 @@ const (
 	msgDemoSignedOut      = "You are signed out of the demonstration in this browser."
 
 	// The page whose button switches account.
-	msgDemoSwitchTitle = "Switch to the %s account"                    // the account's name
-	msgDemoSwitchBody  = "If you continue, we will sign you in as %s." // the new address
-	msgDemoSwitchGo    = "Sign in as %s"                               // the new address
-	msgDemoSwitchStay  = "Stay signed in as %s"                        // the current address
+	msgDemoSwitchTitle = "Switch to the %s account"                                 // the account's name
+	msgDemoSwitchBody  = "If you continue, we will sign you in as %s."              // the new address
+	msgDemoSwitchSend  = "If you continue, we will show you a sign-in code for %s." // the new address
+	msgDemoSwitchGo    = "Sign in as %s"                                            // the new address
+	msgDemoSwitchStay  = "Stay signed in as %s"                                     // the current address
+
+	// The page that takes the administrator's code, and the email beside it.
+	msgDemoCodeTitle = "Sign in as the administrator"
+	msgDemoCodeBody  = "We have made a sign-in code for %s. The code is in Club mail on this page." // the administrator's address
+	msgDemoCodeStay  = "Continue as %s"                                                             // the member's address
+	msgDemoNewCode   = "Send a new code"
+
+	// A code that can no longer be used.
+	msgDemoGoneTitle = "This sign-in code can no longer be used"
+	msgDemoGone      = "The code has expired or has already been used, or the demonstration has been reset since we made the code. If your browser blocks cookies, allow cookies for this site before you send a new code."
 
 	// A page the member may not open.
 	msgDemoDeniedTitle = "This page is for the administrator"

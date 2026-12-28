@@ -256,8 +256,8 @@ func loadEmailTemplate() (*texttemplate.Template, error) {
 // 500 so a template bug never leaks a stack trace.
 func (s *Server) render(w http.ResponseWriter, status int, page string, data pageData) {
 	// A demonstration build draws its own code page (signin_demo.go). The
-	// page's scripts are decided by its name before the rename, so the
-	// demonstration's code page loads code.js as the standard one does.
+	// page's scripts are decided by codePages and its name before or after
+	// the rename; that build takes its code page out of codePages.
 	asked := page
 	page = s.demoPage(page, &data)
 	t, ok := s.pages[page]

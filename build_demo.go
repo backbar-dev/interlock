@@ -18,12 +18,13 @@ import (
 // buildIncomplete is nil: the demonstration gateway serves.
 func buildIncomplete() error { return nil }
 
-// newSender sends nothing: the demonstration emails nobody.
+// newSender keeps every message in the gateway: the demonstration emails
+// nobody.
 func newSender(cfg *config.Config, _ *store.SQLite) (email.Sender, error) {
 	if err := checkSender(cfg); err != nil {
 		return nil, err
 	}
-	return demo.NoMail{}, nil
+	return demo.NewMailbox(), nil
 }
 
 // checkSender is -check-config's check of the mail transport.

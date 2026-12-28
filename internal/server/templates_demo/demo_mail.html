@@ -1,0 +1,108 @@
+{{/* The email sidebar, all of it: its style, its markup and what it does. It
+     is open when the page loads, and its heading closes and opens it. It
+     needs no script: "Use this code" loads the page again with the code
+     filled in, and the code is not in the address. The look is shared with
+     the demonstration's apps, so a change here belongs in them too. */}}
+{{define "demo-mail"}}
+<style>
+.cm-mail {
+  --cm-ink: #102f46;
+  --cm-sky: #eff6f9;
+  --cm-line: #bfd5df;
+  --cm-sea: #006782;
+  --cm-red: #b9311d;
+  --cm-muted: #47606f;
+  box-sizing: border-box;
+  min-width: 0;
+  background: var(--cm-sky);
+  color: var(--cm-ink);
+  border: 1px solid var(--cm-line);
+  border-radius: .375rem;
+  overflow-wrap: anywhere;
+  font: 400 1rem/1.45 system-ui, sans-serif;
+}
+.cm-mail *, .cm-mail *::before, .cm-mail *::after { box-sizing: border-box; }
+.cm-mail > .cm-toggle {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  min-height: 3.5rem;
+  margin: 0;
+  padding: .5rem 1rem;
+  background: transparent;
+  color: var(--cm-ink);
+  font: 700 1rem/1.25 system-ui, sans-serif;
+  list-style: none;
+  cursor: pointer;
+  border: 0;
+}
+.cm-toggle::-webkit-details-marker { display: none; }
+.cm-toggle .cm-icon { width: 1.375rem; height: 1.375rem; flex: none; color: var(--cm-sea); }
+.cm-mail > .cm-toggle::after { content: ""; width: .875rem; height: .875rem; flex: none; margin-inline-start: auto;
+  background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat,
+              linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat; }
+.cm-mail[open] > .cm-toggle::after { background-size: 100% 2px, 0 0; }
+.cm-mail > .cm-toggle:hover { background: #e0edf3; }
+.cm-mail :is(summary, button, a):focus-visible { outline: 3px solid var(--cm-sea); outline-offset: -4px; }
+.cm-mail > .cm-body { border-top: 1px solid var(--cm-line); padding: 1rem; }
+.cm-mail .cm-note {
+  margin: 0;
+  background: #fff;
+  border: 1px solid var(--cm-line);
+  border-top: 3px solid var(--cm-colour, var(--cm-red));
+  border-radius: .3rem;
+  padding: 1rem;
+  color: var(--cm-ink);
+}
+.cm-mail .cm-kind { font: 750 .75rem/1.4 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .09em; color: var(--cm-colour, var(--cm-red)); }
+.cm-mail .cm-title { display: block; margin: .375rem 0 0; font: 700 1.375rem/1.2 Georgia, serif; letter-spacing: -.025em; color: var(--cm-ink); }
+.cm-mail .cm-code { margin: .75rem 0 0; color: var(--cm-ink); font: 650 1.75rem/1.3 ui-monospace, monospace; letter-spacing: .075em; }
+.cm-mail .cm-text { margin: .625rem 0 0; color: var(--cm-muted); font: 400 1rem/1.5 system-ui, sans-serif; }
+@media (min-width: 75rem) {
+  .cm-layout { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .cm-layout > .cm-mail {
+    grid-column: 2; grid-row: 1;
+    width: 22rem;
+    position: sticky;
+    top: var(--cm-top, 0px);
+    height: calc(100dvh - var(--cm-top, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+  }
+  .cm-layout > .cm-mail:not([open]) { width: 3.5rem; scrollbar-gutter: auto; }
+  .cm-layout > .cm-mail:not([open]) > .cm-toggle { padding-inline: 0; justify-content: center; }
+  .cm-layout > .cm-mail:not([open]) > .cm-toggle::after { content: none; }
+  .cm-layout > .cm-mail:not([open]) > .cm-toggle .cm-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+}
+@media (forced-colors: active) {
+  .cm-mail > .cm-toggle::after { color: ButtonText; forced-color-adjust: none; }
+}
+@media print { .cm-mail { display: none; } }
+.cm-mail form { margin: .75rem 0 0; }
+</style>
+<details class="cm-mail" open>
+  <summary class="cm-toggle">
+    <svg class="cm-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true">
+      <rect x="2" y="5" width="20" height="14" rx="2"/>
+      <path d="m3 6 9 7 9-7"/>
+    </svg>
+    <span class="cm-label">Club mail</span>
+  </summary>
+  <div class="cm-body">
+    <article class="cm-note">
+      <div class="cm-kind">Administrator</div>
+      {{with .Demo.Mail}}{{if .Code}}<strong class="cm-title">{{.Title}}</strong>
+      <div class="cm-code">{{.Code}}</div>
+      <form method="get" action="/demo/code">
+        <input type="hidden" name="rd" value="{{$.Redirect}}">
+        <button type="submit" name="use" value="1">Use this code</button>
+      </form>
+      {{range .Paragraphs}}<p class="cm-text">{{.}}</p>
+      {{end}}{{else}}<p class="cm-text">The email has not arrived. You can send a new code.</p>{{end}}{{end}}
+    </article>
+  </div>
+</details>
+{{end}}

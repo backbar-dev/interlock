@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/backbar-dev/interlock/internal/config"
+	"github.com/backbar-dev/interlock/internal/demo"
 	"github.com/backbar-dev/interlock/internal/ratelimit"
 	"github.com/backbar-dev/interlock/internal/session"
 	"github.com/backbar-dev/interlock/internal/store"
@@ -73,6 +74,10 @@ func newDemoWorld(t *testing.T) *demoWorld {
 	if !ok {
 		t.Fatalf("the test server's store is %T", srv.store)
 	}
+	if err := srv.StartDemo(st); err == nil {
+		t.Fatal("the demonstration started with a mail transport that is not its mailbox")
+	}
+	srv.sender = demo.NewMailbox()
 	if err := srv.StartDemo(st); err != nil {
 		t.Fatal(err)
 	}
@@ -100,12 +105,19 @@ func (w *demoWorld) ownPost(c *client, path string, form url.Values) *httptest.R
 }
 
 // signIn gives a browser a session of the account as, through the button of
-// the switch's page.
+// the switch's page and, for the administrator, the code.
 func (w *demoWorld) signIn(t *testing.T, c *client, as string) {
 	t.Helper()
 	tok := formValue(c.get("/demo/switch?as="+as, nil).Body.String(), "csrf")
 	if rec := w.ownPost(c, "/demo/switch", url.Values{"csrf": {tok}, "as": {as}, "rd": {testRD}}); rec.Code != http.StatusSeeOther {
 		t.Fatalf("/demo/switch: %d %.300s", rec.Code, rec.Body)
+	}
+	if as != "admin" {
+		return
+	}
+	code := codeShown(c.get("/demo/code?rd="+url.QueryEscape(testRD), nil).Body.String())
+	if rec := w.ownPost(c, "/verify-code", url.Values{"code": {code}, "rd": {testRD}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("/verify-code: %d %.300s", rec.Code, rec.Body)
 	}
 }
 
@@ -606,15 +618,15 @@ func TestDemoOnlyAPageLoadStartsASession(t *testing.T) {
 	}
 }
 
-// 3: one press on an app's own link switches account and back, and returns
-// to the page.
-func TestDemoSwitchIsOnePress(t *testing.T) {
+// 3: a press on an app's own link and a code from the sidebar switch to the
+// administrator, one press switches back, and each returns to the page.
+func TestDemoSwitchAndBack(t *testing.T) {
 	w := newDemoWorld(t)
 	v := w.visitor(t)
 	v.open(pageURL, pageLoad)
 	press := with(pageLoad, "Sec-Fetch-Site", "same-site")
 	link := authURL + "/demo/switch?rd=" + url.QueryEscape(pageURL) + "&as="
-	v.at(v.open(link+"admin", press), page2, adminAddr)
+	v.at(v.admin(pageURL), page2, adminAddr)
 	if got := v.verified.Get("Remote-Roles"); got != "admin,user" {
 		t.Errorf("the administrator's roles: %q", got)
 	}
@@ -627,14 +639,14 @@ func TestDemoSwitchIsOnePress(t *testing.T) {
 	}
 	// A visitor whose session has expired switches with the same press.
 	n := w.visitor(t)
-	n.at(n.open(link+"admin", press), page2, adminAddr)
+	n.at(n.admin(pageURL), page2, adminAddr)
 	// The member at an administrator's page is offered the switch there.
 	m := w.visitor(t)
 	rec := m.open("https://enquiries.demo.test/admin", pageLoad)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `href="https://auth.demo.test/demo/switch?as=admin&amp;rd=https%3A%2F%2Fenquiries.demo.test%2Fadmin"`) {
 		t.Fatalf("the member at the administrator's page: %d %.1200s", rec.Code, rec.Body)
 	}
-	m.at(m.open(authURL+"/demo/switch?as=admin&rd=https%3A%2F%2Fenquiries.demo.test%2Fadmin", with(pageLoad, "Sec-Fetch-Site", "same-origin")), "/admin", adminAddr)
+	m.at(m.admin("https://enquiries.demo.test/admin"), "/admin", adminAddr)
 }
 
 // 3: nothing but that press, or the button of the gateway's own page,
@@ -709,7 +721,9 @@ func TestDemoSwitchNeedsAPress(t *testing.T) {
 		}
 		unmoved(q)
 	}
-	v.at(v.follow(http.MethodPost, authURL+"/demo/switch", own, form()), page2, adminAddr)
+	page := v.follow(http.MethodPost, authURL+"/demo/switch", own, form())
+	unmoved("the button, without a code,")
+	v.at(v.sendCode(codeShown(page.Body.String()), pageURL), page2, adminAddr)
 }
 
 // 4: signing out ends on a page that says so, on either host, and the
@@ -796,8 +810,11 @@ func TestDemoOnlyTheTwoAccounts(t *testing.T) {
 			t.Errorf("%q was given a session", a)
 		}
 	}
-	if rec := httptest.NewRecorder(); w.srv.demoAccountFor(rec, &session.State{Email: memberAddr}) || rec.Code != http.StatusNotFound {
-		t.Error("an emailed code would sign someone in")
+	for _, a := range []string{adminAddr, memberAddr, "x@mailbox.invalid"} {
+		req := httptest.NewRequest(http.MethodPost, "/verify-code", nil)
+		if rec := httptest.NewRecorder(); w.srv.demoAccountFor(rec, req, &session.State{Email: a}) || rec.Code != http.StatusGone || w.sessions() != 0 {
+			t.Errorf("a code for %q, which has no sign-in under way: %d", a, rec.Code)
+		}
 	}
 }
 
@@ -847,16 +864,16 @@ func TestDemoSwitchIsNoNewSession(t *testing.T) {
 	v := w.visitor(t)
 	v.open(pageURL, pageLoad)
 	for range 10 {
-		v.at(v.open(link+"admin", press), page2, adminAddr)
+		v.at(v.admin(pageURL), page2, adminAddr)
 		v.at(v.open(link+"member", press), page2, memberAddr)
 	}
-	if rec := v.open(link+"admin", press); rec.Code != http.StatusTooManyRequests || w.sessions() != 1 {
+	if rec := v.admin(pageURL); rec.Code != http.StatusTooManyRequests || w.sessions() != 1 {
 		t.Errorf("past the switches' limit: %d, %d sessions", rec.Code, w.sessions())
 	}
 	n := w.visitor(t)
 	n.at(n.open(pageURL, pageLoad), page2, memberAddr)
 	// A switch without a session does start one.
-	if rec := w.visitor(t).open(link+"admin", press); rec.Code != http.StatusTooManyRequests {
+	if rec := w.visitor(t).admin(pageURL); rec.Code != http.StatusTooManyRequests {
 		t.Errorf("a third session: %d", rec.Code)
 	}
 }
@@ -867,11 +884,10 @@ func TestDemoParallelSwitchesAreCounted(t *testing.T) {
 	w := newDemoWorld(t)
 	w.srv.demo.clients = ratelimit.New(10, time.Hour)
 	v := w.visitor(t)
-	v.open(pageURL, pageLoad)
 	press := with(pageLoad, "Sec-Fetch-Site", "same-site")
 	auth, _ := url.Parse(authURL + "/")
-	for round := range 5 {
-		as := []string{"admin", "member"}[round%2]
+	for range 5 {
+		v.admin(pageURL)
 		held := v.jar.Cookies(auth)
 		var wg sync.WaitGroup
 		start, won := make(chan struct{}), make(chan []*http.Cookie, 200)
@@ -879,7 +895,7 @@ func TestDemoParallelSwitchesAreCounted(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				req := httptest.NewRequest(http.MethodGet, authURL+"/demo/switch?as="+as, nil)
+				req := httptest.NewRequest(http.MethodGet, authURL+"/demo/switch?as=member", nil)
 				req.RemoteAddr = v.ip + ":1234"
 				for k, x := range press {
 					req.Header.Set(k, x)
@@ -901,7 +917,7 @@ func TestDemoParallelSwitchesAreCounted(t *testing.T) {
 			v.jar.SetCookies(auth, <-won)
 		}
 	}
-	// The first visit used one of the ten; its session gave way to a switch.
+	// The first sign-in used one of the ten; its session gave way to a switch.
 	if n := w.sessions(); n < 2 || n > 10 {
 		t.Errorf("%d sessions, from an address that may start ten", n)
 	}
@@ -911,7 +927,6 @@ func TestDemoParallelSwitchesAreCounted(t *testing.T) {
 func TestDemoSwitchesAreLimitedByNetwork(t *testing.T) {
 	w := newDemoWorld(t)
 	w.srv.demo.switchNetworks = ratelimit.New(3, time.Hour)
-	press := with(pageLoad, "Sec-Fetch-Site", "same-site")
 	for i := range 4 {
 		v := w.visitor(t)
 		v.ip = fmt.Sprintf("192.0.2.%d", i+1)
@@ -920,7 +935,7 @@ func TestDemoSwitchesAreLimitedByNetwork(t *testing.T) {
 		if i == 3 {
 			want = http.StatusTooManyRequests
 		}
-		if rec := v.open(authURL+"/demo/switch?as=admin&rd="+url.QueryEscape(pageURL), press); rec.Code != want {
+		if rec := v.admin(pageURL); rec.Code != want {
 			t.Errorf("the switch of address %d: %d, want %d", i+1, rec.Code, want)
 		}
 	}
@@ -1156,14 +1171,14 @@ func TestDemoClosedRoutes(t *testing.T) {
 		"/account/delete", "/totp", "/totp/setup", "/totp/setup/confirm",
 		"/admin", "/admin/", "/admin/people", "/admin/apps", "/visit",
 		"/sessions", "/sessions/end-one", "/sessions/end-others",
-		"/verify-code", "/resend-code", "/code.js", "/pow-worker.js",
-		"/demo/start", "/demo/frame.js", "/demo/panel.js", "/demo/send", "/demo/code",
+		"/resend-code", "/code.js", "/pow-worker.js",
+		"/demo/start", "/demo/frame.js", "/demo/panel.js", "/demo/send",
 	})
 	decided := map[string]bool{}
 	for _, p := range []string{"GET /verify", "GET /login",
 		"GET /account/session", "GET /healthz", "GET /features", "/smoke-session", "GET /denied", "GET /welcome", "GET " + signedInPath,
 		"GET /logo.img", "GET /favicon.ico", "GET /icon/{version}/icon.svg", "/",
-		"GET /demo/enter", "GET /demo/signed-out", "GET /demo/switch", "POST /demo/switch"} {
+		"GET /demo/enter", "GET /demo/signed-out", "GET /demo/switch", "POST /demo/switch", "GET /demo/code", "POST /verify-code"} {
 		decided[p] = true
 	}
 	for _, p := range registeredRoutes(t) {
@@ -1282,8 +1297,9 @@ func TestDemoRoleMapIsChecked(t *testing.T) {
 		path := filepath.Join(dir, "roles.tsv")
 		os.WriteFile(path, []byte(m), 0o600)
 		srv.cfg.DemoPersonaRolesFile = path
-		if err := srv.StartDemo(srv.store.(*store.SQLite)); err == nil {
-			t.Errorf("%s: the role map was accepted", name)
+		srv.sender = demo.NewMailbox()
+		if err := srv.StartDemo(srv.store.(*store.SQLite)); err == nil || !strings.Contains(err.Error(), "DEMO_PERSONA_ROLES_FILE") {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

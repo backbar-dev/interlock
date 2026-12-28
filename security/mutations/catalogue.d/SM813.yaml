@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM813
+  control: "A post from another site is refused before it uses up any of the visitor's limits."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoCodeFromAnotherSite
+  find: |
+    	if !s.requireSignInOrigin(w, r, s.onwardFromSignIn(r)) {
+  replace: |
+    	if false && !s.requireSignInOrigin(w, r, s.onwardFromSignIn(r)) {

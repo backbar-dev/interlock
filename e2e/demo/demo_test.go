@@ -2,8 +2,8 @@
 
 // Package demo tests the demonstration build end to end, through the
 // production Caddy: a visitor goes straight in as the member, reaches the
-// club app with the member's roles, switches to the administrator and back,
-// and signs out; and Your sessions is closed. Run it with
+// club app with the member's roles, switches to the administrator with a code
+// from the email sidebar and back, and signs out; and Your sessions is closed. Run it with
 // scripts/e2e-demo.sh, not directly.
 package demo
 
@@ -84,7 +84,10 @@ func body(res *http.Response) string {
 	return string(b)
 }
 
-var csrfRE = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
+var (
+	csrfRE = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
+	codeRE = regexp.MustCompile(`class="cm-code">(\d+)<`)
+)
 
 // Fetch metadata as a browser sends it for a typed address and for a press
 // on a link of an app's page.
@@ -136,8 +139,8 @@ func reaches(t *testing.T, b *http.Client, u string, hdr map[string]string, addr
 
 // A visitor who opens the app reaches it as the member by redirects alone,
 // on the page they asked for; the assertion carries no team or tenant // retired-term-ok
-// claim. A press on the app's link switches to the administrator and back,
-// and nothing else does. A sign-out ends on a page that says so.
+// claim. A press on the app's link and a code from the email sidebar switch
+// to the administrator, a press switches back, and nothing else does. A sign-out ends on a page that says so.
 func TestVisitorGoesStraightIn(t *testing.T) {
 	b := browser(t)
 	echo := reaches(t, b, club+"list?page=2", typed, "member@example.com", "user")
@@ -169,7 +172,19 @@ func TestVisitorGoesStraightIn(t *testing.T) {
 		res.Body.Close()
 	}
 	reaches(t, b, club, typed, "member@example.com", "user")
-	reaches(t, b, link+"admin", press, "admin@example.com", "admin,user")
+	res, page, _ = open(t, b, link+"admin", press)
+	code := codeRE.FindStringSubmatch(page)
+	if res.StatusCode != http.StatusOK || code == nil {
+		t.Fatalf("the sign-in page: %d %.300s", res.StatusCode, page)
+	}
+	reaches(t, b, club, typed, "member@example.com", "user")
+	res = post(t, b, auth+"/verify-code", auth, url.Values{"code": {code[1]}, "rd": {club}})
+	res.Body.Close()
+	in, err := res.Location()
+	if err != nil {
+		t.Fatalf("the code: %d", res.StatusCode)
+	}
+	reaches(t, b, in.String(), press, "admin@example.com", "admin,user")
 	reaches(t, b, link+"member", press, "member@example.com", "user")
 
 	for _, host := range []string{auth, strings.TrimSuffix(club, "/")} {
@@ -250,11 +265,11 @@ func TestWithoutCookies(t *testing.T) {
 }
 
 // Your sessions, the retired routes and every route that takes a typed
-// address or a code answer as unknown paths.
+// address answer as unknown paths.
 func TestClosedRoutes(t *testing.T) {
 	b := browser(t)
 	reaches(t, b, club, typed, "member@example.com", "user")
-	for _, p := range []string{"/sessions", "/demo/start", "/demo/send", "/demo/code", "/verify-code", "/request", "/admin/", "/passkeys"} {
+	for _, p := range []string{"/sessions", "/demo/start", "/demo/send", "/verify-code", "/resend-code", "/request", "/admin/", "/passkeys"} {
 		if res, _, _ := open(t, b, auth+p, typed); res.StatusCode != http.StatusNotFound {
 			t.Errorf("%s: %d", p, res.StatusCode)
 		}

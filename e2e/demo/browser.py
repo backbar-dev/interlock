@@ -1,8 +1,10 @@
 """Visit the demonstration in real browsers, through the stack's Caddy.
 
 scripts/e2e-demo.sh runs this with E2E_BROWSER=1, after demo_test.go. It
-opens the club app in Chromium, Firefox and WebKit, presses the switch there
-and back, sends a form after the session has gone, resets the gateway during
+opens the club app in Chromium, Firefox and WebKit, switches to the
+administrator with a code from the email sidebar and back, with and without
+JavaScript and at a phone's width, resets the gateway between the code and
+signing in, sends a form after the session has gone, resets the gateway during
 the visit and with eight tabs open, lets another site try to switch and to sign out, signs out, and
 opens the app with cookies blocked.
 
@@ -93,6 +95,84 @@ def send(page, action, values=None):
     page.click("#send")
 
 
+def code_page(page):
+    """The page that takes the administrator's code; returns the code."""
+    page.wait_for_url(AUTH + "/demo/code**")
+    assert page.inner_text("h1") == "Sign in as the administrator", page.inner_text("body")
+    assert page.input_value("#email") == ADMIN and page.get_attribute("#email", "readonly") is not None
+    code = page.inner_text(".cm-code")
+    assert re.fullmatch(r"\d{6}", code) and code not in page.url and page.input_value("#code") == "", (code, page.url)
+    return code
+
+
+def use_code(page):
+    """Press "Use this code", which fills the field and sends nothing, then
+    sign in with the visitor's own press."""
+    code = code_page(page)
+    page.click("text=Use this code")
+    page.wait_for_url(AUTH + "/demo/code?*use=1")
+    assert page.input_value("#code") == code and code not in page.url
+    page.wait_for_timeout(300)
+    assert page.url.startswith(AUTH + "/demo/code")
+    page.click("text='Sign in'")
+
+
+def named(page):
+    """The sidebar's heading is announced as "Club mail" and nothing more."""
+    assert re.sub(r"^- (text: )?", "", page.locator(".cm-toggle").aria_snapshot()).strip() == "Club mail", page.locator(".cm-toggle").aria_snapshot()
+    if page.context.browser.browser_type.name == "chromium":
+        tree = page.context.new_cdp_session(page).send("Accessibility.getFullAXTree")["nodes"]
+        names = [n["name"]["value"] for n in tree if n["role"]["value"] == "DisclosureTriangle"]
+        assert names == ["Club mail"], names
+
+
+def sidebar(browser, name):
+    """The sidebar without JavaScript, at a phone's width and a desk's."""
+    for width, height in ((390, 844), (1440, 900)):
+        ctx = browser.new_context(ignore_https_errors=True, java_script_enabled=False, viewport={"width": width, "height": height})
+        ctx.set_default_timeout(60_000)
+        page = ctx.new_page()
+        faults = []
+        page.on("console", lambda m: faults.append(m.text) if m.type == "error" else None)
+        page.goto(CLUB + "/list")
+        reached(page, "/list", MEMBER)
+        page.goto(AUTH + "/demo/switch?as=admin&rd=" + CLUB + "/list")
+        page.click("button")
+        code = code_page(page)
+        mail, form = page.locator(".cm-mail").bounding_box(), page.locator("#code").bounding_box()
+        use, press_ = page.locator("text=Use this code").bounding_box(), page.locator("text='Sign in'").bounding_box()
+        assert use["y"] + use["height"] <= height, use
+        if width < 1200:
+            assert mail["y"] + mail["height"] <= form["y"], (mail, form)
+        else:
+            assert mail["width"] == 352 and mail["x"] + mail["width"] == width and form["x"] + form["width"] <= mail["x"], (mail, form)
+            assert press_["y"] + press_["height"] <= height, press_
+        if os.environ.get("E2E_SHOTS"):
+            page.screenshot(path="%s/%s-%d.png" % (os.environ["E2E_SHOTS"], name.split()[0], width), full_page=True)
+        named(page)
+        page.click(".cm-toggle")
+        named(page)
+        assert not page.is_visible(".cm-code")
+        folded = page.locator(".cm-mail").bounding_box()
+        assert folded["height"] < 80 if width < 1200 else folded["width"] == 56, folded
+        page.click(".cm-toggle")
+        named(page)
+        page.fill("#code", "0" * 6 if code != "0" * 6 else "1" * 6)
+        page.click("text='Sign in'")
+        page.wait_for_selector("text=Incorrect code")
+        code_page(page) if page.url.startswith(AUTH + "/demo/code") else None
+        page.click("text=Use this code")
+        page.wait_for_url(AUTH + "/demo/code?*use=1")
+        if os.environ.get("E2E_SHOTS"):
+            page.screenshot(path="%s/%s-%d-filled.png" % (os.environ["E2E_SHOTS"], name.split()[0], width))
+        page.keyboard.press("Enter")
+        reached(page, "/list", ADMIN)
+        faults = [f for f in faults if "401" not in f]
+        assert not faults, faults
+        ctx.close()
+    print(name, "the sidebar works without JavaScript")
+
+
 def reset():
     """The twelve-hourly reset: the gateway starts again with no data."""
     project = COMPOSE[COMPOSE.index("-p") + 1]
@@ -116,6 +196,12 @@ def visit(browser, name):
 
     switch = AUTH + "/demo/switch?rd=" + CLUB + "/list&as="
     press(page, switch + "admin")
+    code_page(page)
+    assert [c for c in ctx.cookies() if c["name"].startswith("__Host-") and "state" in c["name"] and c["httpOnly"]], ctx.cookies()
+    page.click("text=Continue as " + MEMBER)
+    reached(page, "/list", MEMBER)
+    press(page, switch + "admin")
+    use_code(page)
     reached(page, "/list", ADMIN)
     press(page, switch + "member")
     reached(page, "/list", MEMBER)
@@ -129,6 +215,13 @@ def visit(browser, name):
     page.goto(EVIL + "/")
     page.evaluate("u => { location.href = u }", switch + "admin")
     page.wait_for_url(AUTH + "/demo/switch**")
+    # With a sign-in under way, it cannot be finished from there either.
+    page.goto(CLUB + "/list")
+    press(page, switch + "admin")
+    code = code_page(page)
+    page.goto(EVIL + "/")
+    send(page, AUTH + "/verify-code", {"code": code, "rd": CLUB + "/list"})
+    page.wait_for_url(AUTH + "/verify-code")
     for action in (AUTH + "/demo/switch", AUTH + "/_backbar/sign-out", CLUB + "/_backbar/sign-out"):
         page.goto(EVIL + "/")
         send(page, action, {"as": "admin"})
@@ -143,6 +236,7 @@ def visit(browser, name):
     page.goto(EVIL + "/")
     press(page, switch + "admin")
     page.click("button")
+    use_code(page)
     reached(page, "/list", ADMIN)
 
     # The session goes while a form is being filled in.
@@ -157,6 +251,21 @@ def visit(browser, name):
     reset()
     page.goto(CLUB + "/after")
     reached(page, "/after", MEMBER)
+
+    # A reset between the code and signing in: the code is gone, and the
+    # page offers a new one.
+    press(page, switch + "admin")
+    code_page(page)
+    page.click("text=Use this code")
+    page.wait_for_url(AUTH + "/demo/code?*use=1")
+    reset()
+    page.click("text='Sign in'")
+    page.wait_for_selector("text=This sign-in code can no longer be used")
+    page.click("a.btn")
+    use_code(page)
+    reached(page, "/list", ADMIN)
+    press(page, switch + "member")
+    reached(page, "/list", MEMBER)
 
     # Eight tabs of the app opened again at once after another reset.
     page.wait_for_timeout(10_000)
@@ -213,5 +322,6 @@ with sync_playwright() as p:
     without_cookies(p.chromium, through)
     for name in os.environ.get("E2E_BROWSERS", "chromium firefox webkit").split():
         b = getattr(p, name).launch(proxy=through)
+        sidebar(b, "%s %s" % (name, b.version))
         visit(b, "%s %s" % (name, b.version))
         b.close()

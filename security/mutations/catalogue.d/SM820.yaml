@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM820
+  control: "One visitor's address keeps at most a fixed number of messages."
+  row: G98
+  asvs: V8.2.1
+  file: internal/demo/mailbox.go
+  package: ./internal/demo
+  tags: demo
+  tests:
+    - TestMailboxIsBounded
+  find: |
+    	m.makeRoom(MaxMessagesPerClient,
+  replace: |
+    	m.makeRoom(MaxMessages,

@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM811
+  control: "One visitor cannot use up the site's daily budget of wrong codes for the others."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoOneVisitorLocksNobodyOut
+  find: |
+    	s.cfg.OTPMaxDailyWrongSite = math.MaxInt
+  replace: |
+    	_ = math.MaxInt

@@ -5,14 +5,23 @@
 // this build is only a redirect: it leaves a short-lived cookie and goes to
 // /demo/enter, which starts a session of the shared member account and sends
 // the visitor back to the page they asked for. Nothing is pressed, typed or
-// emailed. A browser that keeps no cookies is told so at /demo/enter, and no
+// sent. A browser that keeps no cookies is told so at /demo/enter, and no
 // session is made for it.
 //
 // /demo/switch moves this browser between the member and the administrator,
 // the two shared accounts and the only addresses that can ever hold a
-// session here (demoSignInAllowed). A press on an app's own link switches at
+// session here (demoSignInAllowed). A press on an app's own link acts at
 // once; any other request for it, such as another site's, only shows a page
-// whose button switches.
+// with a button. The way back to the member needs nothing more. The way to
+// the administrator is a sign-in with an emailed code: sendCode makes the
+// code and /verify-code checks it, as for anyone, and the email stays in the
+// gateway's own mailbox (demo.Mailbox), from where /demo/code shows it beside
+// the form. The visitor is still the member until the code is accepted.
+//
+// Every visitor signs in as the same administrator, so no code is stored,
+// counted or limited under the administrator's address. Each sign-in has an
+// address of its own in the mailbox, which only the signed sign-in state of
+// the browser that began it names.
 //
 // Anyone can start a session with a few requests, so the sessions are few,
 // short and counted: see the limits below. Visitors share the two accounts,
@@ -29,6 +38,7 @@ import (
 	"fmt"
 	"html/template"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -59,6 +69,9 @@ func init() {
 	// The title of the page an app's own sign-out ends on
 	// (handleAddressSignOut). This build has no admin pages to show it.
 	adminNotices["session-ended"] = msgDemoSignedOutTitle
+	// The code page runs no script: code.js would send the form as soon as
+	// the code is filled in, and here the visitor presses the button.
+	delete(codePages, "code")
 	for _, kind := range []string{"demo-team", "demo-workspace"} { // retired-term-ok
 		restoreguard.RegisterReplay(kind, 1, func(context.Context, restoreguard.DB, []string) error { return nil })
 	}
@@ -87,7 +100,11 @@ const (
 	// it records is kept until the ended session would have expired.
 	demoSwitchesPerClient  = 1000
 	demoSwitchesPerNetwork = 3000
-	demoEntriesWindow      = time.Hour
+	// demoCodesPerClient and demoCodesPerNetwork are how many times the same
+	// two may ask for a code or send one in, together, in demoEntriesWindow.
+	demoCodesPerClient  = 1000
+	demoCodesPerNetwork = 3000
+	demoEntriesWindow   = time.Hour
 	// demoMaxWays is how many ways in are remembered at once (demoWay).
 	demoMaxWays = 10000
 	// demoRounds is how often one session may begin again at an app that
@@ -101,15 +118,22 @@ const (
 	demoMaxPath = 1024
 )
 
-// demoSignIn is the demonstration's state: its limiters.
+// demoSignIn is the demonstration's state: its limiters and its mailbox.
 type demoSignIn struct {
-	clients, networks, switches, switchNetworks, rounds, ways *ratelimit.Limiter
+	clients, networks, switches, switchNetworks, codes, codeNetworks, rounds, ways *ratelimit.Limiter
+
+	mail *demo.Mailbox
 }
 
 // StartDemo starts the demonstration over the raw store st. Each shared
 // account is given exactly the roles DEMO_PERSONA_ROLES_FILE names, each an
-// app role APP_ROLES_FILE declares and never a card role.
+// app role APP_ROLES_FILE declares and never a card role. The server's mail
+// transport must be the demonstration's mailbox.
 func (s *Server) StartDemo(st *store.SQLite) error {
+	mail, ok := s.sender.(*demo.Mailbox)
+	if !ok {
+		return errors.New("the demonstration's mail transport must be its own mailbox")
+	}
 	f, err := os.Open(s.cfg.DemoPersonaRolesFile)
 	if err != nil {
 		return fmt.Errorf("DEMO_PERSONA_ROLES_FILE: %w", err)
@@ -137,11 +161,22 @@ func (s *Server) StartDemo(st *store.SQLite) error {
 		return err
 	}
 	s.forgetRoles()
+	// Two of the standard limits on wrong codes are shared by strangers: the
+	// day's budget for the whole site, and a small one for each address. One
+	// visitor could use up either and keep the others out. They protect
+	// accounts, and here each visitor is shown their own code. A code still
+	// takes only its own few attempts, and demoCodesPerClient and
+	// demoCodesPerNetwork bound the rest.
+	s.cfg.OTPMaxDailyWrongSite = math.MaxInt
+	s.wrongCodes = ratelimit.New(demoCodesPerClient, demoEntriesWindow, ratelimit.WithName("demo-wrong-codes"))
 	s.demo = &demoSignIn{
+		mail:           mail,
 		clients:        ratelimit.New(demoEntriesPerClient, demoEntriesWindow, ratelimit.WithName("demo-client")),
 		networks:       ratelimit.New(demoEntriesPerNetwork, demoEntriesWindow, ratelimit.WithName("demo-network")),
 		switches:       ratelimit.New(demoSwitchesPerClient, demoEntriesWindow, ratelimit.WithName("demo-switch")),
 		switchNetworks: ratelimit.New(demoSwitchesPerNetwork, demoEntriesWindow, ratelimit.WithName("demo-switch-network")),
+		codes:          ratelimit.New(demoCodesPerClient, demoEntriesWindow, ratelimit.WithName("demo-code")),
+		codeNetworks:   ratelimit.New(demoCodesPerNetwork, demoEntriesWindow, ratelimit.WithName("demo-code-network")),
 		ways:           ratelimit.New(1, demoVisitTTL, ratelimit.WithMaxKeys(demoMaxWays), ratelimit.WithName("demo-way")),
 		rounds:         ratelimit.New(demoRounds, demoRoundsWindow, ratelimit.WithName("demo-rounds")),
 	}
@@ -159,31 +194,58 @@ func (s *Server) demoSignInAllowed(_ context.Context, email string) error {
 	return nil
 }
 
-// demoAccountFor refuses every emailed code. The routes that take one are
-// closed (demoClosed), so nothing reaches it.
-func (s *Server) demoAccountFor(w http.ResponseWriter, _ *session.State) bool {
-	http.Error(w, "Not found", http.StatusNotFound)
+// demoAccountFor takes over once /verify-code has accepted the code of this
+// browser's sign-in: it starts the administrator's session in place of the
+// browser's own, under the limits of any switch. It always returns false, so
+// the standard sign-in goes no further.
+func (s *Server) demoAccountFor(w http.ResponseWriter, r *http.Request, st *session.State) bool {
+	s.sessions.ClearState(w)
+	rd := s.demoPostedRD(r)
+	if s.demo == nil || !s.demo.mail.Close(st.Email) {
+		s.demoGone(w, rd)
+		return false
+	}
+	admin, _ := demo.AccountByKey("admin")
+	s.demoBegin(w, r, admin, rd)
 	return false
 }
 
-// demoRedact leaves every value as it is: the two shared accounts are no
-// one's own address.
-func demoRedact(v string) string { return v }
+// demoRedact keeps a sign-in's address in the mailbox out of the log. The
+// two shared accounts are no one's own address and are left as they are.
+func demoRedact(v string) string {
+	if demo.IsDelivery(v) {
+		return "(the demonstration's mailbox)"
+	}
+	return v
+}
 
 // demoView is a demonstration page's text.
 type demoView struct {
 	Title, Body, Button, Note, Stay string
 	As                              string // the account a switch is to
+
+	// The page that takes the administrator's code.
+	Mail  *demoMail
+	Again string // the address that sends a new code
+	Fill  bool   // the visitor pressed "Use this code"
+}
+
+// demoMail is what the email sidebar shows (demo_mail.html): the message's
+// text, with its first line as the title. It is empty before the message has
+// arrived.
+type demoMail struct {
+	Title, Code string
+	Paragraphs  []string
 }
 
 // loadDemoTemplates adds the demonstration pages, each on a clone of base.
 func loadDemoTemplates(out pages, base *template.Template) error {
-	for _, name := range []string{"demo_page", "demo_switch", "demo_session_options"} {
+	for _, name := range []string{"demo_page", "demo_switch", "demo_code", "demo_session_options"} {
 		t, err := base.Clone()
 		if err != nil {
 			return err
 		}
-		if _, err := t.ParseFS(demoTemplatesFS, "templates_demo/"+name+".html"); err != nil {
+		if _, err := t.ParseFS(demoTemplatesFS, "templates_demo/"+name+".html", "templates_demo/demo_mail.html"); err != nil {
 			return err
 		}
 		out[name] = t
@@ -192,10 +254,23 @@ func loadDemoTemplates(out pages, base *template.Template) error {
 	return err
 }
 
-// demoPage draws the demonstration's sign-out and welcome pages in place of
-// the standard ones.
+// demoPage draws the demonstration's own pages in place of the standard
+// ones.
 func (s *Server) demoPage(page string, data *pageData) string {
 	switch page {
+	case "code":
+		if s.demo != nil {
+			s.demoFillCode(data)
+			return "demo_code"
+		}
+	case "login":
+		// /verify-code ends here when a code has expired or has had all its
+		// attempts. /login itself is never drawn (demoFilter).
+		if s.demo != nil {
+			data.LinkHref = s.demoSwitchURL("admin", data.Redirect)
+			data.Demo = &demoView{Title: msgDemoGoneTitle, Body: msgDemoGone, Button: msgDemoNewCode, Note: msgDemoShared}
+			return "demo_page"
+		}
 	case "session_options":
 		data.Demo = &demoView{Title: msgDemoSignOutTitle, Body: fmt.Sprintf(msgDemoSignOutBody, data.Identity)}
 		return "demo_session_options"
@@ -203,7 +278,7 @@ func (s *Server) demoPage(page string, data *pageData) string {
 		// The standard page offers a sign-in with another account, which
 		// here is the switch.
 		if a, ok := demo.AccountByAddress(data.Identity); ok && a.Key == "member" {
-			data.LinkHref = s.cfg.PublicURL + "/demo/switch?as=admin&rd=" + url.QueryEscape(data.Redirect)
+			data.LinkHref = s.demoSwitchURL("admin", data.Redirect)
 			data.Demo = &demoView{Title: msgDemoDeniedTitle, Body: fmt.Sprintf(msgDemoDenied, a.Address), Button: msgDemoToAdmin, Note: msgDemoShared}
 			return "demo_page"
 		}
@@ -218,11 +293,11 @@ func (s *Server) demoPage(page string, data *pageData) string {
 func (s *Server) demoScripts(pageData) []string { return nil }
 
 // The routes the demonstration build closes: every page that takes a typed
-// address or a code or enrols a credential, and Your sessions, which would
+// address or enrols a credential, and Your sessions, which would
 // show or end the sessions of other visitors sharing an account. Each
 // answers as an unknown path does.
 var demoClosedExact = map[string]bool{
-	"/request": true, "/verify-code": true, "/resend-code": true, "/code.js": true, "/pow-worker.js": true,
+	"/request": true, "/resend-code": true, "/code.js": true, "/pow-worker.js": true,
 	"/passkey/login": true, "/passkey.js": true, "/passkeys": true,
 	"/break": true, "/account/delete": true, "/totp": true, "/admin": true, "/sessions": true,
 }
@@ -259,6 +334,8 @@ func (s *Server) demoFilter(next http.Handler) http.Handler {
 			s.handleDemoLogin(w, r)
 		case r.URL.Path == "/verify":
 			s.demoVerify(next, w, r)
+		case r.URL.Path == "/verify-code":
+			s.demoVerifyCode(next, w, r)
 		default:
 			next.ServeHTTP(w, r)
 		}
@@ -518,11 +595,16 @@ func (s *Server) demoRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /demo/signed-out", s.handleDemoSignedOut)
 	mux.HandleFunc("GET /demo/switch", s.handleDemoSwitchPage)
 	mux.HandleFunc("POST /demo/switch", s.handleDemoSwitch)
+	mux.HandleFunc("GET /demo/code", s.handleDemoCode)
 }
 
 // demoNotice draws a page of the demonstration with one button, to href.
 func (s *Server) demoNotice(w http.ResponseWriter, status int, title, body, button, href string) {
 	s.render(w, status, "demo_page", pageData{LinkHref: href, Demo: &demoView{Title: title, Body: body, Button: button, Note: msgDemoShared}})
+}
+
+func (s *Server) demoBusy(w http.ResponseWriter, rd string) {
+	s.demoNotice(w, http.StatusTooManyRequests, msgDemoBusyTitle, msgDemoBusy, msgDemoTryAgain, s.demoAgain(rd))
 }
 
 func (s *Server) somethingWrong(w http.ResponseWriter) {
@@ -712,13 +794,10 @@ func (s *Server) demoBegin(w http.ResponseWriter, r *http.Request, a demo.Accoun
 	// count as a new one. Of several requests that carry the same session,
 	// only the one that ends it is a switch: the others start new sessions.
 	client, network := demoCapKey(clientIP(r)), demoNetworkKey(clientIP(r))
-	busy := func() {
-		s.demoNotice(w, http.StatusTooManyRequests, msgDemoBusyTitle, msgDemoBusy, msgDemoTryAgain, s.demoAgain(rd))
-	}
 	ended := 0
 	if id, ok := s.readSession(r, now); ok {
 		if !s.demo.switches.Allow(client) || !s.demo.switchNetworks.Allow(network) {
-			busy()
+			s.demoBusy(w, rd)
 			return
 		}
 		var err error
@@ -730,7 +809,7 @@ func (s *Server) demoBegin(w http.ResponseWriter, r *http.Request, a demo.Accoun
 		s.sessions.ClearSession(w)
 	}
 	if ended == 0 && (!s.demo.clients.Allow(client) || !s.demo.networks.Allow(network)) {
-		busy()
+		s.demoBusy(w, rd)
 		return
 	}
 	s.demoMakeRoom(r.Context())
@@ -845,8 +924,8 @@ func demoOwnPress(r *http.Request) bool {
 }
 
 // handleDemoSwitchPage is the link an app's header carries to switch
-// account. A press on it switches at once. Any other request for it shows
-// the page with the button, and changes nothing.
+// account. A press on it acts at once (demoSwitchTo). Any other request for
+// it shows the page with the button, and changes nothing.
 func (s *Server) handleDemoSwitchPage(w http.ResponseWriter, r *http.Request) {
 	if !demoPageLoad(w, r) {
 		return
@@ -861,7 +940,7 @@ func (s *Server) handleDemoSwitchPage(w http.ResponseWriter, r *http.Request) {
 	case signedIn && id.Email == a.Address:
 		s.demoOnward(w, r, rd)
 	case demoOwnPress(r):
-		s.demoBegin(w, r, a, rd)
+		s.demoSwitchTo(w, r, a, rd)
 	default:
 		s.renderDemoSwitch(w, r, id, a, rd)
 	}
@@ -879,9 +958,13 @@ func (s *Server) renderDemoSwitch(w http.ResponseWriter, r *http.Request, id *se
 		s.somethingWrong(w)
 		return
 	}
+	body := msgDemoSwitchBody
+	if a.Key == "admin" {
+		body = msgDemoSwitchSend
+	}
 	v := &demoView{
 		Title:  fmt.Sprintf(msgDemoSwitchTitle, a.Name),
-		Body:   fmt.Sprintf(msgDemoSwitchBody, a.Address),
+		Body:   fmt.Sprintf(body, a.Address),
 		Button: fmt.Sprintf(msgDemoSwitchGo, a.Address),
 		Note:   msgDemoShared,
 		As:     a.Key,
@@ -917,7 +1000,159 @@ func (s *Server) handleDemoSwitch(w http.ResponseWriter, r *http.Request) {
 		s.demoOnward(w, r, rd)
 		return
 	}
+	s.demoSwitchTo(w, r, a, rd)
+}
+
+func (s *Server) demoSwitchURL(as, rd string) string {
+	return s.cfg.PublicURL + "/demo/switch?as=" + as + "&rd=" + url.QueryEscape(rd)
+}
+
+// demoSwitchTo acts on a visitor's own press: the member's session starts at
+// once, and the administrator's needs a code.
+func (s *Server) demoSwitchTo(w http.ResponseWriter, r *http.Request, a demo.Account, rd string) {
+	if a.Key == "admin" {
+		s.demoSend(w, r, rd)
+		return
+	}
 	s.demoBegin(w, r, a, rd)
+}
+
+// demoMayCode counts one request for a code, or one code sent in, for the
+// visitor's address and its wider network.
+func (s *Server) demoMayCode(r *http.Request) bool {
+	ip := clientIP(r)
+	return s.demo.codes.Allow(demoCapKey(ip)) && s.demo.codeNetworks.Allow(demoNetworkKey(ip))
+}
+
+// demoMailWait is how long demoSend waits for the message, which sendCode
+// delivers on a goroutine of its own.
+const demoMailWait = 1500 * time.Millisecond
+
+// demoSend sends a code for a new sign-in as the administrator, in place of
+// any this browser had under way, and goes to the page that takes it. The
+// browser's session stays as it is.
+func (s *Server) demoSend(w http.ResponseWriter, r *http.Request, rd string) {
+	now := s.now()
+	if s.demo == nil {
+		http.Error(w, "service unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if !s.demoMayCode(r) {
+		s.demoBusy(w, rd)
+		return
+	}
+	if st, ok := s.sessions.ReadState(r, now); ok {
+		s.demo.mail.Close(st.Email)
+	}
+	if err := s.store.DeleteExpiredCodes(r.Context(), now); err != nil {
+		slog.Error("prune expired codes", "err", logErr(err))
+	}
+	ip := clientIP(r)
+	address := s.demo.mail.Open(demoCapKey(ip), demoNetworkKey(ip), s.cfg.OTPTTL, now)
+	err := s.sendCode(r, address, now)
+	if err == nil {
+		err = s.sessions.SetState(w, session.State{Email: address}, s.cfg.OTPTTL, now)
+	}
+	if err != nil {
+		slog.Error("demo: send a code", "err", logErr(err))
+		s.demo.mail.Close(address)
+		s.somethingWrong(w)
+		return
+	}
+	s.demo.mail.Wait(r.Context(), address, demoMailWait)
+	http.Redirect(w, r, s.cfg.PublicURL+"/demo/code?rd="+url.QueryEscape(rd), http.StatusSeeOther)
+}
+
+// demoGone is the answer when this browser has no sign-in under way that a
+// code could finish: the code was used or replaced, or has expired, or the
+// demonstration has been reset since.
+func (s *Server) demoGone(w http.ResponseWriter, rd string) {
+	s.demoNotice(w, http.StatusGone, msgDemoGoneTitle, msgDemoGone, msgDemoNewCode, s.demoSwitchURL("admin", rd))
+}
+
+// demoCodeFor is the sign-in under way that the browser's signed state
+// names. When there is none it answers the request: an administrator goes on
+// to rd, and anyone else is offered a new code.
+func (s *Server) demoCodeFor(w http.ResponseWriter, r *http.Request, rd string) (*session.State, bool) {
+	now := s.now()
+	if id, ok := s.readSession(r, now); ok {
+		if a, _ := demo.AccountByAddress(id.Email); a.Key == "admin" {
+			s.demoOnward(w, r, rd)
+			return nil, false
+		}
+	}
+	if st, ok := s.sessions.ReadState(r, now); ok && s.demo != nil {
+		if _, open := s.demo.mail.Read(st.Email, now); open {
+			return st, true
+		}
+	}
+	s.demoGone(w, rd)
+	return nil, false
+}
+
+// handleDemoCode is the page that takes the administrator's code, with the
+// email beside it. It changes nothing, so it can be loaded again. "Use this
+// code" loads it with use=1, which fills the code in.
+func (s *Server) handleDemoCode(w http.ResponseWriter, r *http.Request) {
+	rd := s.demoRD(r)
+	if st, ok := s.demoCodeFor(w, r, rd); ok {
+		s.render(w, http.StatusOK, "code", pageData{Email: st.Email, Redirect: rd, Demo: &demoView{Fill: r.URL.Query().Get("use") == "1"}})
+	}
+}
+
+// demoFillCode fills in the code page, which /verify-code draws too when a
+// code is wrong. Its address in the mailbox comes from the browser's signed
+// state, and the page names the administrator's instead.
+func (s *Server) demoFillCode(data *pageData) {
+	admin, _ := demo.AccountByKey("admin")
+	member, _ := demo.AccountByKey("member")
+	v, ok := data.Demo.(*demoView)
+	if !ok {
+		v = &demoView{}
+		data.Demo = v
+	}
+	v.Title, v.Body, v.Note = msgDemoCodeTitle, fmt.Sprintf(msgDemoCodeBody, admin.Address), msgDemoShared
+	v.Stay, v.Again = fmt.Sprintf(msgDemoCodeStay, member.Address), s.demoSwitchURL("admin", data.Redirect)
+	v.Mail = &demoMail{}
+	if msg, _ := s.demo.mail.Read(data.Email, s.now()); msg != nil {
+		v.Mail.Code = msg.OTPCode
+		for _, p := range strings.Split(strings.TrimSpace(msg.Text), "\n\n") {
+			switch {
+			case v.Mail.Title == "":
+				v.Mail.Title = p
+			case p != msg.OTPCode:
+				v.Mail.Paragraphs = append(v.Mail.Paragraphs, p)
+			}
+		}
+	}
+	data.Email, data.LinkHref = admin.Address, s.loginURL(data.Redirect)
+}
+
+// demoVerifyCode stands before /verify-code. A code is checked only for a
+// sign-in under way in this browser, from the gateway's own page, and within
+// the limits.
+func (s *Server) demoVerifyCode(next http.Handler, w http.ResponseWriter, r *http.Request) {
+	if s.demo == nil || r.Method != http.MethodPost {
+		http.NotFound(w, r)
+		return
+	}
+	if !s.requireSignInOrigin(w, r, s.onwardFromSignIn(r)) {
+		return
+	}
+	rd := s.demoPostedRD(r)
+	if _, ok := s.demoCodeFor(w, r, rd); !ok {
+		return
+	}
+	if !s.demoMayCode(r) {
+		s.demoBusy(w, rd)
+		return
+	}
+	next.ServeHTTP(w, r)
+}
+
+// demoPostedRD is demoRD for a form.
+func (s *Server) demoPostedRD(r *http.Request) string {
+	return authz.SafeRedirect(r.PostFormValue("rd"), s.cfg.Domain, s.cfg.DefaultRedirect)
 }
 
 // demoCapPrefix is the IPv6 network counted as one visitor: a /56, an

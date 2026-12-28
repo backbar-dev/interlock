@@ -1,0 +1,34 @@
+{{define "title"}}{{.Demo.Title}}{{end}}
+{{define "content"}}
+<style>
+  /* The sidebar stands beside the card and not in it, so on this page the
+     outer card has no look of its own. */
+  body:has(.cm-layout) { display: block; padding: 0; }
+  main.card:has(.cm-layout) { max-width: none; padding: 0; gap: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+  .card > .brand:has(~ .cm-layout) { margin-top: 16px; }
+  .cm-layout .card { margin: 0 auto; }
+  @media (max-width: 74.99rem) { .cm-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; width: 100%; max-width: 432px; margin: 0 auto !important; padding: 16px; } }
+  @media (min-width: 75rem) { .cm-layout .card { margin-block: max(24px, 8vh) 32px; } }
+</style>
+<div class="cm-layout">
+{{template "demo-mail" .}}
+<div class="card">
+<h1>{{.Demo.Title}}</h1>
+<p class="sub">{{.Demo.Body}}</p>
+{{if .Error}}<div class="err" id="code-error">{{.Error}}</div>{{end}}
+<form method="post" action="/verify-code" autocomplete="off">
+  <input type="hidden" name="rd" value="{{.Redirect}}">
+  <label for="email">Email address</label>
+  {{/* The field has no name, so it is not sent: the browser's sign-in state
+       says what the code is for. */}}
+  <input id="email" type="email" value="{{.Email}}" readonly>
+  <label for="code">Sign-in code</label>
+  <input id="code" name="code" class="code" type="text" inputmode="numeric" pattern="[0-9]*" required
+         placeholder="{{.CodePlaceholder}}"{{if .Demo.Fill}} value="{{.Demo.Mail.Code}}"{{end}}{{if .Error}} aria-invalid="true" aria-describedby="code-error"{{end}}>
+  <button type="submit"{{if .Demo.Fill}} autofocus{{end}}>Sign in</button>
+</form>
+<div class="links"><a href="{{.Demo.Again}}">Send a new code</a><a href="{{.LinkHref}}">{{.Demo.Stay}}</a></div>
+<p class="hint">{{.Demo.Note}}</p>
+</div>
+</div>
+{{end}}
