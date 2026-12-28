@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM796
+  control: "/login takes no POST."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoLoginTakesOneDestination
+  find: |
+    			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+  replace: |
+    			if false && r.Method != http.MethodGet && r.Method != http.MethodHead {

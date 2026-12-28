@@ -9,6 +9,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	mathrand "math/rand/v2"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -133,7 +135,7 @@ type visitor struct {
 	jar       http.CookieJar // nil keeps no cookies
 	ip        string
 	trail     []string // every address asked for in the last visit
-	appRefuse bool     // the app sends every page back to the hand-off
+	appRefuse string   // the app sends every page back to this address, and adds the page
 	verified  http.Header
 }
 
@@ -209,8 +211,8 @@ func (v *visitor) one(method, raw string, hdr map[string]string, form url.Values
 	if verify && rec.Code == http.StatusOK {
 		v.verified = rec.Header()
 		page := httptest.NewRecorder()
-		if v.appRefuse {
-			page.Header().Set("Location", "https://"+u.Host+startPath+"?rd="+url.QueryEscape(u.RequestURI()))
+		if v.appRefuse != "" {
+			page.Header().Set("Location", v.appRefuse+url.QueryEscape(raw[len(raw)-len(u.RequestURI()):]))
 			page.WriteHeader(http.StatusFound)
 			return page
 		}
@@ -392,12 +394,178 @@ func TestDemoStopsGoingRound(t *testing.T) {
 			t.Fatalf("try %d: %d %.200q, %d sessions, after\n%s", try, rec.Code, rec.Body, w.sessions(), strings.Join(v.trail, "\n"))
 		}
 	}
-	r := w.visitor(t)
-	r.appRefuse = true
-	before := w.sessions()
-	rec := r.open(pageURL, pageLoad)
-	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), msgDemoStoppedTitle) || w.sessions() != before+1 {
-		t.Errorf("an app that refuses: %d, %d sessions more", rec.Code, w.sessions()-before)
+	for _, by := range []string{"https://enquiries.demo.test" + startPath + "?rd=", authURL + "/login?rd=" + url.QueryEscape("https://enquiries.demo.test")} {
+		r := w.visitor(t)
+		r.appRefuse = by
+		before := w.sessions()
+		rec := r.open(pageURL, pageLoad)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), msgDemoStoppedTitle) || w.sessions() != before+1 || len(r.trail) > 19 ||
+			!strings.Contains(rec.Body.String(), `href="`+authURL+`/login?rd=`+url.QueryEscape(pageURL)+`"`) {
+			t.Errorf("an app that refuses by way of %s: %d, %d sessions more, %.900s\n%s", by, rec.Code, w.sessions()-before, rec.Body, strings.Join(r.trail, "\n"))
+		}
+	}
+}
+
+// noAppSession is a cookie jar that drops the app's own session.
+type noAppSession struct{ http.CookieJar }
+
+func (j noAppSession) SetCookies(u *url.URL, cs []*http.Cookie) {
+	if u.Host != "auth.demo.test" {
+		cs = slices.DeleteFunc(cs, func(c *http.Cookie) bool { return strings.Contains(c.Name, session.SessionCookie) })
+	}
+	j.CookieJar.SetCookies(u, cs)
+}
+
+// noAppCookies is a cookie jar that keeps none of the app's cookies.
+type noAppCookies struct{ http.CookieJar }
+
+func (j noAppCookies) SetCookies(u *url.URL, cs []*http.Cookie) {
+	if u.Host == "auth.demo.test" {
+		j.CookieJar.SetCookies(u, cs)
+	}
+}
+
+// 2: a browser that loses only the app's cookies is stopped too, before it
+// gives up at twenty redirects, and the button leads to the page asked for.
+func TestDemoStopsWithoutTheAppsCookies(t *testing.T) {
+	w := newDemoWorld(t)
+	again := `href="` + authURL + `/login?rd=` + url.QueryEscape(pageURL) + `"`
+	v := w.visitor(t)
+	v.jar = noAppSession{v.jar}
+	rec := v.open(pageURL, pageLoad)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), msgDemoStoppedTitle) || !strings.Contains(rec.Body.String(), again) || len(v.trail) > 18 {
+		t.Errorf("no session at the app: %d %.900s after\n%s", rec.Code, rec.Body, strings.Join(v.trail, "\n"))
+	}
+	n := w.visitor(t)
+	n.jar = noAppCookies{n.jar}
+	rec = n.open(pageURL, pageLoad)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), msgDemoCookiesTitle) || !strings.Contains(rec.Body.String(), `href="`+pageURL+`"`) || len(n.trail) > 8 {
+		t.Errorf("no cookies at the app: %d %.900s after\n%s", rec.Code, rec.Body, strings.Join(n.trail, "\n"))
+	}
+}
+
+// snapshot is the cookies one request carries: those the browser held when
+// it was sent. What the answer sets is kept until the answer arrives.
+type snapshot struct {
+	send, set []*http.Cookie
+	at        *url.URL
+}
+
+func (j *snapshot) Cookies(*url.URL) []*http.Cookie { return j.send }
+func (j *snapshot) SetCookies(u *url.URL, cs []*http.Cookie) {
+	j.at, j.set = u, cs
+}
+
+// openTabs opens every address at once in the visitor's browser, a tab for
+// each. next names the tab whose turn it is: a turn sends its request, or
+// takes the answer to the one it sent. It returns the longest trail.
+func (v *visitor) openTabs(addresses []string, next func(waiting []int) int) int {
+	v.t.Helper()
+	type tab struct {
+		at, trail string
+		hops      int
+		cookies   *snapshot
+		answer    *httptest.ResponseRecorder
+	}
+	tabs, open, longest := make([]tab, len(addresses)), []int{}, 0
+	for i, a := range addresses {
+		tabs[i].at = a
+		open = append(open, i)
+	}
+	for len(open) > 0 {
+		i := next(open)
+		tb := &tabs[i]
+		u, _ := url.Parse(tb.at)
+		if tb.answer == nil {
+			tb.cookies = &snapshot{send: v.jar.Cookies(u)}
+			one := *v
+			one.jar = tb.cookies
+			tb.trail += tb.at + "\n"
+			tb.answer = one.one(http.MethodGet, tb.at, pageLoad, nil)
+			continue
+		}
+		v.jar.SetCookies(tb.cookies.at, tb.cookies.set)
+		rec := tb.answer
+		tb.answer = nil
+		if to := rec.Header().Get("Location"); to != "" {
+			if tb.hops++; tb.hops > 20 {
+				v.t.Fatalf("tab %d: too many redirects:\n%s", i, tb.trail)
+			}
+			longest = max(longest, tb.hops)
+			tb.at = to
+			continue
+		}
+		asked, _ := url.Parse(addresses[i])
+		if rec.Code != http.StatusOK || rec.Body.String() != "app GET "+asked.RequestURI() {
+			v.t.Fatalf("tab %d ended at %d %.300q after\n%s", i, rec.Code, rec.Body, tb.trail)
+		}
+		open = slices.DeleteFunc(open, func(x int) bool { return x == i })
+	}
+	return longest
+}
+
+// 2: tabs that open together after a reset all arrive at their own pages,
+// whether their requests go in step, in turn or in any order.
+func TestDemoTabsAllArrive(t *testing.T) {
+	pages := func(n int, same bool) (out []string) {
+		for i := range n {
+			if same {
+				i = 0
+			}
+			out = append(out, fmt.Sprintf("https://enquiries.demo.test/list?page=%d", i))
+		}
+		return out
+	}
+	turn := func() func([]int) int {
+		last := -1
+		return func(open []int) int {
+			for _, i := range open {
+				if i > last {
+					last = i
+					return i
+				}
+			}
+			last = open[0]
+			return last
+		}
+	}
+	// Every tab is sent to sign in before the first goes on alone.
+	late := func(n int) func([]int) int {
+		sent := 0
+		return func(open []int) int {
+			if sent < 2*n {
+				sent++
+				return (sent - 1) / 2
+			}
+			return open[0]
+		}
+	}
+	for _, same := range []bool{false, true} {
+		for _, n := range []int{4, 8, 16} {
+			orders := []func([]int) int{turn(), late(n)}
+			for seed := range uint64(20) {
+				rnd := mathrand.New(mathrand.NewPCG(seed, 1))
+				orders = append(orders, func(open []int) int { return open[rnd.IntN(len(open))] })
+			}
+			longest, most := 0, 0
+			for _, next := range orders {
+				w := newDemoWorld(t)
+				v := w.visitor(t)
+				v.open(pageURL, pageLoad)
+				w.srv.live.mu.RLock()
+				var ids []int64
+				for id := range w.srv.live.byID {
+					ids = append(ids, id)
+				}
+				w.srv.live.mu.RUnlock()
+				w.srv.demoForget(t.Context(), ids) // the reset
+				later := time.Now().Add(time.Minute)
+				w.srv.now = func() time.Time { return later.Add(time.Since(later) + time.Minute) }
+				longest = max(longest, v.openTabs(pages(n, same), next))
+				most = max(most, w.sessions())
+			}
+			t.Logf("%d tabs, same page %v: at most %d redirects, %d sessions", n, same, longest, most)
+		}
 	}
 }
 
@@ -523,6 +691,15 @@ func TestDemoSwitchNeedsAPress(t *testing.T) {
 		}
 		unmoved(name)
 	}
+	// A browser writes the header once. Two of them say nothing certain.
+	twice := httptest.NewRequest(http.MethodGet, authURL+"/demo/switch?as=admin", nil)
+	for k, x := range pageLoad {
+		twice.Header.Set(k, x)
+	}
+	twice.Header["Sec-Fetch-Site"] = []string{"same-site", "cross-site"}
+	if demoOwnPress(twice) {
+		t.Error("two Sec-Fetch-Site headers pass as a press")
+	}
 	press := with(pageLoad, "Sec-Fetch-Site", "same-site")
 	for _, q := range []string{"as=owner", "as=", "", "as=member&as=admin", "as=admin&x=1", "as=Admin", "as=admin@example.com", "rd=" + url.QueryEscape(testRD), "as=admin&rd=a&rd=b"} {
 		if rec := v.one(http.MethodGet, authURL+"/demo/switch?"+q, press, nil); rec.Code != http.StatusBadRequest {
@@ -573,8 +750,11 @@ func TestDemoNoOpenRedirect(t *testing.T) {
 			v.one(http.MethodGet, authURL+"/login", pageLoad, nil)
 			for next, i := authURL+p+url.QueryEscape(rd), 0; i < 12; i++ {
 				rec := v.one(http.MethodGet, next, press, nil)
-				if strings.Contains(rec.Body.String(), `href="`+rd) {
-					t.Errorf("%s%s: a link to it", p, rd)
+				// Nor does a page name it, not even inside a link to /login.
+				for _, bad := range []string{"evil", "javascript", "alert"} {
+					if strings.Contains(rec.Body.String(), bad) {
+						t.Errorf("%s%s: the page holds %q", p, rd, bad)
+					}
 				}
 				loc := rec.Header().Get("Location")
 				if loc == "" {
@@ -588,6 +768,21 @@ func TestDemoNoOpenRedirect(t *testing.T) {
 				next = loc
 			}
 		}
+	}
+}
+
+// 7: a request that names two destinations is given neither, and /login
+// takes no POST.
+func TestDemoLoginTakesOneDestination(t *testing.T) {
+	w := newDemoWorld(t)
+	two := "?rd=" + url.QueryEscape(pageURL) + "&rd=" + url.QueryEscape("https://enquiries.demo.test/other")
+	v := w.visitor(t)
+	v.at(v.open(authURL+"/login"+two, pageLoad), "/", memberAddr)
+	if rec := v.one(http.MethodGet, authURL+"/demo/signed-out"+two, pageLoad, nil); !strings.Contains(rec.Body.String(), `href="`+authURL+`/login?rd=`+url.QueryEscape(testRD)+`"`) {
+		t.Errorf("the signed-out page: %.900s", rec.Body)
+	}
+	if rec := w.visitor(t).one(http.MethodPost, authURL+"/login", map[string]string{"Origin": authURL, "Sec-Fetch-Site": "same-origin"}, url.Values{}); rec.Code != http.StatusNotFound || len(rec.Result().Cookies()) != 0 {
+		t.Errorf("POST /login: %d", rec.Code)
 	}
 }
 
@@ -635,6 +830,49 @@ func TestDemoEntriesAreLimited(t *testing.T) {
 	}
 	if in != demoEntriesPerNetwork {
 		t.Errorf("one /48 started %d sessions, not %d", in, demoEntriesPerNetwork)
+	}
+}
+
+// 6: a switch takes the place of the browser's own session, so it uses none
+// of the address's new sessions. The switches have their own limit.
+func TestDemoSwitchIsNoNewSession(t *testing.T) {
+	w := newDemoWorld(t)
+	w.srv.demo.clients = ratelimit.New(2, time.Hour)
+	w.srv.demo.networks = ratelimit.New(2, time.Hour)
+	w.srv.demo.switches = ratelimit.New(20, time.Hour)
+	press := with(pageLoad, "Sec-Fetch-Site", "same-site")
+	link := authURL + "/demo/switch?rd=" + url.QueryEscape(pageURL) + "&as="
+	v := w.visitor(t)
+	v.open(pageURL, pageLoad)
+	for range 10 {
+		v.at(v.open(link+"admin", press), page2, adminAddr)
+		v.at(v.open(link+"member", press), page2, memberAddr)
+	}
+	if rec := v.open(link+"admin", press); rec.Code != http.StatusTooManyRequests || w.sessions() != 1 {
+		t.Errorf("past the switches' limit: %d, %d sessions", rec.Code, w.sessions())
+	}
+	n := w.visitor(t)
+	n.at(n.open(pageURL, pageLoad), page2, memberAddr)
+	// A switch without a session does start one.
+	if rec := w.visitor(t).open(link+"admin", press); rec.Code != http.StatusTooManyRequests {
+		t.Errorf("a third session: %d", rec.Code)
+	}
+}
+
+// 6: the deploy check's own session is never evicted, however old.
+func TestDemoKeepsTheDeployChecksSession(t *testing.T) {
+	w := newDemoWorld(t)
+	l, now := w.srv.live, w.srv.now()
+	for id := int64(1); id <= demoMaxSessions; id++ {
+		x := &store.Session{ID: id, Hash: []byte(fmt.Sprint(id)), Email: memberAddr, Kind: session.KindMember, LastSeen: now.Add(time.Duration(id) * time.Second), Expires: now.Add(time.Hour)}
+		if id == 1 {
+			x.Kind = session.KindSmoke
+		}
+		l.add(x)
+	}
+	w.srv.demoMakeRoom(t.Context())
+	if l.byID[1] == nil || l.byID[2] != nil || len(l.byID) != demoMaxSessions-demoMaxSessions/20 {
+		t.Errorf("the deploy check's session kept: %v, the oldest visitor's: %v, %d kept", l.byID[1] != nil, l.byID[2] != nil, len(l.byID))
 	}
 }
 
@@ -690,6 +928,16 @@ func TestDemoTenThousandRobots(t *testing.T) {
 	runtime.ReadMemStats(&after)
 	if n := w.sessions(); n > demoMaxSessions || n < demoMaxSessions/2 {
 		t.Errorf("%d sessions are kept, the most is %d", n, demoMaxSessions)
+	}
+	// The database holds those sessions and no others: one that gave way is
+	// gone from the disk, with its app cookies.
+	rows, err := w.st.ListSessions(t.Context(), time.Time{})
+	if err != nil || len(rows) != w.sessions() {
+		t.Errorf("the database holds %d sessions, memory %d: %v", len(rows), w.sessions(), err)
+	}
+	cookies, err := w.st.ListSessionAddresses(t.Context(), time.Time{})
+	if err != nil || len(cookies) != len(w.srv.live.addrs) {
+		t.Errorf("the database holds %d app cookies, memory %d: %v", len(cookies), len(w.srv.live.addrs), err)
 	}
 	var size int64
 	path, _ := testDBPaths.Load(w.srv)

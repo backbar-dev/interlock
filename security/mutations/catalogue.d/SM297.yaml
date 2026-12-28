@@ -10,6 +10,6 @@
   tests:
     - TestDemoStopsGoingRound
   find: |
-    	return s.demo == nil || s.demo.rounds.Allow(
+    && !s.demo.rounds.Allow(strconv.FormatInt(id.SID, 10)+" "+app) {
   replace: |
-    	return s.demo == nil || true || s.demo.rounds.Allow(
+    && false {

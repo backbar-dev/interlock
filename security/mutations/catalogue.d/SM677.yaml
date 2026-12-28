@@ -10,6 +10,6 @@
   tests:
     - TestDemoEntriesAreLimited
   find: |
-    	if !s.demo.clients.Allow(demoCapKey(ip)) || !s.demo.networks.Allow(demoNetworkKey(ip)) {
+    		allowed = s.demo.clients.Allow(demoCapKey(ip)) &&
   replace: |
-    	if !s.demo.networks.Allow(demoNetworkKey(ip)) {
+    		allowed = demoCapKey(ip) != "" &&

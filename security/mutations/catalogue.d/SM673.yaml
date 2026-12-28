@@ -10,6 +10,6 @@
   tests:
     - TestDemoSignOutStays
   find: |
-    		w = &demoSignOutWriter{
+    				return s.cfg.PublicURL + "/demo/signed-out" + rest
   replace: |
-    		_ = &demoSignOutWriter{
+    				return to

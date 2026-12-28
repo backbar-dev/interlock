@@ -13,6 +13,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -189,6 +190,46 @@ func TestVisitorGoesStraightIn(t *testing.T) {
 		t.Errorf("after a sign-out: %d, %d redirects, %.300s", res.StatusCode, hops, page)
 	}
 	reaches(t, b, auth+"/login?rd="+url.QueryEscape(club), press, "member@example.com", "user")
+}
+
+// Eight tabs opened at once in a browser with no session each arrive at the
+// page they asked for.
+func TestEightTabsArrive(t *testing.T) {
+	b := browser(t)
+	errs := make(chan error, 8)
+	for i := range 8 {
+		go func() {
+			u := fmt.Sprintf("%stab/%d", club, i)
+			for range 21 {
+				req, _ := http.NewRequest(http.MethodGet, u, nil)
+				for k, v := range typed {
+					req.Header.Set(k, v)
+				}
+				res, err := b.Do(req)
+				if err != nil {
+					errs <- err
+					return
+				}
+				page := body(res)
+				if res.StatusCode/100 == 3 {
+					u = res.Header.Get("Location")
+					continue
+				}
+				if res.StatusCode != http.StatusOK || !strings.Contains(page, fmt.Sprintf("GET /tab/%d ", i)) || !strings.Contains(page, "Remote-Email: member@example.com") {
+					errs <- fmt.Errorf("tab %d: %d %.300s", i, res.StatusCode, page)
+					return
+				}
+				errs <- nil
+				return
+			}
+			errs <- fmt.Errorf("tab %d: too many redirects", i)
+		}()
+	}
+	for range 8 {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
 }
 
 // A browser that keeps no cookies is told so, on a page no site may frame,

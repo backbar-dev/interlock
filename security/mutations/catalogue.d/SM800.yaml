@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM800
+  control: "Only a hand-off that began after the app accepted the session counts as going round."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoTabsAllArrive
+  find: |
+    a.Created.UnixNano() < began
+  replace: |
+    began != 0

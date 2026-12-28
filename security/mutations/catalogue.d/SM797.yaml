@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM797
+  control: "The demonstration's filter stands before the hand-off."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/server.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoSignOutStays
+  find: |
+    s.demoFilter(s.backbarPaths(mux))
+  replace: |
+    s.backbarPaths(s.demoFilter(mux))

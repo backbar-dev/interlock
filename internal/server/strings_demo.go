@@ -19,11 +19,12 @@ const (
 
 	// A browser that keeps no cookies.
 	msgDemoCookiesTitle = "The demonstration needs cookies"
-	msgDemoCookies      = "Your browser has not kept a cookie that the demonstration needs. If your browser blocks cookies, allow cookies for this site, then try again."
+	msgDemoCookies      = "We have not received a cookie that the demonstration needs from your browser. If your browser blocks cookies, allow cookies for this site, then try again."
 
-	// A browser whose session was refused straight after it was given.
+	// A browser that was sent back to us before its page could open, whether
+	// the browser, the app or the gateway lost the session.
 	msgDemoStoppedTitle = "We have not been able to open the demonstration"
-	msgDemoStopped      = "Your browser returned without the session that we gave it. If you try again and see this page once more, allow cookies for this site or open the demonstration in another browser."
+	msgDemoStopped      = "Your browser was sent back to us before the page could open. Please try again. If you see this message again, your browser may be blocking cookies, or the page may have a fault."
 
 	// Too many sessions started from one address.
 	msgDemoBusyTitle = "The demonstration is busy"

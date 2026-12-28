@@ -3,7 +3,7 @@
 scripts/e2e-demo.sh runs this with E2E_BROWSER=1, after demo_test.go. It
 opens the club app in Chromium, Firefox and WebKit, presses the switch there
 and back, sends a form after the session has gone, resets the gateway during
-the visit, lets another site try to switch and to sign out, signs out, and
+the visit and with eight tabs open, lets another site try to switch and to sign out, signs out, and
 opens the app with cookies blocked.
 
 Needs: pip install playwright && playwright install
@@ -157,6 +157,19 @@ def visit(browser, name):
     reset()
     page.goto(CLUB + "/after")
     reached(page, "/after", MEMBER)
+
+    # Eight tabs of the app opened again at once after another reset.
+    page.wait_for_timeout(10_000)
+    tabs = [ctx.new_page() for _ in range(8)]
+    for i, tab in enumerate(tabs):
+        tab.goto(CLUB + "/before/%d" % i)
+    reset()
+    for i, tab in enumerate(tabs):
+        tab.evaluate("u => { setTimeout(() => { location.href = u }, 300) }", CLUB + "/tab/%d" % i)
+    for i, tab in enumerate(tabs):
+        reached(tab, "/tab/%d" % i, MEMBER)
+        tab.close()
+    print(name, "eight tabs arrived")
 
     # Signing out stays signed out until the button is pressed.
     page.goto(AUTH + "/account/session")
