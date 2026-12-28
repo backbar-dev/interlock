@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM816
+  control: "The code page is shown only for a sign-in that is under way."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoResetBeforeTheCodeIsUsed
+  find: |
+    		if _, open := s.demo.mail.Read(st.Email, now); open {
+  replace: |
+    		if _, open := s.demo.mail.Read(st.Email, now); open || true {

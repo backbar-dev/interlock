@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM815
+  control: "A code that a reset, a newer code or its expiry has ended signs nobody in."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoOnlyTheTwoAccounts
+  find: |
+    !s.demo.mail.Close(st.Email) {
+  replace: |
+    s.demo.mail.Close(st.Email) && false {

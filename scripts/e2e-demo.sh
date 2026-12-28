@@ -3,10 +3,11 @@
 # e2e-demo.sh — the demonstration build's end-to-end stack (e2e/demo): the
 # demonstration gateway image, the production Caddy with deploy/auth.caddy
 # and one club app. A visitor goes straight in as the member, switches to
-# the administrator and back, and signs out. See e2e/demo/demo_test.go.
+# the administrator with a code from the email sidebar and back, and signs out. See e2e/demo/demo_test.go.
 #
 # With E2E_BROWSER=1 it then does the same in real browsers
 # (e2e/demo/browser.py), which needs Python with Playwright and its browsers.
+# E2E_SHOTS names a folder for pictures of the sign-in page.
 #
 # Needs Docker with Compose v2 and Go. Run from anywhere:  scripts/e2e-demo.sh
 

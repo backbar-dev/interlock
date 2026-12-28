@@ -20,7 +20,7 @@ if [ "$(printf '%s\n' "$syms" | wc -l)" -lt 1000 ]; then
 fi
 # The demonstration's own names: a match is demonstration code in the
 # standard binary.
-demo_names='internal/demo|NoMail|demoSignIn|demoBegin|SetDemoAccountRoles|handleDemo|StartDemo|demoRedirect|demoIssueWriter|demoVerify|demoAccountFor\.|[Cc]apture(Sender|Transport)|demoMarker'
+demo_names='internal/demo|(New|\*)Mailbox|demoSignIn|demoBegin|demoSend|demoVerifyCode|demoFillCode|SetDemoAccountRoles|handleDemo|StartDemo|demoRedirect|demoIssueWriter|demoVerify|demoAccountFor\.|[Cc]apture(Sender|Transport)|demoMarker'
 if printf '%s\n' "$syms" | grep -E "$demo_names" | grep -vE 'store\.(hasDemoMarker|checkDemoMarker)' ; then
 	echo "check-no-demo: the standard binary holds demonstration code (above)" >&2
 	exit 1
@@ -28,7 +28,7 @@ fi
 # The check must be able to fail: the demonstration build does hold it.
 CGO_ENABLED=0 go build -trimpath -tags demo -o "$out/auth-demo" .
 demosyms="$(go tool nm "$out/auth-demo")"
-for name in 'internal/demo' 'NoMail' 'demoBegin' 'demoRedirect' 'demoIssueWriter' 'SetDemoAccountRoles' 'handleDemo'; do
+for name in 'internal/demo' 'Mailbox' 'demoBegin' 'demoSend' 'demoVerifyCode' 'demoFillCode' 'demoRedirect' 'demoIssueWriter' 'SetDemoAccountRoles' 'handleDemo'; do
 	if ! printf '%s\n' "$demosyms" | grep -F "$name" >/dev/null; then
 		echo "check-no-demo: the demonstration binary shows no $name symbol, so the check cannot see one" >&2
 		exit 1

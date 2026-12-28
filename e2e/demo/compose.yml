@@ -2,7 +2,7 @@
 # GATEWAY_BUILD=demo), the production Caddy with deploy/auth.caddy and one
 # club app. Run it with scripts/e2e-demo.sh.
 #
-# The gateway sends no mail, so nothing else listens.
+# The gateway keeps its mail to itself, so nothing else listens.
 services:
   caddy:
     image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0

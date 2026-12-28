@@ -1,0 +1,18 @@
+# The demonstration sign-in (G98)
+
+- id: SM819
+  control: "A message to an address that no sign-in opened is dropped, and an open address shows only its own."
+  row: G98
+  asvs: V8.2.1
+  file: internal/demo/mailbox.go
+  package: ./internal/demo
+  tags: demo
+  tests:
+    - TestMailboxKeepsOnlyItsOwn
+  find: |
+    	if d := m.open[msg.To]; d != nil && d.msg == nil {
+  replace: |
+    	for _, d := range m.open {
+    		if d.msg != nil {
+    			continue
+    		}

@@ -41,7 +41,7 @@ func loadDemoTemplates(pages, *template.Template) error     { return nil }
 
 // demoAccountFor leaves the address a code was sent to as the address the
 // session carries, in the standard build.
-func (s *Server) demoAccountFor(http.ResponseWriter, *session.State) bool { return true }
+func (s *Server) demoAccountFor(http.ResponseWriter, *http.Request, *session.State) bool { return true }
 
 // demoRedact leaves every value as it is in the standard build.
 func demoRedact(v string) string { return v }

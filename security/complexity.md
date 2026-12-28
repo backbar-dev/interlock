@@ -124,7 +124,7 @@ without a method answers every method.
 | public | 44 |
 | admin (behind requireAdmin) | 79 |
 | members listener | 2 |
-| **Total** | **129** |
+| **Total** | **130** |
 
 | Listener | Pattern | Handler |
 |---|---|---|
@@ -132,6 +132,7 @@ without a method answers every method.
 | public (demonstration build only) | `GET /demo/signed-out` | `s.handleDemoSignedOut` |
 | public (demonstration build only) | `GET /demo/switch` | `s.handleDemoSwitchPage` |
 | public (demonstration build only) | `POST /demo/switch` | `s.handleDemoSwitch` |
+| public (demonstration build only) | `GET /demo/code` | `s.handleDemoCode` |
 | public | `GET /verify` | `s.handleVerify` |
 | public | `GET /login` | `s.handleLogin` |
 | public | `POST /request` | `s.handleRequest` |

@@ -1,0 +1,15 @@
+# The demonstration sign-in (G98)
+
+- id: SM817
+  control: "The code page runs no script, so that a code is sent only by the visitor's own press."
+  row: G98
+  asvs: V8.2.1
+  file: internal/server/signin_demo.go
+  package: ./internal/server
+  tags: demo
+  tests:
+    - TestDemoAdministratorNeedsTheCode
+  find: |
+    	delete(codePages, "code")
+  replace: |
+    	delete(codePages, "none")

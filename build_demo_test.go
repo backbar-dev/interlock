@@ -372,7 +372,7 @@ func TestStartDemoGivesTheAccountsTheirRoles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := sender.(demo.NoMail); !ok {
+	if _, ok := sender.(*demo.Mailbox); !ok {
 		t.Fatalf("the demonstration's sender is %T", sender)
 	}
 	srv, err := server.New(cfg, st, sender)

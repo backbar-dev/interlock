@@ -75,7 +75,7 @@ func TestStandardBuildDemoHooksChangeNothing(t *testing.T) {
 	st := session.State{Email: "admin.abcdefghijklmnop@demo.example.invalid", Handoff: "x", Redirect: "https://app.example.com/"}
 	before := st
 	rec := httptest.NewRecorder()
-	if !srv.demoAccountFor(rec, &st) || st != before || rec.Code != http.StatusOK || rec.Body.Len() != 0 || len(rec.Header()) != 0 {
+	if !srv.demoAccountFor(rec, httptest.NewRequest(http.MethodPost, "/verify-code", nil), &st) || st != before || rec.Code != http.StatusOK || rec.Body.Len() != 0 || len(rec.Header()) != 0 {
 		t.Errorf("demoAccountFor changed the sign-in: %+v %d", st, rec.Code)
 	}
 	for _, page := range []string{"code", "session_options", "welcome", "login", "message"} {
