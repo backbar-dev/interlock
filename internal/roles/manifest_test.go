@@ -137,7 +137,7 @@ func TestSampleManifestParsesCleanly(t *testing.T) {
 	if len(logs) != 0 {
 		t.Errorf("the sample manifest logs problems: %q", logs)
 	}
-	if len(m.Apps) < 5 || m.Apps["enquiries"].Source == "" || len(m.Apps["handbook"].CardPages) != 3 || m.Contract != 6 {
+	if len(m.Apps) < 5 || m.Apps["enquiries"].Source == "" || len(m.Apps["handbook"].CardPages) != 3 || m.Contract != 7 {
 		t.Errorf("sample manifest read as %+v", m.Apps)
 	}
 }

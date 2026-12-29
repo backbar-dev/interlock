@@ -829,29 +829,32 @@ func TestDemoEntriesAreLimited(t *testing.T) {
 		v.ip = ip
 		return v.open(pageURL, pageLoad).Code
 	}
-	for i := range demoEntriesPerClient {
-		if code := enter("192.0.2.7"); code != http.StatusOK {
-			t.Fatalf("visitor %d behind one address: %d", i+1, code)
+	// spend asks for more than limit entries and checks how many started. The
+	// limit refills while the test runs, so a slow run may start a few more.
+	spend := func(who string, limit int, ip func(i int) string) {
+		t.Helper()
+		start, in := time.Now(), 0
+		for i := range limit + 100 {
+			code := enter(ip(i))
+			if code == http.StatusOK {
+				in++
+			} else if code != http.StatusTooManyRequests {
+				t.Fatalf("%s, visitor %d: %d", who, i+1, code)
+			}
+		}
+		refilled := int(time.Since(start) * time.Duration(limit) / demoEntriesWindow)
+		if in < limit || in > limit+refilled {
+			t.Errorf("%s started %d sessions, want %d and at most %d more", who, in, limit, refilled)
 		}
 	}
-	if code := enter("192.0.2.7"); code != http.StatusTooManyRequests {
-		t.Errorf("past the address's share: %d", code)
-	}
+	spend("one address", demoEntriesPerClient, func(int) string { return "192.0.2.7" })
 	for _, ip := range []string{"192.0.2.8", "2001:db8::1"} {
 		if code := enter(ip); code != http.StatusOK {
 			t.Errorf("a visitor at %s: %d", ip, code)
 		}
 	}
 	// One IPv6 /48 has a network's share, however many /56s it uses.
-	in := 0
-	for i := range demoEntriesPerNetwork + 100 {
-		if enter(fmt.Sprintf("2001:db8:ab:%02x00::1", i%256)) == http.StatusOK {
-			in++
-		}
-	}
-	if in != demoEntriesPerNetwork {
-		t.Errorf("one /48 started %d sessions, not %d", in, demoEntriesPerNetwork)
-	}
+	spend("one /48", demoEntriesPerNetwork, func(i int) string { return fmt.Sprintf("2001:db8:ab:%02x00::1", i%256) })
 }
 
 // 6: a switch takes the place of the browser's own session, so it uses none

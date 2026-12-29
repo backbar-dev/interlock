@@ -31,6 +31,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -695,7 +696,7 @@ func TestChain(t *testing.T) {
 
 	t.Run("a renewed session reaches the browser beside the app's own cookie", func(t *testing.T) {
 		before := alice.cookie("app."+domain, cookieKey)
-		time.Sleep(21 * time.Second) // past half of the stack's 40s SESSION_TTL
+		time.Sleep(46 * time.Second) // past half of the stack's 90s SESSION_TTL
 		r := alice.get("https://app."+domain+"/", nil)
 		appSees(t, r)
 		if len(r.setCookies(cookieKey)) != 1 {
@@ -706,7 +707,7 @@ func TestChain(t *testing.T) {
 		}
 		// The session keeps its token; the renewal sends the cookie again
 		// with a fresh lifetime, which the browser keeps.
-		if sc := r.setCookies(cookieKey)[0]; !strings.Contains(sc, "Max-Age=40;") || !strings.Contains(sc, "Priority=High") {
+		if sc := r.setCookies(cookieKey)[0]; !strings.Contains(sc, "Max-Age=90;") || !strings.Contains(sc, "Priority=High") {
 			t.Errorf("the renewed cookie's Max-Age is not SESSION_TTL, or it lacks Priority=High: %q", sc)
 		}
 		if after := alice.cookie("app."+domain, cookieKey); after == "" || after != before {
@@ -828,6 +829,92 @@ func TestChain(t *testing.T) {
 			h := appSees(t, alice.get(target, nil))
 			if c := strings.Join(h["Cookie"], ";"); strings.Contains(c, cookieKey) {
 				t.Errorf("%s received the session cookie: %s", target, c)
+			}
+		}
+	})
+
+	t.Run("a page keeps its app's opener policy only in a Chromium browser", func(t *testing.T) {
+		if os.Getenv("E2E_OPENER_POLICY") == "" {
+			t.Skip("the catalogue under test declares a guard contract below 7")
+		}
+		const chromium = `"Chromium";v="147", "Not A(Brand";v="8"`
+		host := "https://opener." + domain
+		visitor := newBrowser(t)
+		visitor.stepHandoff = true // the guard's own answer, not the sign-in page's
+		if r := alice.get(host+"/", nil); r.status != http.StatusOK || r.body != "the app's page" {
+			t.Fatalf("the app: %d: %.200s", r.status, r.body)
+		}
+		for _, c := range []struct {
+			who     *browser
+			path    string
+			status  int
+			inChrom string
+		}{
+			{alice, "/", 200, "same-origin"},
+			{alice, "/static/x", 200, "same-origin"},
+			{alice, "/person/x", 200, "same-origin"},
+			{alice, "/go/x", 302, "same-origin"},
+			{alice, "/error/x", 500, "same-origin"},
+			{alice, "/dead/x", 502, "same-origin"},
+			{visitor, "/", 302, "same-origin"},
+		} {
+			for ua, want := range map[string]string{chromium: c.inChrom, "": "unsafe-none"} {
+				hdr := map[string]string{"User-Agent": "Mozilla/5.0 Chrome/147.0.0.0 Safari/537.36"}
+				if ua != "" {
+					hdr["Sec-CH-UA"] = ua
+				}
+				r := c.who.get(host+c.path, hdr)
+				got := r.header.Values("Cross-Origin-Opener-Policy")
+				if r.status != c.status || len(got) == 0 || slices.ContainsFunc(got, func(v string) bool { return v != want }) {
+					t.Errorf("%s with Sec-CH-UA %q: %d, %q, want %d, %q", c.path, ua, r.status, got, c.status, want)
+				}
+				if r.status < 500 && !slices.Contains(r.header.Values("Vary"), "Sec-CH-UA") {
+					t.Errorf("%s: Vary = %q, want Sec-CH-UA among them", c.path, r.header.Values("Vary"))
+				}
+			}
+		}
+		// An answer varies by browser only when it has the policy, so that an
+		// app's service worker finds the pages it saved. The app's own Vary
+		// lines stay.
+		plain := "https://plain." + domain
+		if r := alice.get(plain+"/", nil); r.status != http.StatusOK || r.body != "the plain page" {
+			t.Fatalf("the plain app: %d: %.200s", r.status, r.body)
+		}
+		for _, c := range []struct {
+			url    string
+			status int
+			own    []string
+			policy bool // the app names one
+		}{
+			{host + "/", 200, nil, true},
+			{host + "/static/x", 200, nil, true},
+			{plain + "/", 200, []string{"Accept-Language", "Cookie"}, false},
+			{plain + "/", 304, []string{"Accept-Language", "Cookie"}, false},
+			{plain + "/static/x", 200, nil, false},
+		} {
+			for _, ua := range []string{chromium, ""} {
+				hdr := map[string]string{}
+				if ua != "" {
+					hdr["Sec-CH-UA"] = ua
+				}
+				if c.status == http.StatusNotModified {
+					hdr["If-None-Match"] = `"v1"`
+				}
+				want := c.own
+				if c.policy || ua == "" {
+					want = append(slices.Clone(c.own), "Sec-CH-UA")
+				}
+				r := alice.get(c.url, hdr)
+				policy := r.header.Get("Cross-Origin-Opener-Policy") != ""
+				if vary := r.header.Values("Vary"); r.status != c.status || !slices.Equal(vary, want) || policy != (c.policy || ua == "") {
+					t.Errorf("%s with Sec-CH-UA %q: %d, Vary %q, the policy: %v, want %d, %q", c.url, ua, r.status, vary, policy, c.status, want)
+				}
+			}
+		}
+		for _, hdr := range []map[string]string{nil, {"Sec-CH-UA": chromium}, {"Upgrade": "h2c", "Connection": "Upgrade"}} {
+			r := newBrowser(t).get(host+"/public/x", hdr)
+			if v := r.header.Values("Cross-Origin-Opener-Policy"); hdr["Sec-CH-UA"] == "" && (len(v) != 1 || v[0] != "unsafe-none") {
+				t.Errorf("a public route with %v: %d, %q, want unsafe-none", hdr, r.status, v)
 			}
 		}
 	})

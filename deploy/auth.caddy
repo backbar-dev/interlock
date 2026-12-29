@@ -1,4 +1,4 @@
-# guard-contract: 6
+# guard-contract: 7
 #
 # The line above is this catalogue's guard contract. Version N is the exact
 # text of the guard, gate and helper snippets in the gateway's
@@ -412,6 +412,33 @@ auth.{$DOMAIN} {
 	header_up Cookie "(^|;)\s*((__Secure-)?vps_auth_session|(__Host-)?backbar-(session|state))\s*=[^;]*" ""
 }
 
+# Which Cross-Origin-Opener-Policy a page keeps. In a browser built on
+# Chromium an app's own value stands. Every other browser, and every request
+# that does not say, receives the header's default value, unsafe-none, whatever
+# the app or the site sends. A Chromium browser names its engine in Sec-CH-UA
+# on every secure request; a page cannot set that header, and User-Agent is not
+# used, because a browser may send another's. The first of the two lines that
+# set the default covers an answer that Caddy writes itself after an error, and
+# the second covers the app's. Vary goes only on an answer that has the policy,
+# and never on one that Caddy writes after an error: on every answer, it would
+# keep an app's service worker from finding the pages that it saved. Every guard
+# imports this through strip_client_identity, and a public route through
+# public_route, before anything there can answer.
+(opener_policy) {
+	@backbar_opener_default not header_regexp Sec-CH-UA "\"Chromium\";v=\""
+	header {
+		match {
+			header Cross-Origin-Opener-Policy *-*
+		}
+		+Vary Sec-CH-UA
+	}
+	header @backbar_opener_default Cross-Origin-Opener-Policy unsafe-none
+	header @backbar_opener_default {
+		Cross-Origin-Opener-Policy unsafe-none
+		defer
+	}
+}
+
 # For a PUBLIC route: import inside its reverse_proxy, in place of
 # strip_auth_cookie, with public_route (below) before the reverse_proxy. A public route has no guard, so nothing else removes the
 # identity headers a client sends, and an app that reads Remote-User anywhere
@@ -420,6 +447,8 @@ auth.{$DOMAIN} {
 # header and X-Reader. Never use it inside a guard: there the Remote-* headers are the
 # gateway's own and must reach the app. Proven by e2e/chain_test.go.
 (strip_public) {
+	# A public route sends the default to every browser (see opener_policy).
+	header_down Cross-Origin-Opener-Policy unsafe-none
 	header_up Cookie "(^|;)\s*((__Secure-)?vps_auth_session|(__Host-)?backbar-(session|state))\s*=[^;]*" ""
 	header_up -Remote-User
 	header_up -Remote-Email
@@ -535,6 +564,7 @@ auth.{$DOMAIN} {
 # and send requests for the guarded paths inside it, where no guard runs.
 # The README shows a public route that imports public_route, with the full example.
 (public_route) {
+	import opener_policy
 	@backbar_upgrade_ok expression "{http.request.header.Upgrade}.matches('^[Ww][Ee][Bb][Ss][Oo][Cc][Kk][Ee][Tt]$')"
 	@backbar_upgrade_other {
 		header Upgrade *
@@ -558,6 +588,7 @@ auth.{$DOMAIN} {
 # would delete the authoritative value instead. Verified against Caddy 2 with a
 # live forward_auth + whoami harness.
 (strip_client_identity) {
+	import opener_policy
 	# A client's Connection header could name the gateway's Remote-* headers
 	# as hop-by-hop, and Caddy would then drop them on the way to the app. So
 	# Connection is cut to Upgrade on a websocket upgrade and deleted on every

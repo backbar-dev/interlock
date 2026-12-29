@@ -118,6 +118,17 @@ else
   echo "e2e: the catalogue's guards do not copy Remote-Assertion-ML-DSA-87; checking only that a client's copy is deleted"
 fi
 
+# From guard contract 7 the guards settle which Cross-Origin-Opener-Policy a
+# page keeps. The reference catalogue is always held to that. A server's copy
+# runs the case as skipped only when its first line declares an older contract.
+contract="$(sed -n '1s/^# guard-contract: \([0-9][0-9]*\)[[:space:]]*$/\1/p' "$catalogue")"
+if [ -n "${E2E_AUTH_CADDY:-}" ] && [ "${contract:-7}" -lt 7 ]; then
+  export E2E_OPENER_POLICY=
+  echo "e2e: the catalogue declares guard contract $contract; skipping the opener policy case, which needs 7"
+else
+  export E2E_OPENER_POLICY=1
+fi
+
 # Two passes, each on a fresh stack. The main pass runs TestChain with no
 # network ranges. The network pass sets NETWORK_RANGES to every IPv4 address,
 # so each test client is inside the network, and runs TestNetworkGates.

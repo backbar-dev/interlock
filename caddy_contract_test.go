@@ -25,11 +25,11 @@ var contractCatalogues = map[string]struct {
 	"deploy/auth.caddy": {
 		snippets: []string{"role", "role_gate", "role_gate_person", "role_redir",
 			"auth_gate_role", "auth_gate_static", "auth_gate_person",
-			"strip_client_identity", "strip_auth_cookie", "strip_public", "public_route", "uncacheable_gated", "backbar_paths"},
+			"strip_client_identity", "strip_auth_cookie", "strip_public", "public_route", "uncacheable_gated", "backbar_paths", "opener_policy"},
 		manifests: []string{"e2e/app-roles.tsv", "deploy/app-roles.sample.tsv"},
 	},
 	"deploy/standalone/Caddyfile": {
-		snippets:  []string{"role", "auth_gate_role", "strip_client_identity", "strip_auth_cookie", "strip_public", "public_route", "backbar_paths"},
+		snippets:  []string{"role", "auth_gate_role", "strip_client_identity", "strip_auth_cookie", "strip_public", "public_route", "backbar_paths", "opener_policy"},
 		manifests: []string{"deploy/standalone/app-roles.tsv"},
 	},
 }
@@ -94,7 +94,7 @@ func TestGuardContractCheckRefusesEachChange(t *testing.T) {
 	}
 	text := string(raw)
 	snips := contractCatalogues["deploy/auth.caddy"].snippets
-	if p := guardcontract.Problems(text, 6, snips); len(p) != 0 {
+	if p := guardcontract.Problems(text, 7, snips); len(p) != 0 {
 		t.Fatalf("deploy/auth.caddy fails unchanged: %q", p)
 	}
 	const (
@@ -170,6 +170,13 @@ func TestGuardContractCheckRefusesEachChange(t *testing.T) {
 		// Version 4: white space around the session cookie's name.
 		{"the cookie strip back to version 3", "(strip_auth_cookie) {", `)\s*=[^;]*"`, `)=[^;]*"`},
 		{"the public cookie strip back to version 3", "(strip_public) {", `)\s*=[^;]*"`, `)=[^;]*"`},
+		// Version 7: the opener policy.
+		{"a guard without the opener policy", "(strip_client_identity) {", "\timport opener_policy\n", ""},
+		{"a public route without the opener policy", "(public_route) {", "\timport opener_policy\n", ""},
+		{"a public proxy without the opener policy", "(strip_public) {", "\theader_down Cross-Origin-Opener-Policy unsafe-none\n", ""},
+		{"the opener policy no longer deferred", "(opener_policy) {", "\t\tdefer\n", ""},
+		{"the opener policy without Vary", "(opener_policy) {", "\t\t+Vary Sec-CH-UA\n", ""},
+		{"Vary on every answer", "(opener_policy) {", "\t\tmatch {\n\t\t\theader Cross-Origin-Opener-Policy *-*\n\t\t}\n", ""},
 		// The auth site.
 		{"no log_skip", site, "\tlog_skip @breakglass\n", ""},
 		{"no 404 for /verify", site, "\trespond @internal 404\n", ""},
@@ -178,15 +185,15 @@ func TestGuardContractCheckRefusesEachChange(t *testing.T) {
 		{"a duplicate X-Forwarded-For", site, "\t\theader_up X-Forwarded-For {http.request.remote.host}\n", "\t\theader_up X-Forwarded-For {http.request.remote.host}\n\t\theader_up X-Forwarded-For {http.request.header.X-Forwarded-For}\n"},
 		{"another X-Forwarded-For", site, "\t\theader_up X-Forwarded-For {http.request.remote.host}\n", "\t\theader_up X-Forwarded-For {http.request.remote.host}\n\t\theader_up +X-Forwarded-For 10.0.0.1\n"},
 	} {
-		if p := guardcontract.Problems(inBlock(t, text, e.header, e.old, e.new), 6, snips); len(p) == 0 {
-			t.Errorf("%s: the catalogue still passes guard contract 6", e.name)
+		if p := guardcontract.Problems(inBlock(t, text, e.header, e.old, e.new), 7, snips); len(p) == 0 {
+			t.Errorf("%s: the catalogue still passes guard contract 7", e.name)
 		}
 	}
 
 	// A snippet defined twice, the second with a forged header, is refused.
 	twice := text + "\n(role_redir) {\n\troute {\n\t\tredir https://example.org\n\t}\n}\n"
-	if p := guardcontract.Problems(twice, 6, snips); len(p) == 0 {
-		t.Error("a second (role_redir) still passes guard contract 6")
+	if p := guardcontract.Problems(twice, 7, snips); len(p) == 0 {
+		t.Error("a second (role_redir) still passes guard contract 7")
 	}
 
 	// Changes Caddy reads the same pass: other indentation and spacing, a
@@ -194,7 +201,7 @@ func TestGuardContractCheckRefusesEachChange(t *testing.T) {
 	// another name.
 	same := inBlock(t, text, gateRole, "\t\tmethod GET\n", "  method   GET # always GET\n\n")
 	same += "\n(open_icons) {\n\theader Cache-Control \"public, max-age=86400\"\n}\n"
-	if p := guardcontract.Problems(same, 6, snips); len(p) != 0 {
+	if p := guardcontract.Problems(same, 7, snips); len(p) != 0 {
 		t.Errorf("changes Caddy reads the same fail: %q", p)
 	}
 
