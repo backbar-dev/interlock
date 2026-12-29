@@ -178,7 +178,7 @@ func TestComputerIsOfferedAnAdminPasskeyAtTheDoor(t *testing.T) {
 	// The same computer, back at the door with the code, is not offered
 	// another.
 	_, rec := passDoor(t, b, sender, codes, computer)
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != srv.viaHandoff("https://app.example.com/admin") {
+	if goesTo(rec) != srv.viaHandoff("https://app.example.com/admin") {
 		t.Fatalf("a computer holding an admin passkey was offered another: %d", rec.Code)
 	}
 }
@@ -192,8 +192,8 @@ func TestComputerOnTheNetworkIsNotOfferedAnAdminPasskey(t *testing.T) {
 	codes := &doorCodes{secret: provisionTOTP(t, srv, "admin@example.com")}
 	c := newClient(t, srv.Handler())
 	_, rec := passDoor(t, c, sender, codes, computerOnNet)
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != srv.viaHandoff("https://app.example.com/admin") {
-		t.Fatalf("the code on the network = %d %q, want straight on", rec.Code, rec.Header().Get("Location"))
+	if goesTo(rec) != srv.viaHandoff("https://app.example.com/admin") {
+		t.Fatalf("the code on the network = %d %q, want straight on", rec.Code, goesTo(rec))
 	}
 	for _, ck := range rec.Result().Cookies() {
 		if strings.HasSuffix(ck.Name, session.PasskeyRegCookie) {
@@ -221,7 +221,7 @@ func TestAdminDoorOfferOnAPhoneIsUnchanged(t *testing.T) {
 		t.Fatalf("admin register on a phone: %d", rec.Code)
 	}
 	e := newClient(t, srv.Handler())
-	if _, rec := passDoor(t, e, sender, codes, phone); rec.Code != http.StatusFound {
+	if _, rec := passDoor(t, e, sender, codes, phone); goesTo(rec) == "" {
 		t.Fatalf("a phone was offered a second admin passkey: %d", rec.Code)
 	}
 	k := newClient(t, srv.Handler())

@@ -69,7 +69,7 @@ func TestStaffAuthenticatorAtHealthApp(t *testing.T) {
 	code := totpNow(t, secret, time.Now())
 	csrf := extractCSRF(t, c.get("/totp", nil).Body.String())
 	rec := c.postForm("/totp/setup/confirm", url.Values{"code": {code}, "csrf": {csrf}, "rd": {target}})
-	if rec.Code != http.StatusFound || strings.Contains(rec.Header().Get("Location"), "/admin/") {
+	if goesTo(rec) == "" || strings.Contains(goesTo(rec), "/admin/") {
 		t.Fatalf("after setup = %d", rec.Code)
 	}
 	after := sessionOf(t, srv, c)
@@ -110,7 +110,7 @@ func TestStaffAuthenticatorAtHealthApp(t *testing.T) {
 	if rec := stepUp(t, other, code, target); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("confirmation code replay = %d", rec.Code)
 	}
-	if rec := stepUp(t, other, totpNow(t, secret, time.Now().Add(30*time.Second)), target); rec.Code != http.StatusFound {
+	if rec := stepUp(t, other, totpNow(t, secret, time.Now().Add(30*time.Second)), target); goesTo(rec) == "" {
 		t.Fatalf("returning staff = %d", rec.Code)
 	}
 	if other.get("/verify", header).Code != http.StatusOK {

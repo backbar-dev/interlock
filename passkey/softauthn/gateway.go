@@ -222,7 +222,9 @@ func (g *Gateway) SignIn(ctx context.Context, a *Authenticator, rd string) ([]*h
 	if err != nil {
 		return nil, err
 	}
-	if res.Status != http.StatusFound {
+	// Success goes on: to the gateway's own pages by a redirect, to another
+	// host by a page with a Refresh.
+	if res.Status != http.StatusFound && res.Header.Get("Refresh") == "" {
 		return nil, fmt.Errorf("softauthn: the gateway refused the passkey: %d", res.Status)
 	}
 	return (&http.Response{Header: res.Header}).Cookies(), nil

@@ -96,8 +96,20 @@ var (
 	press = map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
 )
 
+// onward is where an answer sends the browser on to: a redirect's Location, or
+// the address of the sign-in host's page that goes on by itself.
+func onward(res *http.Response) string {
+	if to, ok := strings.CutPrefix(res.Header.Get("Refresh"), "0;url="); ok {
+		return to
+	}
+	if to, err := res.Location(); err == nil {
+		return to.String()
+	}
+	return ""
+}
+
 // open follows an address to the page it ends at, and returns the page and
-// how many redirects led there.
+// how many hops led there.
 func open(t *testing.T, b *http.Client, u string, hdr map[string]string) (*http.Response, string, int) {
 	t.Helper()
 	for hops := range 21 {
@@ -113,16 +125,11 @@ func open(t *testing.T, b *http.Client, u string, hdr map[string]string) (*http.
 			t.Fatal(err)
 		}
 		page := body(res)
-		if res.StatusCode/100 != 3 {
+		if u = onward(res); u == "" {
 			return res, page, hops
 		}
-		next, err := res.Location()
-		if err != nil {
-			t.Fatal(err)
-		}
-		u = next.String()
 	}
-	t.Fatal("too many redirects")
+	t.Fatal("too many hops")
 	return nil, "", 0
 }
 
@@ -137,8 +144,8 @@ func reaches(t *testing.T, b *http.Client, u string, hdr map[string]string, addr
 	return page
 }
 
-// A visitor who opens the app reaches it as the member by redirects alone,
-// on the page they asked for; the assertion carries no team or tenant // retired-term-ok
+// A visitor who opens the app reaches it as the member without a press, on
+// the page they asked for; the assertion carries no team or tenant // retired-term-ok
 // claim. A press on the app's link and a code from the email sidebar switch
 // to the administrator, a press switches back, and nothing else does. A sign-out ends on a page that says so.
 func TestVisitorGoesStraightIn(t *testing.T) {
@@ -180,11 +187,11 @@ func TestVisitorGoesStraightIn(t *testing.T) {
 	reaches(t, b, club, typed, "member@example.com", "user")
 	res = post(t, b, auth+"/verify-code", auth, url.Values{"code": {code[1]}, "rd": {club}})
 	res.Body.Close()
-	in, err := res.Location()
-	if err != nil {
+	in := onward(res)
+	if in == "" {
 		t.Fatalf("the code: %d", res.StatusCode)
 	}
-	reaches(t, b, in.String(), press, "admin@example.com", "admin,user")
+	reaches(t, b, in, press, "admin@example.com", "admin,user")
 	reaches(t, b, link+"member", press, "member@example.com", "user")
 
 	for _, host := range []string{auth, strings.TrimSuffix(club, "/")} {
@@ -226,8 +233,8 @@ func TestEightTabsArrive(t *testing.T) {
 					return
 				}
 				page := body(res)
-				if res.StatusCode/100 == 3 {
-					u = res.Header.Get("Location")
+				if next := onward(res); next != "" {
+					u = next
 					continue
 				}
 				if res.StatusCode != http.StatusOK || !strings.Contains(page, fmt.Sprintf("GET /tab/%d ", i)) || !strings.Contains(page, "Remote-Email: member@example.com") {

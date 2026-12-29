@@ -31,8 +31,8 @@ func runToCode(t *testing.T, c *client, host, rd string) string {
 		t.Fatalf("start sent the browser to %q", to)
 	}
 	h := c.getURL(to)
-	code := h.Header().Get("Location")
-	if h.Code != http.StatusFound || !strings.HasPrefix(code, "https://"+host+sessionPath+"?code=") {
+	code := goesTo(h)
+	if goesTo(h) == "" || !strings.HasPrefix(code, "https://"+host+sessionPath+"?code=") {
 		t.Fatalf("hand-off: %d to %q", h.Code, code)
 	}
 	return code

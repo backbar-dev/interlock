@@ -336,8 +336,8 @@ func TestSeedAdminTOTP(t *testing.T) {
 	testGuardApp(t, srv, "app")
 	c := newClient(t, srv.Handler())
 	_, rec := passDoor(t, c, sender, &doorCodes{secret: secret}, nil)
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != srv.viaHandoff("https://app.example.com/admin") {
-		t.Fatalf("the admin step with the seeded secret: %d to %q: %.300s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	if goesTo(rec) != srv.viaHandoff("https://app.example.com/admin") {
+		t.Fatalf("the admin step with the seeded secret: %d to %q: %.300s", rec.Code, goesTo(rec), rec.Body.String())
 	}
 	if got := c.get("/admin/groups", nil); got.Code != http.StatusOK {
 		t.Fatalf("the admin pages after the step: %d", got.Code)

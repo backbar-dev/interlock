@@ -189,7 +189,7 @@ func TestBreakGlassSessionCannotActOutsideItsCard(t *testing.T) {
 	srv.store.CreateGroup(ctx, "warehouse", "")
 	token := mintCode(t, srv, "Warehouse", "warehouse")
 	c := newClient(t, srv.Handler())
-	if rec := c.scan(token); rec.Code != http.StatusFound {
+	if rec := c.scan(token); goesTo(rec) == "" {
 		t.Fatalf("scan = %d", rec.Code)
 	}
 	if rec := c.get("/verify", groupGuard(t, srv, "warehouse")); rec.Code != http.StatusOK {

@@ -427,7 +427,9 @@ pages instead.
 - *Signing in by code.* Request a guarded page without a session, follow the
   redirect to `/login`, and post the page's hidden fields with `email` to
   `/request`. Read the code from the log, then post the code page's hidden
-  fields with `code` to `/verify-code`.
+  fields with `code` to `/verify-code`. Follow each redirect, and each page
+  of the sign-in host whose `Refresh` header is `0;url=` and an address, until
+  the app answers.
 - *The first sysadmin.* After signing in by code, `GET /admin/`
   redirects to the admin door, `/totp`. Post `code` set to `TOTP_SETUP_CODE`
   to `/totp/setup`. The door then shows the setup key in

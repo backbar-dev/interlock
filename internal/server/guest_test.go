@@ -78,8 +78,8 @@ func loginGuest(t *testing.T, c *client, sender *captureSender, addr string) {
 		t.Fatalf("no code sent to %s via the open host", addr)
 	}
 	rec := c.postForm("/verify-code", url.Values{"code": {code}, "rd": {openHostRD}})
-	if rec.Code != http.StatusFound {
-		t.Fatalf("guest verify-code = %d, want 302", rec.Code)
+	if goesTo(rec) == "" {
+		t.Fatalf("guest verify-code = %d, want to go on", rec.Code)
 	}
 }
 
@@ -224,8 +224,8 @@ func TestVerifyCodeGuestFromStateCookieRD(t *testing.T) {
 	c := newClient(t, srv.Handler())
 	c.postForm("/request", url.Values{"email": {strangerAddr}, "rd": {openHostRD}})
 	rec := c.postForm("/verify-code", url.Values{"code": {sender.code()}})
-	if want := srv.viaHandoff(openHostRD); rec.Code != http.StatusFound || rec.Header().Get("Location") != want || !strings.Contains(want, startPath) {
-		t.Fatalf("verify-code = %d %q, want 302 to the open host's hand-off %q", rec.Code, rec.Header().Get("Location"), want)
+	if want := srv.viaHandoff(openHostRD); goesTo(rec) != want || !strings.Contains(want, startPath) {
+		t.Fatalf("verify-code = %d %q, want to go on to the open host's hand-off %q", rec.Code, goesTo(rec), want)
 	}
 	if sessionOf(t, srv, c).Kind != session.KindGuest {
 		t.Error("state-cookie rd did not yield a guest session")
@@ -492,8 +492,8 @@ func TestGuestIgnoresRememberMe(t *testing.T) {
 	if code == "" {
 		t.Fatal("no code sent to the stranger via the open host")
 	}
-	if rec := c.postForm("/verify-code", url.Values{"code": {code}, "rd": {openHostRD}}); rec.Code != http.StatusFound {
-		t.Fatalf("guest verify-code = %d, want 302", rec.Code)
+	if rec := c.postForm("/verify-code", url.Values{"code": {code}, "rd": {openHostRD}}); goesTo(rec) == "" {
+		t.Fatalf("guest verify-code = %d, want to go on", rec.Code)
 	}
 	if ttl := time.Duration(sessionOf(t, srv, c).TTL) * time.Second; ttl > srv.cfg.SessionTTL {
 		t.Errorf("guest remember-me lifetime = %s, want <= %s (the short lifetime)", ttl, srv.cfg.SessionTTL)

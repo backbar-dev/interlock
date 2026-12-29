@@ -129,7 +129,7 @@ func TestCardRoleCardReachesOnlyItsRole(t *testing.T) {
 		t.Fatalf("card = %+v", code)
 	}
 	c := newClient(t, srv.Handler())
-	if rec := c.scan(token); rec.Code != http.StatusFound {
+	if rec := c.scan(token); goesTo(rec) == "" {
 		t.Fatalf("scan = %d", rec.Code)
 	}
 	rec := c.get("/verify", warehouseGuard("emergency"))

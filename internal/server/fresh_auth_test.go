@@ -425,7 +425,7 @@ func TestSignInAgainReturnsEachKindOfPerson(t *testing.T) {
 			for _, p := range shape.people {
 				c, other := newClient(t, srv.Handler()), newClient(t, srv.Handler())
 				for _, b := range []*client{c, other} {
-					if rec := signInTowards(t, b, sender, p.addr, p.via); rec.Code != http.StatusFound {
+					if rec := signInTowards(t, b, sender, p.addr, p.via); goesTo(rec) == "" {
 						t.Fatalf("%s signing in = %d", p.addr, rec.Code)
 					}
 				}

@@ -79,7 +79,7 @@ func TestApexRedirectFollowedWhenAllowed(t *testing.T) {
 	// get sent back to it after login, like any subdomain destination.
 	c.postForm("/request", url.Values{"email": {"user@example.com"}, "rd": {"https://example.com/useful-numbers/"}})
 	rec := c.postForm("/verify-code", url.Values{"code": {sender.code()}})
-	if loc := rec.Header().Get("Location"); loc != "https://example.com/useful-numbers/" {
+	if loc := goesTo(rec); loc != "https://example.com/useful-numbers/" {
 		t.Fatalf("apex redirect should be followed when allowed; got %q", loc)
 	}
 }
@@ -306,10 +306,10 @@ func TestPostLoginRedirectIsAllowedByCSP(t *testing.T) {
 			rec := c.postForm("/request", url.Values{"email": {"user@example.com"}, "rd": {rd}})
 			csp := rec.Header().Get("Content-Security-Policy")
 			rec = c.postForm("/verify-code", url.Values{"code": {sender.code()}, "rd": {rd}})
-			if rec.Code != http.StatusFound {
-				t.Fatalf("apex=%v rd=%s: /verify-code = %d, want 302", allowApex, rd, rec.Code)
+			if goesTo(rec) == "" {
+				t.Fatalf("apex=%v rd=%s: /verify-code = %d, want to go on", allowApex, rd, rec.Code)
 			}
-			loc := rec.Header().Get("Location")
+			loc := goesTo(rec)
 			if !formActionAllows(t, csp, "https://auth.example.com", loc) {
 				t.Errorf("apex=%v rd=%s: sign-in redirects to %s but form-action forbids it: %q", allowApex, rd, loc, csp)
 			}
