@@ -696,7 +696,7 @@ func TestChain(t *testing.T) {
 
 	t.Run("a renewed session reaches the browser beside the app's own cookie", func(t *testing.T) {
 		before := alice.cookie("app."+domain, cookieKey)
-		time.Sleep(21 * time.Second) // past half of the stack's 40s SESSION_TTL
+		time.Sleep(46 * time.Second) // past half of the stack's 90s SESSION_TTL
 		r := alice.get("https://app."+domain+"/", nil)
 		appSees(t, r)
 		if len(r.setCookies(cookieKey)) != 1 {
@@ -707,7 +707,7 @@ func TestChain(t *testing.T) {
 		}
 		// The session keeps its token; the renewal sends the cookie again
 		// with a fresh lifetime, which the browser keeps.
-		if sc := r.setCookies(cookieKey)[0]; !strings.Contains(sc, "Max-Age=40;") || !strings.Contains(sc, "Priority=High") {
+		if sc := r.setCookies(cookieKey)[0]; !strings.Contains(sc, "Max-Age=90;") || !strings.Contains(sc, "Priority=High") {
 			t.Errorf("the renewed cookie's Max-Age is not SESSION_TTL, or it lacks Priority=High: %q", sc)
 		}
 		if after := alice.cookie("app."+domain, cookieKey); after == "" || after != before {

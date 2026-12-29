@@ -80,7 +80,7 @@ services:
       # A short idle limit so the test can watch a session renew, at half
       # of it (A10.3), yet longer than the main pass, whose last case signs
       # out at the sign-in host with the cookie set at its start.
-      - SESSION_TTL=40s
+      - SESSION_TTL=90s
       # The longest cap on a live server.
       - SESSION_MAX_AGE=2160h
       # Code requests per client IP; the last test spends the rest of it.
