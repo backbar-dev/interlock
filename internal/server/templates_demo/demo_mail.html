@@ -56,8 +56,13 @@
 }
 .cm-mail .cm-kind { font: 750 .75rem/1.4 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .09em; color: var(--cm-colour, var(--cm-red)); }
 .cm-mail .cm-title { display: block; margin: .375rem 0 0; font: 700 1.375rem/1.2 Georgia, serif; letter-spacing: -.025em; color: var(--cm-ink); }
-.cm-mail .cm-code { margin: .75rem 0 0; color: var(--cm-ink); font: 650 1.75rem/1.3 ui-monospace, monospace; letter-spacing: .075em; }
-.cm-mail .cm-text { margin: .625rem 0 0; color: var(--cm-muted); font: 400 1rem/1.5 system-ui, sans-serif; }
+.cm-mail .cm-use { display: flex; flex-direction: column; gap: .75rem; margin: .75rem 0 0; }
+.cm-mail .cm-code { color: var(--cm-ink); font: 700 2rem/1.2 system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: .06em; }
+.cm-mail .cm-use form { margin: 0; }
+.cm-mail .cm-use button { min-height: 48px; background: var(--cm-ink); color: #fff; border-radius: 4px; font: 700 1rem/1.5 system-ui, sans-serif; }
+.cm-mail .cm-use button:hover { background: #1d4c6b; }
+.cm-mail .cm-use button:focus-visible { outline-offset: 3px; }
+.cm-mail .cm-text { margin: .625rem 0 0; color: #365061; font: 400 1rem/1.5 system-ui, sans-serif; }
 @media (min-width: 75rem) {
   .cm-layout { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
   .cm-layout > .cm-mail {
@@ -77,11 +82,23 @@
   .cm-layout > .cm-mail:not([open]) > .cm-toggle::after { content: none; }
   .cm-layout > .cm-mail:not([open]) > .cm-toggle .cm-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
 }
+/* Below that width the email lies across the page above the form, in the
+   form's own column. It is kept short, so that the code and the form can be
+   seen together on a phone. */
+@media (width < 75rem) {
+  .cm-layout > .cm-mail { border-width: 0 0 1px; border-radius: 0; }
+  .cm-layout > .cm-mail > :is(.cm-toggle, .cm-body) { padding-inline: max(1rem, 50% - 14rem); }
+  .cm-layout > .cm-mail > .cm-toggle { min-height: 3rem; }
+  .cm-layout > .cm-mail > .cm-body { padding-block: .75rem; }
+  .cm-mail .cm-note { padding: .75rem 1rem; }
+  .cm-mail .cm-use { flex-flow: row wrap; align-items: center; gap: .5rem 1rem; margin-top: .5rem; }
+  .cm-mail .cm-use form { flex: 1 1 9rem; }
+  .cm-mail .cm-text { margin-top: .375rem; font-size: .9375rem; line-height: 1.4; }
+}
 @media (forced-colors: active) {
   .cm-mail > .cm-toggle::after { color: ButtonText; forced-color-adjust: none; }
 }
 @media print { .cm-mail { display: none; } }
-.cm-mail form { margin: .75rem 0 0; }
 </style>
 <details class="cm-mail" open>
   <summary class="cm-toggle">
@@ -95,11 +112,13 @@
     <article class="cm-note">
       <div class="cm-kind">Administrator</div>
       {{with .Demo.Mail}}{{if .Code}}<strong class="cm-title">{{.Title}}</strong>
-      <div class="cm-code">{{.Code}}</div>
-      <form method="get" action="/demo/code">
-        <input type="hidden" name="rd" value="{{$.Redirect}}">
-        <button type="submit" name="use" value="1">Use this code</button>
-      </form>
+      <div class="cm-use">
+        <div class="cm-code">{{.Code}}</div>
+        <form method="get" action="/demo/code">
+          <input type="hidden" name="rd" value="{{$.Redirect}}">
+          <button type="submit" name="use" value="1">Use this code</button>
+        </form>
+      </div>
       {{range .Paragraphs}}<p class="cm-text">{{.}}</p>
       {{end}}{{else}}<p class="cm-text">The email has not arrived. You can send a new code.</p>{{end}}{{end}}
     </article>

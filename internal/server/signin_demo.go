@@ -238,7 +238,8 @@ type demoMail struct {
 	Paragraphs  []string
 }
 
-// loadDemoTemplates adds the demonstration pages, each on a clone of base.
+// loadDemoTemplates adds the demonstration pages, each on a clone of base,
+// and gives every page of this build the club's look (demoClubBase).
 func loadDemoTemplates(out pages, base *template.Template) error {
 	for _, name := range []string{"demo_page", "demo_switch", "demo_code", "demo_session_options"} {
 		t, err := base.Clone()
@@ -250,8 +251,45 @@ func loadDemoTemplates(out pages, base *template.Template) error {
 		}
 		out[name] = t
 	}
-	_, err := out["message"].ParseFS(demoTemplatesFS, "templates_demo/demo_message.html")
-	return err
+	if _, err := out["message"].ParseFS(demoTemplatesFS, "templates_demo/demo_message.html"); err != nil {
+		return err
+	}
+	layout, err := demoClubBase()
+	if err != nil {
+		return err
+	}
+	for name, t := range out {
+		if _, err := t.Parse(layout); err != nil {
+			return fmt.Errorf("the club's layout of %s: %w", name, err)
+		}
+		if _, err := t.ParseFS(demoTemplatesFS, "templates_demo/demo_club.html"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// demoClubBase is the base layout with the club's style after its own, the
+// club's masthead before the page's main part and the sea after it
+// (demo_club.html). The layout's file is the standard build's too, so the
+// parts are put in here and the file does not name them.
+func demoClubBase() (string, error) {
+	b, err := templatesFS.ReadFile("templates/base.html")
+	if err != nil {
+		return "", err
+	}
+	layout := string(b)
+	for _, part := range []struct{ name, before string }{
+		{"demo-club-style", "</style>\n</head>"},
+		{"demo-masthead", `  <main class="card">`},
+		{"demo-sea", "</body>"},
+	} {
+		if n := strings.Count(layout, part.before); n != 1 {
+			return "", fmt.Errorf("the base layout holds %q %d times, and %s needs it once", part.before, n, part.name)
+		}
+		layout = strings.Replace(layout, part.before, `{{template "`+part.name+`" .}}`+part.before, 1)
+	}
+	return layout, nil
 }
 
 // demoPage draws the demonstration's own pages in place of the standard

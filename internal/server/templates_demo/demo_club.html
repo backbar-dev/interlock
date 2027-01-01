@@ -1,0 +1,82 @@
+{{/* The look of the demonstration's own pages: the sailing club's
+     masthead, colours and form. loadDemoTemplates puts the three parts into
+     the base layout of this build alone. The pennant, the colours and the
+     wordmark are the club site's own. The page policy allows no web font and
+     no image from elsewhere, so the type is the system's and the drawings are
+     in the page. */}}
+{{define "demo-club-style"}}
+  /* This follows the base layout's rules, and its dark palette, so these
+     values are the ones used. The club's pages are light only. */
+  :root {
+    color-scheme: light;
+    --accent: #102f46;
+    --accent-hover: #1d4c6b;
+    --link: #104869;
+    --bg: #e3f0f6;
+    --surface: #fff;
+    --card-border: #bfd5df;
+    --text: #102f46;
+    --muted: #47606f;
+    --soft-bg: #eff6f9;
+    --input-bg: #fff;
+    --input-border: #6b8494;
+    --rule: #bfd5df;
+    --note-bg: #eff6f9;
+    --err-bg: #fdecea;
+    --err-text: #96230f;
+    --ok-bg: #e6f4ea;
+    --ok-text: #1e6b39;
+    --pad: 32px;
+    --club-ring: #006782;
+    --club-serif: Georgia, "Times New Roman", serif;
+    --cm-top: calc(4rem + 1px);
+    scroll-padding-top: 1rem;
+  }
+  body { display: flow-root; position: relative; min-height: 100vh; min-height: 100dvh; padding: 0; }
+  .club-masthead { background: #fff; color: #102f46; border-bottom: 1px solid #102f46; }
+  .club-home { display: flex; align-items: center; gap: .6rem; height: 4rem;
+    padding: 0 max(16px, 3%, env(safe-area-inset-right)) 0 max(16px, 3%, env(safe-area-inset-left)); }
+  .club-home svg { width: auto; height: 2.75rem; flex: none; }
+  .club-wordmark { display: grid; font: 700 1.625rem/1 var(--club-serif); letter-spacing: -.045em; white-space: nowrap; }
+  .club-wordmark span { margin: .2rem 0 0 .1rem; font: 700 .6875rem/1.3 system-ui, sans-serif; letter-spacing: .19em; text-transform: uppercase; }
+  .club-sea { position: absolute; z-index: -1; inset: auto 0 0; display: block; width: 100%; height: min(38vh, 22rem); pointer-events: none; }
+  .card { max-width: 28rem; border-radius: 6px; box-shadow: 0 1px 2px #102f460d, 0 12px 32px #102f4614; }
+  main.card { width: calc(100% - 32px); margin: max(24px, 8vh) auto 32px; }
+  h1 { font: 700 1.75rem/1.2 var(--club-serif); letter-spacing: -.025em; }
+  label { font-size: 15px; line-height: 20px; }
+  input[type=email], input[type=text], button, a.btn, .err, .ok, .box, .cardbox, p.sub.notice { border-radius: 4px; }
+  input[readonly] { background: var(--soft-bg); }
+  input[aria-invalid=true] { border: 2px solid var(--err-text); }
+  p.hint { font-size: 14px; line-height: 20px; }
+  .links a, .linkbtn { text-align: center; text-decoration: underline; text-underline-offset: .22em; }
+  .links a:hover, .linkbtn:hover { text-decoration-thickness: 2px; }
+  :focus-visible, input:focus-visible { outline: 3px solid var(--club-ring); outline-offset: 3px; }
+  @media (max-width: 420px) { :root { --pad: 24px; } main.card { margin-top: 16px; } h1 { font-size: 1.375rem; } }
+  @media (min-width: 75rem) {
+    /* The masthead stays above the email, which fills the rest of the height. */
+    :root:has(.cm-layout) { scroll-padding-top: calc(var(--cm-top) + 1rem); }
+    body:has(.cm-layout) .club-masthead { position: sticky; top: 0; z-index: 1; }
+  }
+  @media print { .club-sea { display: none; } }
+{{end}}
+{{define "demo-masthead"}}
+<header class="club-masthead">
+  <div class="club-home">
+    <svg width="59" height="45" viewBox="0 0 59 45" fill="none" aria-hidden="true" focusable="false">
+      <path d="M4 4v35M1 41h6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>
+      <circle cx="4" cy="3" r="2.3" fill="currentColor"/>
+      <path d="M7 5 57 19 7 34z" fill="currentColor"/>
+      <path d="M10 9 46 19.2 10 30z" fill="#fff"/>
+      <path d="M13 13 35 19.4 13 26z" fill="#df4821"/>
+    </svg>
+    <div class="club-wordmark">South Bay <span>Sailing Club</span></div>{{/* The club is called that: retired-term-ok */}}
+  </div>
+</header>
+{{end}}
+{{define "demo-sea"}}
+<svg class="club-sea" viewBox="0 0 1440 320" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+  <path fill="#d5e8f1" d="M0 96c180-52 340-52 520-8s360 52 540 4 280-44 380-20v248H0z"/>
+  <path fill="#c6dfeb" d="M0 184c150 36 320 40 500 4s330-52 520-12 310 36 420 0v144H0z"/>
+  <path fill="#b5d5e4" d="M0 262c200-34 380-30 560 0s380 26 540-6 250-26 340-6v70H0z"/>
+</svg>
+{{end}}
