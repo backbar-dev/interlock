@@ -467,3 +467,32 @@ func TestDemoSidebarStyleAddsNoText(t *testing.T) {
 		t.Error("the sidebar's heading is not named by its label alone")
 	}
 }
+
+// Every page a visitor meets has the club's masthead once, outside the main
+// part, and the club's style after the base layout's own. The base layout
+// itself, which the standard build draws, names none of it.
+func TestDemoPagesHaveTheClubsLook(t *testing.T) {
+	w := newDemoWorld(t)
+	for _, name := range []string{"demo_page", "demo_switch", "demo_code", "demo_session_options", "message", "welcome", "denied", "address_stop"} {
+		rec := httptest.NewRecorder()
+		w.srv.render(rec, http.StatusOK, name, pageData{Title: "A page", Demo: &demoView{Mail: &demoMail{}}})
+		page := rec.Body.String()
+		head, main := strings.Index(page, `<header class="club-masthead">`), strings.Index(page, `<main class="card">`)
+		if strings.Count(page, `<header class="club-masthead">`) != 1 || head > main {
+			t.Errorf("%s: the masthead is not once before the main part", name)
+		}
+		if base, club := strings.Index(page, "--accent: #2563eb"), strings.Index(page, "--accent: #102f46"); base < 0 || club < base || club > strings.Index(page, "</style>") {
+			t.Errorf("%s: the club's colours do not follow the base layout's", name)
+		}
+		if strings.Contains(page, "url(") || strings.Contains(page, "@import") {
+			t.Errorf("%s: the style asks for a file", name)
+		}
+	}
+	b, err := templatesFS.ReadFile("templates/base.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(b, []byte("club")) || bytes.Contains(b, []byte("demo-")) {
+		t.Error("the base layout names the demonstration's look")
+	}
+}

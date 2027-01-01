@@ -3,12 +3,10 @@
 <style>
   /* The sidebar stands beside the card and not in it, so on this page the
      outer card has no look of its own. */
-  body:has(.cm-layout) { display: block; padding: 0; }
-  main.card:has(.cm-layout) { max-width: none; padding: 0; gap: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+  main.card:has(.cm-layout) { width: auto; max-width: none; margin: 0; padding: 0; gap: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
   .card > .brand:has(~ .cm-layout) { margin-top: 16px; }
-  .cm-layout .card { margin: 0 auto; }
-  @media (max-width: 74.99rem) { .cm-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; width: 100%; max-width: 432px; margin: 0 auto !important; padding: 16px; } }
-  @media (min-width: 75rem) { .cm-layout .card { margin-block: max(24px, 8vh) 32px; } }
+  .cm-layout .card { width: calc(100% - 32px); margin: 16px auto 32px; }
+  @media (min-width: 75rem) { .cm-layout .card { margin-top: max(24px, 7vh); } }
 </style>
 <div class="cm-layout">
 {{template "demo-mail" .}}
