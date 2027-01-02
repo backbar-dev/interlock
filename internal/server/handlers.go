@@ -296,6 +296,14 @@ func (s *Server) sessionOptionsURL(rd string) string {
 	return s.cfg.PublicURL + sessionOptionsPath + "?rd=" + url.QueryEscape(rd)
 }
 
+// handleFormerLogout answers a link to the former /logout, which older apps
+// still have. It goes to the page that asks before signing out, with the
+// return address that page would accept, and changes no session.
+func (s *Server) handleFormerLogout(w http.ResponseWriter, r *http.Request) {
+	rd := authz.SafeRedirect(r.URL.Query().Get("rd"), s.cfg.Domain, "")
+	http.Redirect(w, r, s.sessionOptionsURL(rd), http.StatusSeeOther)
+}
+
 // handleSessionOptions shows the sign-in host's session options. Opening
 // the page changes no session. The form carries a validated return address
 // back to the sign-in page so a visitor can switch accounts.

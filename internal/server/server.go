@@ -275,6 +275,7 @@ func (s *Server) routes() http.Handler {
 		mux.HandleFunc("POST /totp/setup/confirm", s.handleTOTPSetupConfirm)
 	}
 	mux.HandleFunc("GET /account/session", s.handleSessionOptions)
+	mux.HandleFunc("GET /logout", s.handleFormerLogout)
 	mux.HandleFunc("GET /healthz", s.handleHealthz)
 	mux.HandleFunc("GET /features", s.handleFeatures)
 	// The deploy check's session (smoke.go): every method, so that any

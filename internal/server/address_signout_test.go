@@ -125,12 +125,49 @@ func TestReturnAddressIsLimitedToThisServer(t *testing.T) {
 	}
 }
 
-// A link to the former endpoint, a posted old form, and a navigation
-// to the button target must all leave this browser signed in.
+// A link to the former endpoint goes to the page that asks, signed in or
+// not, and carries only a return address that page accepts.
+func TestFormerLogoutLinkGoesToTheConfirmation(t *testing.T) {
+	srv, in := signedInAtTwo(t)
+	const auth = "https://auth.example.com"
+	const page = auth + sessionOptionsPath
+	app := "https://any.example.com/x?a=1&b=2"
+	for name, c := range map[string]*client{"signed in": in, "signed out": newClient(t, srv.Handler())} {
+		for query, want := range map[string]string{
+			"":                                               page,
+			"?rd=" + url.QueryEscape(app):                    page + "?rd=" + url.QueryEscape(app),
+			"?next=" + url.QueryEscape(app):                  page,
+			"?rd=https://evil.example/":                      page,
+			"?rd=http://any.example.com/":                    page,
+			"?rd=//evil.example/":                            page,
+			"?rd=/%5Cevil.example/":                          page,
+			"?rd=javascript:alert(1)":                        page,
+			"?rd=https://any.example.com@evil.org":           page,
+			"?rd=https://any.example.com.evil.org":           page,
+			"?rd=https://x.example.com/%0d%0aSet-Cookie:a=b": page,
+		} {
+			for _, method := range []string{http.MethodGet, http.MethodHead} {
+				res := c.once(httptest.NewRequest(method, auth+"/logout"+query, nil))
+				if res.Code != http.StatusSeeOther || res.Header().Get("Location") != want || res.Header().Get("Cache-Control") != "no-store" || len(res.Header().Values("Set-Cookie")) != 0 {
+					t.Errorf("%s: %s /logout%s: %d %v, want %s", name, method, query, res.Code, res.Header(), want)
+				}
+			}
+		}
+	}
+	if !admittedAt(srv, in, "any.example.com") || !admittedAt(srv, in, "other.example.com") {
+		t.Error("a link to /logout ended the session")
+	}
+	if res := in.get(page, nil); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `action="/_backbar/sign-out"`) {
+		t.Errorf("the page that asks: %d", res.Code)
+	}
+}
+
+// Any other method at the former endpoint, and a navigation to the button's
+// target, must leave this browser signed in.
 func TestRetiredLogoutRoutes(t *testing.T) {
 	srv, c := signedInAtTwo(t)
 	const auth = "https://auth.example.com"
-	for _, method := range []string{http.MethodGet, http.MethodPost} {
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
 		req := httptest.NewRequest(method, auth+"/logout?rd=https://any.example.com/", nil)
 		req.Header.Set("Origin", auth)
 		req.Header.Set("Sec-Fetch-Site", "same-origin")
