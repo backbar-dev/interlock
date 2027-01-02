@@ -6,6 +6,8 @@
 	local_certs
 	skip_install_trust
 	auto_https disable_redirects
+	# See e2e/Caddyfile: https://github.com/caddyserver/certmagic/issues/426
+	storage_clean_interval off
 }
 
 import /etc/caddy/auth.caddy
