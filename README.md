@@ -1122,7 +1122,8 @@ proxy refuses a literal `Origin: null` before it reaches Interlock.
 The app displays the result on its own host. If the app cookie has lapsed,
 the link goes to the sign-in host to check the session there. A failed
 deletion keeps the cookie and offers a same-origin retry. The former
-`/logout` route is closed.
+`/logout` route signs nobody out: a `GET` on the sign-in host goes to the
+confirmation page described below.
 
 On the sign-in host, `GET /account/session` shows the confirmation page.
 Its forms post to `/_backbar/sign-out` on that host. They include a token

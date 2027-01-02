@@ -24,8 +24,8 @@ Non-test Go files only. A code line holds something other than a comment or a bl
 | `internal/secretbox` | 1 | 184 | 113 |
 | `internal/session` | 6 | 992 | 601 |
 | `internal/totp` | 2 | 281 | 201 |
-| `internal/server` (39 of its 118 files, below) | 39 | 11895 | 8174 |
-| **Total** | **75** | **20802** | **14186** |
+| `internal/server` (39 of its 118 files, below) | 39 | 11904 | 8179 |
+| **Total** | **75** | **20811** | **14191** |
 
 The files of `internal/server` counted:
 
@@ -44,7 +44,7 @@ The files of `internal/server` counted:
 | `decision_log.go` | 356 | 256 |
 | `dot_segments.go` | 93 | 60 |
 | `fresh_auth.go` | 129 | 56 |
-| `handlers.go` | 604 | 351 |
+| `handlers.go` | 612 | 355 |
 | `invite_public.go` | 391 | 306 |
 | `key_rotation.go` | 318 | 226 |
 | `known_device.go` | 111 | 75 |
@@ -60,7 +60,7 @@ The files of `internal/server` counted:
 | `route_access.go` | 147 | 114 |
 | `sealed_reseal.go` | 68 | 47 |
 | `seen_browser.go` | 117 | 70 |
-| `server.go` | 435 | 298 |
+| `server.go` | 436 | 299 |
 | `sessions.go` | 476 | 332 |
 | `sessions_end.go` | 347 | 254 |
 | `signed_identity.go` | 166 | 113 |
@@ -121,10 +121,10 @@ without a method answers every method.
 
 | Listener | Routes |
 |---|---:|
-| public | 44 |
+| public | 45 |
 | admin (behind requireAdmin) | 79 |
 | members listener | 2 |
-| **Total** | **130** |
+| **Total** | **131** |
 
 | Listener | Pattern | Handler |
 |---|---|---|
@@ -145,6 +145,7 @@ without a method answers every method.
 | public | `POST /totp/setup` | `s.handleTOTPSetup` |
 | public | `POST /totp/setup/confirm` | `s.handleTOTPSetupConfirm` |
 | public | `GET /account/session` | `s.handleSessionOptions` |
+| public | `GET /logout` | `s.handleFormerLogout` |
 | public | `GET /healthz` | `s.handleHealthz` |
 | public | `GET /features` | `s.handleFeatures` |
 | public | `/smoke-session` | `s.handleSmokeSession` |

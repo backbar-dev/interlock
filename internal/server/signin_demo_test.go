@@ -1152,6 +1152,10 @@ func TestDemoSessionsAreClosed(t *testing.T) {
 	if strings.Contains(out, "everywhere") || strings.Contains(out, "every device") || !strings.Contains(out, fmt.Sprintf(msgDemoSignOutBody, adminAddr)) {
 		t.Errorf("the sign-out page: %.600s", out)
 	}
+	// A link to the former sign-out address goes to that page and ends nothing.
+	if rec := a.once(httptest.NewRequest(http.MethodGet, "https://auth.demo.test/logout", nil)); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "https://auth.demo.test/account/session" || w.sessionsOf(adminAddr) != 2 {
+		t.Errorf("GET /logout: %d %q, %d sessions", rec.Code, rec.Header().Get("Location"), w.sessionsOf(adminAddr))
+	}
 	// A crafted "every device" signs out A alone.
 	if rec := w.ownPost(a, "/_backbar/sign-out", url.Values{"everywhere": {"1"}}); rec.Code/100 != 3 && rec.Code != http.StatusOK {
 		t.Fatalf("sign out: %d", rec.Code)
@@ -1181,7 +1185,7 @@ func TestDemoClosedRoutes(t *testing.T) {
 	})
 	decided := map[string]bool{}
 	for _, p := range []string{"GET /verify", "GET /login",
-		"GET /account/session", "GET /healthz", "GET /features", "/smoke-session", "GET /denied", "GET /welcome", "GET " + signedInPath,
+		"GET /account/session", "GET /logout", "GET /healthz", "GET /features", "/smoke-session", "GET /denied", "GET /welcome", "GET " + signedInPath,
 		"GET /logo.img", "GET /favicon.ico", "GET /icon/{version}/icon.svg", "/",
 		"GET /demo/enter", "GET /demo/signed-out", "GET /demo/switch", "POST /demo/switch", "GET /demo/code", "POST /verify-code"} {
 		decided[p] = true
